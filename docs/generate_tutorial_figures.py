@@ -8,12 +8,11 @@ from pathlib import Path
 import anndata
 import matplotlib.pyplot as plt
 import numpy as np
+import tutorial_plotting as plotting
+import tutorial_style as style
 from generate_tutorial_subset import CONDITION_COLUMN, SUBSET_PATH
 from scrise.rank_selection import bicv
-
-from cccrise import run_ccc_rise_workflow
-from cccrise.anova import run_saved_factors_anova
-from cccrise.app.plots import (
+from tutorial_plotting import (
     pacmap_axes,
     plot_categorical_scatter,
     plot_celltype_association,
@@ -23,15 +22,16 @@ from cccrise.app.plots import (
     plot_lr_rank,
     plot_value_pacmap,
 )
+
+from cccrise import run_ccc_rise_workflow
+from cccrise.anova import run_saved_factors_anova
 from cccrise.ccc_rise import (
     RISE_FIT_OPTIONS,
     calculate_interaction_tensor,
     fit_rise,
 )
-from cccrise.figures import common, style
 from cccrise.import_data import import_ligand_receptor_pairs, prepare_dataset
-from cccrise.rank_selection import distinct_minima
-from cccrise.runners.run_cpd_rank import start_sweep
+from cccrise.rank_selection import distinct_minima, start_sweep
 from cccrise.utils import celltype_component_association
 
 OUTPUT_DIR = Path(__file__).parent / "_static" / "tutorial_images"
@@ -97,7 +97,7 @@ def main() -> None:
     held_out = rise_sweep.query("Metric == 'BiCV R2X'").groupby("Rank")["R2X"].mean()
     rise_rank = int(held_out.idxmax())
     fig, ax = plt.subplots(figsize=(5, 4))
-    common.plot_rise_rank(rise_sweep, ax, rank=rise_rank)
+    plotting.plot_rise_rank(rise_sweep, ax, rank=rise_rank)
     save(fig, "rise_rank")
 
     X, _ = fit_rise(
@@ -118,8 +118,8 @@ def main() -> None:
     minima = distinct_minima(start_fms, cp_sweep.set_index(["Rank", "Seed"])["FitR2X"])
     cp_rank = select_cp_rank(cp_sweep, minima)
     fig, ax = plt.subplots(1, 2, figsize=(10, 4))
-    common.plot_cpd_fit_r2x(common.production_fits(cp_sweep), ax[0], rank=cp_rank)
-    common.plot_start_boxes(
+    plotting.plot_cpd_fit_r2x(plotting.production_fits(cp_sweep), ax[0], rank=cp_rank)
+    plotting.plot_start_boxes(
         ax[1], cp_sweep.query("Rank > 1"), "MaxCosD", minima, rank=cp_rank
     )
     ax[1].set_ylabel("LR pair max |cosine|")
@@ -150,7 +150,7 @@ def main() -> None:
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.5), constrained_layout=True)
     points = np.asarray(X.obsm["PaCMAP"])
-    plot_celltype_points(axes[0], X, "alad", points)
+    plot_celltype_points(axes[0], X, "alad", "broad_cell_type", points)
     outcome = X.obs[OUTCOME].astype(str).to_numpy()
     colors = dict(zip(sorted(set(outcome)), style.CATEGORICAL, strict=False))
     plot_categorical_scatter(axes[1], points, outcome, colors)
@@ -165,8 +165,10 @@ def main() -> None:
     component = int(anova.loc[anova["P"].idxmin(), "Component"])
     print(anova[["Component", "F", "P", "PAdj", "EtaSquared"]].to_string(index=False))
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), constrained_layout=True)
-    common.plot_association_effect_sizes(anova, axes[0], highlight_component=component)
-    common.plot_category_component_weights(
+    plotting.plot_association_effect_sizes(
+        anova, axes[0], highlight_component=component
+    )
+    plotting.plot_category_component_weights(
         X, component, OUTCOME, axes[1], anova_df=anova, patient_column="patient_id"
     )
     save(fig, "outcome_association")

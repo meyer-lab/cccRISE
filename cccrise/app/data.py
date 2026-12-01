@@ -1,5 +1,6 @@
 """Dataset registry and cached loading for the CCC-RISE explorer app."""
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -9,15 +10,21 @@ import anndata
 import pandas as pd
 import yaml
 
-from cccrise.factors import (
-    ALAD_FACTORS_PATH,
-    load_factors_netcdf,
-    load_factors_to_anndata,
-)
-from cccrise.figures.common import get_alad_data
-from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
-from cccrise.runners.datasets import RANK_SELECTION_DIR
-from cccrise.runners.provenance import sidecar_path
+from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
+from cccrise.import_data import import_alad
+
+#: The app's copy of the paper results it reads (`sync_results`).
+APP_DATA_DIR = Path(__file__).parent / "data"
+#: Root of the results the app reads; `CCCRISE_RESULTS_DIR` points the app at
+#: another copy laid out the same way.
+RESULTS_DIR = Path(os.environ.get("CCCRISE_RESULTS_DIR", APP_DATA_DIR))
+#: Suffix of the provenance sidecar written beside each results file.
+PROVENANCE_SUFFIX = ".provenance.yaml"
+
+
+def sidecar_path(path: Path) -> Path:
+    """The provenance sidecar of the results file at `path`."""
+    return path.with_name(path.stem + PROVENANCE_SUFFIX)
 
 
 @dataclass(frozen=True)
@@ -26,27 +33,54 @@ class DatasetSpec:
 
     key: str
     label: str
-    factors_path: Path
     raw_loader: Callable[[], anndata.AnnData]
     celltype_col: str
     condition_col: str
     group_col: str | None
+    patient_col: str | None
+    outcome_col: str | None
+    #: Results files, relative to `RESULTS_DIR`: the canonical factors and the
+    #: RISE, CPD, and CPD imputation rank-selection sweeps.
+    factors_file: str
+    rise_rank_file: str
+    cpd_rank_file: str
+    cpd_imputation_file: str
     #: Value of `group_col` treated as the reference class for the logistic
     #: regression weight summary, and the name given to every other value.
     #: None if no case/control grouping is defined for this dataset.
     control_label: str | None = None
     other_label: str | None = None
 
+    @property
+    def factors_path(self) -> Path:
+        return RESULTS_DIR / self.factors_file
+
+    @property
+    def result_files(self) -> list[str]:
+        """Every results file the app reads, each with its provenance sidecar."""
+        files = [
+            self.factors_file,
+            self.rise_rank_file,
+            self.cpd_rank_file,
+            self.cpd_imputation_file,
+        ]
+        return [str(f) for name in files for f in (name, sidecar_path(Path(name)))]
+
 
 DATASETS: dict[str, DatasetSpec] = {
     "alad": DatasetSpec(
         key="alad",
         label="ALAD Lung Transplant",
-        factors_path=ALAD_FACTORS_PATH,
-        raw_loader=lambda: get_alad_data(project_cells=True, do_embedding=False),
+        raw_loader=import_alad,
         celltype_col="broad_cell_type",
         condition_col="dsco_id",
         group_col="ALADstatus",
+        patient_col="patient_id",
+        outcome_col="6monthcondition",
+        factors_file="factors/bal_alad_factors.nc",
+        rise_rank_file="rank_selection_results/rise_rank_alad.parquet",
+        cpd_rank_file="rank_selection_results/cpd_rank_alad.parquet",
+        cpd_imputation_file="rank_selection_results/cpd_imputation_alad.parquet",
         control_label="control",
         other_label="alad",
     ),
@@ -121,7 +155,8 @@ def load_raw_dataset(key: str) -> RawDataset:
     """
     spec = DATASETS[key]
     try:
-        return RawDataset(adata=spec.raw_loader())
+        raw = spec.raw_loader()
+        return RawDataset(adata=load_factors_to_anndata(spec.factors_path, adata=raw))
     except (FileNotFoundError, OSError) as exc:
         return RawDataset(
             adata=None,
@@ -134,11 +169,14 @@ def load_raw_dataset(key: str) -> RawDataset:
 
 @dataclass(frozen=True)
 class RankSelection:
-    """Cached rank-selection sweeps from `cccrise-riserank`/`cccrise-cpdrank`.
-    Either sweep is None if it hasn't been run for this dataset."""
+    """The paper's rank-selection sweeps (`cccrise-riserank` /
+    `cccrise-cpdrank`). Each is None if its file is missing."""
 
     rise: pd.DataFrame | None
+    #: The CPD sweep's production start (start 0), one row per rank.
     cpd: pd.DataFrame | None
+    #: Every seeded start of the CPD sweep, one row per (rank, start).
+    cpd_starts: pd.DataFrame | None
     #: The CPD sweep's imputation R2X, one row per (rank, fold split).
     cpd_imputation: pd.DataFrame | None
     #: RISE rank the CPD sweep's interaction tensor was built at.
@@ -146,28 +184,24 @@ class RankSelection:
 
 
 def _read_sweep(filename: str) -> pd.DataFrame | None:
-    path = RANK_SELECTION_DIR / filename
+    path = RESULTS_DIR / filename
     return pd.read_parquet(path) if path.exists() else None
 
 
 @lru_cache(maxsize=4)
 def load_rank_selection(key: str) -> RankSelection:
-    runner_spec = RUNNER_DATASETS.get(key)
-    if runner_spec is None:
-        return RankSelection(
-            rise=None, cpd=None, cpd_imputation=None, cpd_rise_rank=None
-        )
-    cpd = _read_sweep(runner_spec.cpd_rank_filename())
-    cpd_rise_rank = None
-    if cpd is not None:
-        # One row per rank and seeded start; start 0 is the production fit
-        cpd = cpd[cpd["Start"] == 0]
-        sidecar = sidecar_path(RANK_SELECTION_DIR / runner_spec.cpd_rank_filename())
+    spec = DATASETS[key]
+    cpd_starts = _read_sweep(spec.cpd_rank_file)
+    cpd, cpd_rise_rank = None, None
+    if cpd_starts is not None:
+        cpd = cpd_starts[cpd_starts["Start"] == 0]
+        sidecar = sidecar_path(RESULTS_DIR / spec.cpd_rank_file)
         if sidecar.exists():
             cpd_rise_rank = yaml.safe_load(sidecar.read_text()).get("rise_rank")
     return RankSelection(
-        rise=_read_sweep(runner_spec.rise_rank_filename()),
+        rise=_read_sweep(spec.rise_rank_file),
         cpd=cpd,
-        cpd_imputation=_read_sweep(runner_spec.cpd_imputation_filename()),
+        cpd_starts=cpd_starts,
+        cpd_imputation=_read_sweep(spec.cpd_imputation_file),
         cpd_rise_rank=cpd_rise_rank,
     )

@@ -21,7 +21,7 @@ from scrise.plotting import plot_gene_factors as plot_rise_gene_factors
 from shiny import App, reactive, render, ui
 
 from cccrise.anova import run_saved_factors_anova
-from cccrise.app import colors
+from cccrise.app import colors, style
 from cccrise.app.data import (
     DATASETS,
     LoadedDataset,
@@ -32,31 +32,27 @@ from cccrise.app.data import (
 )
 from cccrise.app.lr_pairs import parse_lr_pairs
 from cccrise.app.plots import (
+    SATURATION_PERCENTILE,
     celltype_grid_shape,
     enlarge_points,
     pacmap_axes,
+    plot_association_effect_sizes,
     plot_categorical_scatter,
+    plot_category_component_weights,
     plot_celltype_association,
     plot_celltype_points,
+    plot_collinearity_median_bands,
     plot_cp_factor_heatmaps,
+    plot_cpd_fit_r2x,
+    plot_cpd_imputation_r2x,
     plot_interaction_heatmap,
     plot_lr_rank,
+    plot_rise_rank,
     plot_value_pacmap,
     plot_weight_boxplot,
     plot_weight_histogram_grid,
 )
-from cccrise.figures import style
-from cccrise.figures.common import (
-    SATURATION_PERCENTILE,
-    plot_association_effect_sizes,
-    plot_category_component_weights,
-    plot_collinearity_medians,
-    plot_cpd_fit_r2x,
-    plot_cpd_imputation_r2x,
-    plot_rise_rank,
-)
-from cccrise.figures.figure3._common import ASSOCIATIONS
-from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
+from cccrise.associations import ALAD_ASSOCIATIONS
 from cccrise.utils import celltype_component_association
 
 DATASET_CHOICES = {key: spec.label for key, spec in DATASETS.items()}
@@ -126,7 +122,7 @@ plt.rcParams.update(
 
 # ALAD: Figure 3's curated comparisons, reused as-is (single source of
 # truth) rather than re-hardcoded here.
-ALAD_COMPARISONS: dict[str, dict] = {cfg["name"]: cfg for cfg in ASSOCIATIONS}
+ALAD_COMPARISONS: dict[str, dict] = {cfg["name"]: cfg for cfg in ALAD_ASSOCIATIONS}
 
 # ALAD's default comparison tests every level of the dataset spec's outcome
 # column, matching the stability runner's ANOVA default.
@@ -134,7 +130,7 @@ _REGROUPING_KEYS = {"mapping", "levels", "control_label", "other_label"}
 ALAD_DEFAULT_COMPARISON = next(
     name
     for name, cfg in ALAD_COMPARISONS.items()
-    if cfg["group_column"] == RUNNER_DATASETS["alad"].outcome_column
+    if cfg["group_column"] == DATASETS["alad"].outcome_col
     and not _REGROUPING_KEYS & cfg.keys()
 )
 
@@ -251,7 +247,13 @@ def mark_selected_rank(ax: plt.Axes, rank: int) -> None:
 
 
 def plot_celltype_pacmap(ds: LoadedDataset, ax: plt.Axes) -> None:
-    plot_celltype_points(ax, ds.adata, ds.spec.key, np.asarray(ds.adata.obsm["PaCMAP"]))
+    plot_celltype_points(
+        ax,
+        ds.adata,
+        ds.spec.key,
+        ds.spec.celltype_col,
+        np.asarray(ds.adata.obsm["PaCMAP"]),
+    )
     pacmap_axes(ax)
     ax.set_title("Cell Type")
 
@@ -420,7 +422,7 @@ def server(input, output, session):
             if sweeps.cpd_imputation is not None:
                 plot_cpd_imputation_r2x(sweeps.cpd_imputation, axes[1])
             axes[1].set_title("CPD Fit and Imputation $R^2X$")
-            plot_collinearity_medians(axes[2], input.dataset())
+            plot_collinearity_median_bands(axes[2], sweeps.cpd_starts.query("Rank > 1"))
             axes[2].set_title("CPD Collinearity by Mode (10 Seeded Starts)")
             for ax in axes[1:]:
                 mark_selected_rank(ax, cp_rank())
@@ -538,8 +540,7 @@ def server(input, output, session):
             return None
         cmp = input.component()
         name = input.patient_status_comparison()
-        runner_spec = RUNNER_DATASETS.get(input.dataset())
-        patient_column = runner_spec.patient_column if runner_spec else None
+        patient_column = DATASETS[input.dataset()].patient_col
 
         fig, axes = plt.subplots(1, 2, figsize=(12, 5), layout="tight")
         plot_association_effect_sizes(
@@ -1255,6 +1256,7 @@ def server(input, output, session):
             ax,
             ds.adata,
             ds.spec.key,
+            ds.spec.celltype_col,
             points,
             selected=celltype,
             selected_scale=1 + input.tt_point_size() / 100,

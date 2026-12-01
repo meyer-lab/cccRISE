@@ -152,7 +152,7 @@ RISE ranks are compared by bi-cross-validation (BiCV): each repeat holds out hal
     import matplotlib.pyplot as plt
     from scrise.rank_selection import bicv
     from cccrise.ccc_rise import RISE_FIT_OPTIONS
-    from cccrise.figures import common
+    import tutorial_plotting as plotting
 
     rise_sweep = bicv(
         X,
@@ -166,7 +166,7 @@ RISE ranks are compared by bi-cross-validation (BiCV): each repeat holds out hal
     rise_rank = int(held_out.idxmax())
 
     fig, ax = plt.subplots(figsize=(5, 4))
-    common.plot_rise_rank(rise_sweep, ax, rank=rise_rank)
+    plotting.plot_rise_rank(rise_sweep, ax, rank=rise_rank)
     plt.show()
 
 .. image:: _static/tutorial_images/rise_rank.png
@@ -191,8 +191,7 @@ After RISE, an interaction tensor is computed from CCC scores between all eigen-
 Fit RISE at the chosen rank, build the interaction tensor, and fit CPD at each rank from five seeded starts. For each start, record the fit R²X and the largest cosine similarity between any two components' LR pair factors, and group the starts by the solution they reach (factor match score of at least 0.95)::
 
     from cccrise.ccc_rise import calculate_interaction_tensor, fit_rise
-    from cccrise.rank_selection import distinct_minima
-    from cccrise.runners.run_cpd_rank import start_sweep
+    from cccrise.rank_selection import distinct_minima, start_sweep
 
     X, _ = fit_rise(X, rise_rank, n_iter_max=300, tolerance=1e-8, random_state=42)
     tensor, _ = calculate_interaction_tensor(X, lr_pairs)
@@ -209,8 +208,8 @@ Choose the rank before the first at which the starts disagree or two components'
     cp_rank = int(stable.index[~stable].min() - 1) if not stable.all() else 10
 
     fig, ax = plt.subplots(1, 2, figsize=(10, 4))
-    common.plot_cpd_fit_r2x(common.production_fits(cp_sweep), ax[0], rank=cp_rank)
-    common.plot_start_boxes(ax[1], cp_sweep.query("Rank > 1"), "MaxCosD", minima, rank=cp_rank)
+    plotting.plot_cpd_fit_r2x(plotting.production_fits(cp_sweep), ax[0], rank=cp_rank)
+    plotting.plot_start_boxes(ax[1], cp_sweep.query("Rank > 1"), "MaxCosD", minima, rank=cp_rank)
     plt.tight_layout()
     plt.show()
 
@@ -323,7 +322,7 @@ Rather than saving entire multi-gigabyte AnnData files containing full single-ce
 Visualizing the Factors
 ------------------------
 
-CCC-RISE decomposes CCC into four factor matrices, each revealing different aspects of the communication patterns. The plotting functions below are those of the CCC-RISE Explorer (``cccrise.app.plots``).
+CCC-RISE decomposes CCC into four factor matrices, each revealing different aspects of the communication patterns. The plotting functions below are defined beside this tutorial, in ``docs/tutorial_plotting.py`` (and its style, ``docs/tutorial_style.py``); run the code from the ``docs`` directory, or copy the functions you need.
 
 **Overview of the Four Factors**
 
@@ -338,7 +337,7 @@ The factorization produces four interpretable factor matrices:
 
 Plot each factor matrix, each component divided by its largest magnitude, keeping only the LR pairs whose largest loading exceeds ``lr_weight``::
 
-    from cccrise.app.plots import plot_cp_factor_heatmaps
+    from tutorial_plotting import plot_cp_factor_heatmaps
 
     fig, axes = plt.subplots(1, 4, figsize=(16, 8), constrained_layout=True)
     plot_cp_factor_heatmaps(X, axes, condition_col="dsco_id", lr_weight=0.15)
@@ -363,12 +362,12 @@ Plot each factor matrix, each component divided by its largest magnitude, keepin
 Explore how individual cells are positioned in the RISE eigen-state space, colored by cell type and by their sample's ALAD status::
 
     import numpy as np
-    from cccrise.app.plots import pacmap_axes, plot_categorical_scatter, plot_celltype_points
-    from cccrise.figures import style
+    from tutorial_plotting import pacmap_axes, plot_categorical_scatter, plot_celltype_points
+    import tutorial_style as style
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.5), constrained_layout=True)
     points = np.asarray(X.obsm["PaCMAP"])
-    plot_celltype_points(axes[0], X, "alad", points)
+    plot_celltype_points(axes[0], X, "alad", "broad_cell_type", points)
     outcome = X.obs["ALADstatus"].astype(str).to_numpy()
     colors = dict(zip(sorted(set(outcome)), style.CATEGORICAL))
     plot_categorical_scatter(axes[1], points, outcome, colors)
@@ -393,8 +392,8 @@ Each component's condition loadings describe how strongly each sample expresses 
     component = int(anova.loc[anova["P"].idxmin(), "Component"])
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), constrained_layout=True)
-    common.plot_association_effect_sizes(anova, axes[0], highlight_component=component)
-    common.plot_category_component_weights(
+    plotting.plot_association_effect_sizes(anova, axes[0], highlight_component=component)
+    plotting.plot_category_component_weights(
         X, component, "ALADstatus", axes[1], anova_df=anova, patient_column="patient_id"
     )
     plt.show()
@@ -409,7 +408,7 @@ With 25 samples, this subset has little power to detect outcome associations, so
 
 Color each cell by its sender and receiver weight on the component::
 
-    from cccrise.app.plots import plot_value_pacmap
+    from tutorial_plotting import plot_value_pacmap
 
     fig, axes = plt.subplots(1, 2, figsize=(8, 3.6), constrained_layout=True)
     for ax, key, role in zip(axes, ["sc_B", "rc_C"], ["Sender", "Receiver"]):
@@ -425,7 +424,7 @@ Color each cell by its sender and receiver weight on the component::
 
 Summarize the per-cell weights within each annotated cell type, here as their mean (``cccrise.utils.celltype_component_association`` also offers effect sizes and enrichment among the most heavily weighted cells)::
 
-    from cccrise.app.plots import plot_celltype_association
+    from tutorial_plotting import plot_celltype_association
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), constrained_layout=True)
     for ax, role in zip(axes, ["sender", "receiver"]):
@@ -440,7 +439,7 @@ Summarize the per-cell weights within each annotated cell type, here as their me
 
 Rank every LR pair by its loading on the component, naming the most heavily weighted::
 
-    from cccrise.app.plots import plot_lr_rank
+    from tutorial_plotting import plot_lr_rank
 
     fig, ax = plt.subplots(figsize=(8, 5))
     plot_lr_rank(X, component, ax, 10, False, 10, (style.COLORS["emphasis"], "grey"))
@@ -455,7 +454,7 @@ Rank every LR pair by its loading on the component, naming the most heavily weig
 
 Visualize the LR expression products between sender and receiver cells, each ordered by their weight on the component, to check a predicted interaction. Here, take the component's most heavily weighted LR pair of single genes, between the cell types with the largest mean sender and receiver weights::
 
-    from cccrise.app.plots import plot_interaction_heatmap
+    from tutorial_plotting import plot_interaction_heatmap
     from cccrise.utils import celltype_component_association
 
     order = np.argsort(-np.abs(X.uns["D"][:, component - 1]))
