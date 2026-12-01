@@ -1,7 +1,7 @@
-Tutorial for cccRISE: Cell-Cell Communication Analysis
+Tutorial for cccRISE: Cell–Cell Communication Analysis
 ========================================================
 
-This tutorial demonstrates the complete cccRISE workflow for analyzing cell-cell communication in single-cell RNA-seq data across experimental conditions. It follows the analysis of the acute lung allograft dysfunction (ALAD) cohort: bronchoalveolar lavage (BAL) samples from 47 lung transplant recipients (about 51,000 cells), annotated with each sample's ALAD status and 6-month and 1-year outcomes. Every figure below is generated from the canonical ALAD fit by ``docs/generate_tutorial_figures.py``.
+This tutorial demonstrates the complete CCC-RISE workflow for analyzing cell–cell communication (CCC) in single-cell RNA-seq (scRNA-seq) data across experimental conditions. It follows the analysis of the acute lung allograft dysfunction (ALAD) cohort: bronchoalveolar lavage (BAL) samples from 47 lung transplant recipients (about 51,000 cells), annotated with each sample's ALAD status and six-month and one-year outcomes. Every figure below is generated from the canonical ALAD fit by ``docs/generate_tutorial_figures.py``.
 
 Installation
 ------------
@@ -10,7 +10,7 @@ To add cccRISE to your Python package, add the following line to your ``requirem
 
     git+https://github.com/meyer-lab/cccRISE.git@main
 
-Preprocessing the Dataset
+Pre-processing the Dataset
 --------------------------
 
 Input Requirements
@@ -20,12 +20,12 @@ Your AnnData object must meet the following requirements:
 
 1. **Condition Index**: Include an observations column ``condition_unique_idxs`` that is a 0-indexed array indicating which condition each cell is derived from, along with the cell barcode. Condition 1 cells are indexed as 0, Condition 2 as 1, and so on.
 
-2. **Preprocessing**: Your AnnData object must be preprocessed (doublets removed, genes filtered, normalized, and log-transformed) before running cccRISE. Standard preprocessing functions can assist with gene filtering, normalization, and assigning ``condition_unique_idxs``.
+2. **Pre-processing**: Your AnnData object must be pre-processed (doublets removed, genes filtered, normalized, and log-transformed) before running cccRISE. Standard pre-processing functions can assist with gene filtering, normalization, and assigning ``condition_unique_idxs``.
 
-Ligand-Receptor Pairs
-^^^^^^^^^^^^^^^^^^^^^
+Ligand–receptor Pairs
+^^^^^^^^^^^^^^^^^^^^^^
 
-cccRISE requires a DataFrame of ligand-receptor pairs to analyze cell-cell communication. This can be obtained from resources like CellChat or other ligand-receptor databases.
+cccRISE requires a DataFrame of LR pairs to analyze CCC. This can be obtained from resources like CellChat or other LR databases.
 
 **Required DataFrame Format**:
 
@@ -44,7 +44,7 @@ The package includes a default function ``import_ligand_receptor_pairs()`` that 
 Import and Prepare the Dataset
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The ``prepare_dataset`` function assists with preprocessing your data. Parameters:
+The ``prepare_dataset`` function assists with pre-processing your data. Parameters:
 
 - ``X``: AnnData object containing raw count data in sparse matrix format
 - ``condition_name``: Name of the column in ``X.obs`` that specifies experimental conditions for each cell
@@ -81,9 +81,9 @@ The ALAD cohort is registered in ``cccrise.runners.datasets.DATASETS``. Its load
 Choosing the Rank
 ------------------
 
-cccRISE involves two sequential factorization steps, each requiring rank selection:
+CCC-RISE involves two sequential factorization steps, each requiring rank selection:
 
-1. **RISE Rank Selection**: Determines how many eigenstates to extract from the scRNA-seq data
+1. **RISE Rank Selection**: Determines how many eigen-states to extract from the scRNA-seq data
 2. **CPD Rank Selection**: Determines how many components to use when factorizing the interaction tensor
 
 In-sample R²X (the fraction of variance explained) rises with every added component, so both ranks are judged by how well a fit predicts data it did not see. Each step has a runner that sweeps the ranks and saves the results, with a provenance file, under ``cccrise/data/rank_selection_results/``.
@@ -93,7 +93,7 @@ RISE Rank Selection
 
 **What is RISE?**
 
-RISE (Reduction and Insight in Single-cell Exploration) is an unsupervised, tensor-based computational method designed for the integrative analysis of single-cell RNA sequencing (scRNA-seq) data across multiple experimental conditions, such as drug treatments, patient cohorts, or time points. Built upon the PARAFAC2 tensor decomposition framework, RISE preserves the inherent three-dimensional structure of multi-condition single-cell data—conditions × cells × genes—instead of flattening it into a conventional two-dimensional matrix. The RISE rank determines how many latent patterns (eigenstates) are extracted before computing cell-cell communication scores.
+RISE (Reduction and Insight in Single-cell Exploration) is an unsupervised, tensor-based computational method designed for the integrative analysis of scRNA-seq data across multiple experimental conditions, such as drug treatments, patient cohorts, or time points. Built upon the PARAFAC2 tensor decomposition framework, RISE preserves the inherent three-dimensional structure of multi-condition single-cell data—conditions by cells by genes—instead of flattening it into a conventional two-dimensional matrix. The RISE rank determines how many latent patterns (eigen-states) are extracted before computing CCC scores.
 
 **Evaluate RISE Ranks**
 
@@ -124,8 +124,8 @@ Then plot the full-data fit and BiCV R²X against rank::
 
 **Interpretation**:
 
-- **Fit and BiCV train R²X**: rise with every added eigenstate, so they cannot choose a rank on their own.
-- **BiCV test R²X**: the prediction of unseen cells and genes. It peaks or plateaus near the rank that generalizes, and falls once added eigenstates fit noise.
+- **Fit and BiCV train R²X**: rise with every added eigen-state, so they cannot choose a rank on their own.
+- **BiCV test R²X**: the prediction of unseen cells and genes. It peaks or plateaus near the rank that generalizes, and falls once added eigen-states fit noise.
 - **ALAD**: the canonical fit uses RISE rank 17 (dashed line), near the peak of the held-out R²X.
 
 CPD Rank Selection
@@ -133,11 +133,11 @@ CPD Rank Selection
 
 **What is CPD?**
 
-After RISE, an interaction tensor is computed from cell-cell communication scores between all eigenstate pairs across L-R pairs and conditions. CPD (Canonical Polyadic Decomposition) factorizes this tensor to identify interpretable communication patterns. The CPD rank determines how many communication components are extracted.
+After RISE, an interaction tensor is computed from CCC scores between all eigen-state pairs across LR pairs and conditions. CPD (Canonical Polyadic Decomposition) factorizes this tensor to identify interpretable communication patterns. The CPD rank determines how many communication components are extracted.
 
 **Evaluate CPD Ranks**
 
-The CPD runner rebuilds the interaction tensor of the dataset's canonical RISE fit (see `Running the Factorization`_), fits CP at each rank from 10 seeded SVD starts, and estimates each rank's imputation R²X by k-fold masking of the tensor::
+The CPD runner rebuilds the interaction tensor of the dataset's canonical RISE fit (see `Running the Factorization`_), fits CPD at each rank from 10 seeded SVD starts, and estimates each rank's imputation R²X by k-fold masking of the tensor::
 
     uv run cccrise-cpdrank --dataset alad
 
@@ -166,9 +166,9 @@ Plot the fit and imputation R²X, and, for each start, the largest cosine simila
 Running the Factorization
 --------------------------
 
-**Perform cccRISE Factorization**
+**Perform CCC-RISE Factorization**
 
-Based on the rank selection analysis above, choose RISE and CPD ranks and run the complete cccRISE workflow. This performs the two-step factorization: first extracting eigenstates from the expression data (RISE), then factorizing the resulting interaction tensor (CPD)::
+Based on the rank selection analysis above, choose RISE and CPD ranks and run the complete CCC-RISE workflow. This performs the two-step factorization: first extracting eigen-states from the expression data (RISE), then factorizing the resulting interaction tensor (CPD)::
 
     from cccrise import run_ccc_rise_workflow
 
@@ -190,23 +190,23 @@ Based on the rank selection analysis above, choose RISE and CPD ranks and run th
 
     print(f"Variance Explained (R²X): {r2x:.4f}")
 
-For a registered dataset, the ``cccrise-run`` runner fits the same model and saves it in the format of the dataset's canonical factors file (``cccrise/data/factors/bal_alad_factors.nc``), with a provenance file recording the ranks and fit options. The committed ALAD file was refit at CPD rank 6 after the ligand-receptor database was cleaned: its CP step was rerun on the stored RISE fit, which does not read the ligand-receptor list, and the provenance file's ``generated_by`` field records that procedure. Rerunning the command below refits RISE as well, so it need not reproduce the committed file exactly::
+For a registered dataset, the ``cccrise-run`` runner fits the same model and saves it in the format of the dataset's canonical factors file (``cccrise/data/factors/bal_alad_factors.nc``), with a provenance file recording the ranks and fit options. The committed ALAD file was refit at CPD rank 6 after the LR database was cleaned: its CPD step was re-run on the stored RISE fit, which does not read the LR list, and the provenance file's ``generated_by`` field records that procedure. Re-running the command below refits RISE as well, so it need not reproduce the committed file exactly::
 
     uv run cccrise-run --dataset alad --rise-rank 17 --cp-rank 6
 
 **Function Parameters**
 
-The ``run_ccc_rise_workflow`` function executes the complete cccRISE pipeline:
+The ``run_ccc_rise_workflow`` function executes the complete CCC-RISE pipeline:
 
-- ``adata``: AnnData object with preprocessed scRNA-seq data
-- ``rise_rank``: Number of PARAFAC2 components to extract from expression data
+- ``adata``: AnnData object with pre-processed scRNA-seq data
+- ``rise_rank``: Number of PARAFAC2 components (and eigen-states) to extract from expression data
 - ``cp_rank``: Number of CPD components for factorizing the interaction tensor (if None, defaults to ``rise_rank``)
-- ``lr_pairs``: DataFrame of ligand-receptor pairs with 'ligand' and 'receptor' columns
+- ``lr_pairs``: DataFrame of LR pairs with 'ligand' and 'receptor' columns
 - ``condition_column``: Column name in ``adata.obs`` containing condition identifiers (default: "sample")
-- ``rise_n_iter_max``, ``cp_n_iter_max``: Maximum iterations for the RISE and CP fits (required; the runners use 300 and 4000)
-- ``rise_tol``, ``cp_tol``: Convergence tolerances for the RISE and CP fits (required; the runners use 1e-8 and 1e-12, defined in ``cccrise.runners._cli``)
+- ``rise_n_iter_max``, ``cp_n_iter_max``: Maximum iterations for the RISE and CPD fits (required; the runners use 300 and 4000)
+- ``rise_tol``, ``cp_tol``: Convergence tolerances for the RISE and CPD fits (required; the runners use 1e-8 and 1e-12, defined in ``cccrise.runners._cli``)
 - ``random_state``: Random seed for reproducibility (default: None)
-- ``complex_sep``: Separator for protein complexes in L-R pairs (default: "&")
+- ``complex_sep``: Separator for protein complexes in LR pairs (default: "&")
 - ``communication_score``, ``hill_k``: Communication scoring function and its Hill constant (default: "expression_product", 0.5)
 - ``doEmbedding``: If True, computes PaCMAP embeddings for visualization (default: False)
 - ``backend``: RISE backend ('cpu', 'cupy', 'mlx', or None to auto-detect; default: None)
@@ -224,7 +224,7 @@ The function returns a dict with keys ``adata``, ``tensor`` (``None`` unless ``k
 - ``X.uns["A"]`` - Condition factor matrix (n_conditions × ``cp_rank``)
 - ``X.uns["B"]`` - Sender cell type factor matrix (``rise_rank`` × ``cp_rank``)
 - ``X.uns["C"]`` - Receiver cell type factor matrix (``rise_rank`` × ``cp_rank``)
-- ``X.uns["D"]`` - Ligand-receptor pair factor matrix (n_lr_pairs × ``cp_rank``)
+- ``X.uns["D"]`` - LR pair factor matrix (n_lr_pairs × ``cp_rank``)
 
 **Cell Projections** (in ``X.obsm``):
 
@@ -259,7 +259,7 @@ Rather than saving entire multi-gigabyte AnnData files containing full single-ce
 
 **Additional Information**:
 
-- ``X.uns["lr_pairs"]`` - Array of ligand-receptor pair names used in the analysis
+- ``X.uns["lr_pairs"]`` - Array of LR pair names used in the analysis
 - ``X.uns["r2x"]`` - Variance explained by the CPD factorization
 
 Loading the ALAD Fit
@@ -274,16 +274,16 @@ The figures below project the cells onto the canonical ALAD fit rather than refi
 Visualizing the Factors
 ------------------------
 
-cccRISE decomposes cell-cell communication into four factor matrices, each revealing different aspects of the communication patterns. The plotting functions below are those of the cccRISE explorer app (``cccrise.app.plots``).
+CCC-RISE decomposes CCC into four factor matrices, each revealing different aspects of the communication patterns. The plotting functions below are those of the CCC-RISE explorer app (``cccrise.app.plots``).
 
 **Overview of the Four Factors**
 
 The factorization produces four interpretable factor matrices:
 
 1. **Factor A (Condition Factor)**: Shows how each experimental condition (e.g., patient sample, time point) contributes to each component
-2. **Factor B (Sender Cell Eigenstate)**: Represents sender cell patterns in the latent RISE space
-3. **Factor C (Receiver Cell Eigenstate)**: Represents receiver cell patterns in the latent RISE space
-4. **Factor D (Ligand-Receptor Pairs)**: Shows which L-R pairs drive each communication component
+2. **Factor B (Sender Cell Eigen-state)**: Represents sender cell patterns in the latent RISE space
+3. **Factor C (Receiver Cell Eigen-state)**: Represents receiver cell patterns in the latent RISE space
+4. **Factor D (LR Pairs)**: Shows which LR pairs drive each communication component
 
 **Visualize All Four Factors**
 
@@ -303,15 +303,15 @@ Plot each factor matrix, each component divided by its largest magnitude, keepin
 
 - **Factor A (Condition)**: Rows are samples, grouped by the component they load most heavily on. High values indicate which samples are enriched in each communication pattern.
 
-- **Factor B (Sender Eigenstate)**: Each row is a RISE eigenstate, each column a CPD component, showing which latent sender cell states participate in each component.
+- **Factor B (Sender Eigen-state)**: Each row is a RISE eigen-state, each column a CPD component, showing which latent sender cell states participate in each component.
 
-- **Factor C (Receiver Eigenstate)**: Similar to Factor B but for receiver cells.
+- **Factor C (Receiver Eigen-state)**: Similar to Factor B but for receiver cells.
 
-- **Factor D (LR Pairs)**: Shows which ligand-receptor interactions drive each component. Only top-weighted pairs are displayed for clarity.
+- **Factor D (LR Pairs)**: Shows which LR interactions drive each component. Only top-weighted pairs are displayed for clarity.
 
 **Visualize Cell Projections with PaCMAP**
 
-Explore how individual cells are positioned in the RISE eigenstate space, colored by cell type and by their sample's 6-month outcome::
+Explore how individual cells are positioned in the RISE eigen-state space, colored by cell type and by their sample's six-month outcome::
 
     import numpy as np
     from cccrise.app.plots import pacmap_axes, plot_categorical_scatter, plot_celltype_points
@@ -334,7 +334,7 @@ Explore how individual cells are positioned in the RISE eigenstate space, colore
 Interpreting a Component
 -------------------------
 
-Once you've identified components of interest, dig deeper into the specific cell types and ligand-receptor pairs driving the communication patterns. In ALAD, component 5 is the component whose condition loadings are associated with 6-month outcome (tested by ANOVA; see ``cccrise.anova.run_saved_factors_anova``).
+Once you've identified components of interest, dig deeper into the specific cell types and LR pairs driving the communication patterns. In ALAD, component 5 is the component whose condition loadings are associated with six-month outcome (tested by ANOVA; see ``cccrise.anova.run_saved_factors_anova``).
 
 **Visualize Specific Component Loadings**
 
@@ -387,7 +387,7 @@ Rank every LR pair by its loading on the component, naming the most heavily weig
 
 **Expression Product Heatmaps**
 
-Visualize the ligand-receptor expression products between sender and receiver cells, each ordered by their weight on the component, to check a predicted interaction::
+Visualize the LR expression products between sender and receiver cells, each ordered by their weight on the component, to check a predicted interaction::
 
     from cccrise.app.plots import plot_interaction_heatmap
 
