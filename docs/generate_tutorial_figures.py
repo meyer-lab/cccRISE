@@ -217,6 +217,14 @@ def main() -> None:
         f"pipeline {time.perf_counter() - began:.0f} s"
     )
 
+    fms = stability_fms(X, fit, rise_rank, cp_rank, lr_pairs)
+    print(f"Stability refits done: {time.perf_counter() - began:.0f} s", flush=True)
+    fig, axes = plotting.subplots(3, "square")
+    plotting.plot_component_fms(axes[0], fms, "RISE", "jackknife")
+    plotting.plot_component_fms(axes[1], fms, "CPD", "jackknife")
+    plotting.plot_aggregate_fms(axes[2], fms)
+    save(fig, "factor_stability")
+
     fig, axes = plotting.subplots(4, "tall")
     plot_cp_factor_heatmaps(X, axes, condition_col=CONDITION_COLUMN, lr_weight=0.15)
     for ax, title in zip(axes, ["Condition", "Sender", "Receiver", "LR pair"]):
@@ -233,14 +241,6 @@ def main() -> None:
         pacmap_axes(ax)
         ax.set_title(title)
     save(fig, "pacmap")
-
-    fms = stability_fms(X, fit, rise_rank, cp_rank, lr_pairs)
-    print(f"Stability refits done: {time.perf_counter() - began:.0f} s", flush=True)
-    fig, axes = plotting.subplots(3, "square")
-    plotting.plot_component_fms(axes[0], fms, "RISE", "jackknife")
-    plotting.plot_component_fms(axes[1], fms, "CPD", "jackknife")
-    plotting.plot_aggregate_fms(axes[2], fms)
-    save(fig, "factor_stability")
 
     samples = X.obs.drop_duplicates(CONDITION_COLUMN)[OUTCOME].value_counts()
     levels = list(samples.index[samples >= MIN_GROUP_SAMPLES])

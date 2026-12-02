@@ -10,6 +10,8 @@ To add cccRISE to your Python package, add the following line to your ``requirem
 
     git+https://github.com/meyer-lab/cccRISE.git@main
 
+Installing adds the ``cccrise`` package to your environment, which is all you need to run CCC-RISE on your own data. Running this tutorial's code also needs a copy of the repository, which holds the tutorial's plotting functions (``docs/tutorial_plotting.py`` and ``docs/tutorial_style.py``) and the directory its data are read from (``docs/data/``); see `Running the Tutorial Code`_.
+
 Pre-processing the Dataset
 --------------------------
 
@@ -68,7 +70,7 @@ Load the tutorial data and prepare them, with each BAL sample (``dsco_id``) as a
         prepare_dataset,
     )
 
-    SUBSET = False  # see The Tutorial Dataset
+    SUBSET = False  # see Running the Tutorial Code
 
     if SUBSET:
         X = anndata.read_h5ad("data/alad_tutorial_subset.h5ad")
@@ -272,7 +274,7 @@ Rather than saving entire multi-gigabyte AnnData files containing full single-ce
 Evaluating Factor Stability
 ---------------------------
 
-There are a many ways to evaluate a fit's robustness, which are described in published work (see :doc:`references`). The first step is to check that the factors are stable undder different initialization seeds. **Seed refits** fit the same data from another random seed, measuring how far components move under the fitting algorithm's own randomness. Each refit's components are matched to the original fit's by the factor match score (FMS): the product, over the compared factor modes, of the cosine between matched components, 1 when they are identical. Similarly, **jackknife refits** leave one patient out and refit RISE and CPD. While some patient-dependence is expected,  this analysis can guide interpretation by measuring how much any one patient shapes each component. The paper refits 100 times from new seeds and leaves out every patient in turn; for the tutorial, five refits of each kind keep the run short::
+There are many ways to evaluate a fit's robustness, which are described in published work (see :doc:`references`). The first step is to check that the factors are stable under different initialization seeds. **Seed refits** fit the same data from another random seed, measuring how far components move under the fitting algorithm's own randomness. Each refit's components are matched to the original fit's by the factor match score (FMS): the product, over the compared factor modes, of the cosine between matched components, 1 when they are identical. Similarly, **jackknife refits** leave one patient out and refit RISE and CPD. While some patient-dependence is expected, this analysis can guide interpretation by measuring how much any one patient shapes each component. The paper refits 100 times from new seeds and leaves out every patient in turn; for the tutorial, five refits of each kind keep the run short::
 
     import pandas as pd
     from cccrise.rank_selection import per_component_fms
@@ -376,7 +378,6 @@ Visualize Cell Projections with PaCMAP
 
 Explore how individual cells are positioned in the RISE eigen-state space, colored by cell type and by their sample's ALAD status::
 
-    import numpy as np
     from tutorial_plotting import pacmap_axes, plot_categorical_scatter, plot_celltype_points
 
     fig, axes = plotting.subplots(2, "pacmap")
@@ -506,7 +507,7 @@ The tutorial data are the ALAD cohort of the CCC-RISE paper: single-cell RNA-seq
     mkdir -p cccRISE/docs/data
     mv BAL-scRNAseq.raw.h5ad cccRISE/docs/data/
 
-**Subsetting the data.** By default the tutorial runs on the full cohort, so its fit follows the paper's (see :doc:`references`). As a result, rank selection and the stability refits are slow. For a quicker build, set ``SUBSET = True`` in `Import and Prepare the Dataset`_ (or run ``python generate_tutorial_figures.py --subset``) to use a subset of the cohort. By default, the subset includes 700 random cells from each sample with at least 700 cells, one sample per patient (10 control, 7 ALAD-recovered, and 8 ALAD-declined), and the 2,000 most variable genes plus every gene of a CellChat LR database, 2,333 genes in all. On the subset the whole tutorial runs in about five minutes, but its ranks, components, and associations are distinct from the published values. Build the subset once on the downloaded data, from ``docs/``::
+**Subsetting the data.** By default the tutorial runs on the full cohort, so its fit follows the paper's (see :doc:`references`). As a result, rank selection and the stability refits are slow. For a quicker build, set ``SUBSET = True`` in `Import and Prepare the Dataset`_ (or run ``python generate_tutorial_figures.py --subset``) to use a subset of the cohort. By default, the subset includes 700 random cells from each sample with at least 700 cells, one sample per patient (10 control, 7 ALAD-recovered, and 8 ALAD-declined), and the 2,000 most variable genes plus every gene of a CellChat LR database, 2,333 genes in all. On the subset the whole tutorial runs much faster, but its ranks, components, and associations are distinct from the published values. Build the subset once on the downloaded data, from ``docs/``::
 
     python generate_tutorial_subset.py
 
