@@ -1,5 +1,7 @@
 """Unit tests for cccrise.import_data."""
 
+from typing import Any, cast
+
 import anndata
 import numpy as np
 import pandas as pd
@@ -292,7 +294,8 @@ def test_load_normalized_matches_prepare_dataset(tmp_path, fmt):
 
     assert loaded.shape == expected.shape
     assert list(loaded.var_names) == list(expected.var_names)
+    loaded_X, expected_X = cast(Any, loaded.X), cast(Any, expected.X)
     np.testing.assert_allclose(
-        loaded.X.toarray(), expected.X.toarray(), rtol=1e-5, atol=1e-6
+        loaded_X.toarray(), expected_X.toarray(), rtol=1e-5, atol=1e-6
     )
     np.testing.assert_allclose(loaded.var["means"], expected.var["means"], rtol=1e-5)
