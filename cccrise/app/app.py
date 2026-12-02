@@ -6,6 +6,7 @@ Run with:
 """
 
 import functools
+from typing import Any, cast
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -109,7 +110,7 @@ COMPARISON_COMPONENT_INPUTS = {
 DEFAULT_COMPARISON_COMPONENTS = {"alad": (1, 6), "ibd": (3, 4)}
 ROLE_WEIGHT_KEYS = {"Sender": "sc_B", "Receiver": "rc_C"}
 # Dashed strength threshold lines on the sender vs. receiver scatter.
-THRESHOLD_LINE = {"color": "0.3", "ls": "--", "lw": 1.0}
+THRESHOLD_LINE: dict[str, Any] = {"color": "0.3", "ls": "--", "lw": 1.0}
 # Output sizes (px): the sender vs. receiver scatter and strength category
 # PaCMAP side by side, the 2x2 component comparison grid, and the row of
 # three PaCMAP embeddings.
@@ -499,7 +500,8 @@ def server(input, output, session):
                 axes[1].set_title("CPD Fit and Imputation $R^2X$")
             else:
                 axes[1].set_title("CPD Fit $R^2X$")
-            plot_collinearity_median_bands(axes[2], sweeps.cpd_starts.query("Rank > 1"))
+            starts = cast(pd.DataFrame, sweeps.cpd_starts)  # set whenever `cpd` is
+            plot_collinearity_median_bands(axes[2], starts.query("Rank > 1"))
             axes[2].set_title("CPD Collinearity by Mode (10 Seeded Starts)")
             for ax in axes[1:]:
                 mark_selected_rank(ax, cpd_rank())
@@ -530,7 +532,7 @@ def server(input, output, session):
         )
 
     def eigenstate_panel(ax: plt.Axes, loadings, title: str, xlabel: str) -> None:
-        rows = np.arange(1, len(loadings) + 1)
+        rows = list(range(1, len(loadings) + 1))
         plot_factor_panel(ax, loadings, rows, title, xlabel)
         ax.set_ylabel("RISE eigen-state")
 

@@ -32,9 +32,7 @@ from cccrise import run_ccc_rise_workflow
 import pandas as pd
 
 # Load your LR pairs database
-lr_pairs = pd.read_csv(
-    "lr_pairs.csv"
-)  # Should contain LR interaction information
+lr_pairs = pd.read_csv("lr_pairs.csv")  # Should contain LR interaction information
 
 # Perform CCC-RISE tensor decomposition
 fit = run_ccc_rise_workflow(

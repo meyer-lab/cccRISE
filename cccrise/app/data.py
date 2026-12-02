@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import anndata
 import numpy as np
@@ -181,7 +181,7 @@ def load_dataset(key: str) -> LoadedDataset:
     obs = conditions.drop(columns="Read depth").loc[cells[spec.condition_col]]
     obs = obs.reset_index().assign(**{spec.celltype_col: cells[spec.celltype_col]})
     projections = cells.filter(like=PROJECTION_PREFIX).to_numpy(dtype=np.float32)
-    obsm = {"projections": projections}
+    obsm: dict[str, Any] = {"projections": projections}
     if has_pacmap := set(PACMAP_COLUMNS) <= set(cells.columns):
         obsm["PaCMAP"] = cells[PACMAP_COLUMNS].to_numpy(dtype=np.float32)
     A = factors.uns["A"]
@@ -202,7 +202,7 @@ def load_factors(key: str) -> xr.Dataset:
 def condition_groups(ds: LoadedDataset, columns) -> pd.DataFrame | None:
     """`columns` of `ds`'s condition-level obs, indexed by condition, or None
     if the obs lack any (e.g. without `build_cells`' tables)."""
-    obs = ds.adata.obs
+    obs = cast(pd.DataFrame, ds.adata.obs)
     if not set(columns) <= set(obs.columns):
         return None
     condition_col = ds.spec.condition_col
