@@ -149,17 +149,10 @@ def _normalized_anndata(packed: Any) -> anndata.AnnData:
     condition block is densified.
     """
     view = packed.normalized(IBD_NORMALIZATION)
-    # CSR whichever way the file was packed (a no-op when it already is).
+    # vsparse returns int32 indices and indptr whenever nnz and the shape fit
+    # (what MKL's default LP64 interface needs), so none is narrowed here. A
+    # column-packed file comes back as CSC, so make it CSR (a no-op if it is).
     X = csr_array(view.to_scipy_sparse(dtype=np.float32))
-    # vsparse hands back its int64 index arrays whatever the size. Once the
-    # nonzeros fit int32 (e.g. under a cell cap), narrowing them saves 4 bytes
-    # per nonzero here and in every row copy BiCV takes, and is what MKL's
-    # default LP64 interface requires.
-    if X.nnz <= np.iinfo(np.int32).max:
-        X = csr_array(
-            (X.data, X.indices.astype(np.int32), X.indptr.astype(np.int32)),
-            shape=X.shape,
-        )
     data = anndata.AnnData(
         X=X,
         obs=cast(pd.DataFrame, packed.obs).copy(),
