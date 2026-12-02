@@ -4,7 +4,6 @@ so the app's plots can change without touching the paper's figures."""
 
 import math
 from collections.abc import Sequence
-from typing import Any
 
 import anndata
 import numpy as np
@@ -14,13 +13,12 @@ from matplotlib import pyplot as plt
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 from matplotlib.layout_engine import PlaceHolderLayoutEngine
-from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.transforms import ScaledTranslation, blended_transform_factory
 
 from cccrise.anova import get_sample_to_group, prepare_group_labels
 from cccrise.app import style
-from cccrise.utils import celltype_component_association, correct_conditions
+from cccrise.utils import celltype_component_association
 
 FACTOR_KEYS = {"sender": "sc_B", "receiver": "rc_C"}
 
@@ -138,42 +136,11 @@ def plot_value_scatter(
 SIG_ALPHA = 0.05
 
 
-RANK_LINE: dict[str, Any] = {
-    "color": style.COLORS["reference"],
-    "linestyle": style.LINE_STYLE_REFERENCE,
-    "linewidth": style.LINE_WIDTH_THIN,
-}
-
-
-def mark_rank(ax: plt.Axes, rank: int | None, top: float = 1) -> None:
-    """Vertical reference line at the rank the canonical fit uses, up to `top`
-    (axes fraction) to leave room for a key above it."""
-    if rank is not None:
-        ax.axvline(rank, ymax=top, zorder=0, **RANK_LINE)
-
-
-def reference_line(
-    ax: plt.Axes,
-    value: float,
-    horizontal: bool = True,
-    linestyle: str = style.LINE_STYLE_REFERENCE,
-    label: str | None = None,
-):
-    """Null, chance, or threshold line in the shared reference style."""
-    return (ax.axhline if horizontal else ax.axvline)(
-        value,
-        color=style.COLORS["reference"],
-        linestyle=linestyle,
-        linewidth=style.LINE_WIDTH_THIN,
-        label=label,
-    )
-
-
-def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes, rank: int | None = None):
+def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes) -> None:
     """In-sample R2X of the full-data fit, and in-sample (training block) and
     held-out BiCV R2X as mean +/- SD over the BiCV repeats, against RISE
     rank, from `cccrise-riserank`. BiCV peaks or plateaus near the rank that
-    generalizes to unseen cells and genes. Returns the three mean lines."""
+    generalizes to unseen cells and genes."""
     full = sweep[sweep["Metric"] == "Fit R2X"].groupby("Rank")["R2X"].mean()
     lines = ax.plot(full.index, full, color=style.COLORS["fit_full"], label="Fit")
     repeats = sweep[sweep["Metric"] == "BiCV R2X"].groupby("Rank")
@@ -183,16 +150,14 @@ def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes, rank: int | None = None):
     ):
         mean, sd = repeats[column].mean(), repeats[column].std().fillna(0)
         lines.append(plot_mean_sd(ax, mean.index, mean, sd, color, label))
-    mark_rank(ax, rank)
     ax.set_xlabel("RISE rank")
     ax.set_ylabel("R²X")
     ax.legend(handles=lines)
-    return lines
 
 
-def plot_mean_sd(ax: plt.Axes, x, mean, sd, color: str, label: str, **kwargs):
+def plot_mean_sd(ax: plt.Axes, x, mean, sd, color: str, label: str):
     """`mean` against `x` with a +/- `sd` `plot_band`; returns the mean line."""
-    return plot_band(ax, x, mean, mean - sd, mean + sd, color, label, **kwargs)
+    return plot_band(ax, x, mean, mean - sd, mean + sd, color, label)
 
 
 def plot_band(ax: plt.Axes, x, center, lower, upper, color: str, label: str, **kwargs):
@@ -205,16 +170,9 @@ def plot_band(ax: plt.Axes, x, center, lower, upper, color: str, label: str, **k
     return line
 
 
-def plot_cpd_fit_r2x(
-    sweep: pd.DataFrame,
-    ax: plt.Axes,
-    rank: int | None = None,
-    color: str = style.COLORS["fit"],
-    marker: str | None = "o",
-):
+def plot_cpd_fit_r2x(sweep: pd.DataFrame, ax: plt.Axes) -> None:
     """Full-tensor CPD fit R2X against CPD rank, from `cccrise-cpdrank`."""
-    ax.plot(sweep["Rank"], sweep["FitR2X"], marker=marker, color=color, label="Fit")
-    mark_rank(ax, rank)
+    ax.plot(sweep["Rank"], sweep["FitR2X"], color=style.COLORS["fit_full"], label="Fit")
     ax.set_xlabel("CPD rank")
     ax.set_ylabel("Fit R²X")
 
@@ -240,19 +198,12 @@ def rank_axis(ax: plt.Axes, ranks) -> None:
     ax.set_xlabel("CPD rank")
 
 
-def plot_collinearity_median_bands(
-    ax: plt.Axes,
-    sweep: pd.DataFrame,
-    modes: Sequence[str] = tuple(CPD_MODES),
-    rank: int | None = None,
-    key_rank: bool = True,
-) -> None:
-    """Per CPD rank and mode in `modes` (`CPD_MODES` keys) of a seeded-start CPD
-    `sweep` from rank 2, the largest |cosine| between two components: the
-    median over the starts in an interquartile-range band, keyed at the lower
-    right with `rank`'s line if `key_rank`."""
+def plot_collinearity_median_bands(ax: plt.Axes, sweep: pd.DataFrame) -> None:
+    """Per CPD rank and mode of a seeded-start CPD `sweep` from rank 2, the
+    largest |cosine| between two components: the median over the starts in an
+    interquartile-range band, keyed at the lower right."""
     handles = []
-    for mode in modes:
+    for i, (mode, label) in enumerate(CPD_MODES.items()):
         by_rank = sweep.groupby("Rank")[f"MaxCos{mode}"]
         median = by_rank.median()
         line = plot_band(
@@ -261,23 +212,16 @@ def plot_collinearity_median_bands(
             median,
             by_rank.quantile(0.25),
             by_rank.quantile(0.75),
-            style.CATEGORICAL[list(CPD_MODES).index(mode)],
-            CPD_MODES[mode],
+            style.CATEGORICAL[i],
+            label,
             marker="o",
             markersize=style.MARKER_SIZE,
         )
         handles.append(line)
-    _collinearity_axes(ax, sweep, rank)
-    ax.set_ylabel("Max |cosine|")
-    if rank is not None and key_rank:
-        handles.append(Line2D([], [], label="Selected rank", **RANK_LINE))
-    ax.legend(handles=handles, loc="lower right", fontsize=style.FONT_SIZE_DENSE)
-
-
-def _collinearity_axes(ax: plt.Axes, sweep: pd.DataFrame, rank: int | None) -> None:
-    mark_rank(ax, rank)
     rank_axis(ax, np.arange(1, sweep["Rank"].max() + 1))
     ax.set_ylim(0, 1.05)
+    ax.set_ylabel("Max |cosine|")
+    ax.legend(handles=handles, loc="lower right", fontsize=style.FONT_SIZE_DENSE)
 
 
 #: Outcome levels in reading order (healthy/control first); unlisted levels
@@ -315,22 +259,17 @@ LEVEL_ORDER = [
 def plot_association_effect_sizes(
     table: pd.DataFrame,
     ax: plt.Axes,
-    highlight_component: int | None = None,
-    emphasis_color: str = style.COLORS["emphasis"],
-    muted_color: str = style.COLORS["muted"],
+    highlight_component: int,
+    emphasis_color: str,
+    muted_color: str,
 ) -> None:
     """Eta-squared per CPD component for one association, starred where the
-    adjusted p is below `SIG_ALPHA`. Significant bars are emphasized, or only
-    `highlight_component` when given."""
+    adjusted p is below `SIG_ALPHA`, `highlight_component`'s bar emphasized."""
     rows = table.sort_values("Component")
     components = rows["Component"].astype(int).to_numpy()
     p_values = rows["PAdj" if "PAdj" in rows else "P"].to_numpy(dtype=float)
     significant = p_values < SIG_ALPHA
-    emphasized = (
-        significant
-        if highlight_component is None
-        else components == highlight_component
-    )
+    emphasized = components == highlight_component
     values = rows["EtaSquared"].to_numpy(dtype=float)
     x = np.arange(len(components))
     ax.bar(x, values, color=np.where(emphasized, emphasis_color, muted_color))
@@ -349,22 +288,19 @@ def group_loadings(
     component: int,
     group_column: str,
     condition_column: str,
-    read_depth_correct: bool = True,
     **regrouping,
 ) -> pd.DataFrame:
-    """Loading (`uns["A"]`, read-depth-corrected unless `read_depth_correct`
-    is False) of one component per condition, with its (regrouped, see
-    `anova.prepare_group_labels`) outcome level; conditions without a level
-    are dropped."""
+    """Loading (`uns["A"]`) of one component per condition, with its
+    (regrouped, see `anova.prepare_group_labels`) outcome level; conditions
+    without a level are dropped."""
     labels = prepare_group_labels(
         get_sample_to_group(adata, condition_column, group_column), **regrouping
     )
-    loadings = correct_conditions(adata) if read_depth_correct else adata.uns["A"]
     return pd.DataFrame(
         {
             "Condition": labels.index,
             "Status": labels.to_numpy(),
-            "Loading": loadings[:, component - 1],
+            "Loading": adata.uns["A"][:, component - 1],
         }
     ).dropna(subset=["Status"])
 
@@ -409,29 +345,20 @@ def plot_category_component_weights(
     component: int,
     group_column: str,
     ax: plt.Axes,
-    xlabel: str | None = None,
-    anova_df: pd.DataFrame | None = None,
-    patient_column: str | None = None,
-    condition_column: str = "dsco_id",
-    palette: Sequence[str] = style.CATEGORICAL,
-    read_depth_correct: bool = True,
-    show_counts: bool = True,
+    anova_df: pd.DataFrame,
+    patient_column: str | None,
+    condition_column: str,
+    palette: Sequence[str],
     **regrouping,
 ) -> None:
-    """Box plot of one component's condition loadings per outcome level,
-    with the conditions as jittered points, joined per patient when
-    `patient_column` is given. `regrouping` (mapping / levels /
-    control_label / other_label) is passed to `anova.prepare_group_labels`;
-    `anova_df` adds the component's F, adjusted p, and eta-squared in the
-    corner; `xlabel` (default `group_column`, "" for none) names the outcome;
-    `show_counts` adds each level's sample count to its tick label."""
+    """Box plot of one component's condition loadings (`uns["A"]`) per outcome
+    level, each level's tick labeled with its sample count, with the
+    conditions as jittered points, joined per patient when `patient_column` is
+    given. `regrouping` (mapping / levels / control_label / other_label) is
+    passed to `anova.prepare_group_labels`; `anova_df` adds the component's F,
+    adjusted p, and eta-squared in the corner."""
     points = group_loadings(
-        adata,
-        component,
-        group_column,
-        condition_column,
-        read_depth_correct,
-        **regrouping,
+        adata, component, group_column, condition_column, **regrouping
     )
     levels = ordered_levels(points["Status"])
     counts = points["Status"].value_counts()
@@ -465,13 +392,12 @@ def plot_category_component_weights(
         _join_patients(ax, points, adata, condition_column, patient_column)
 
     # Wrapped at "/" rather than rotated, so long levels stay legible.
-    labels = [level_label(level).replace("/", "/\n") for level in levels]
-    if show_counts:
-        labels = [
-            f"{t}\n(n={counts[lv]})" for t, lv in zip(labels, levels, strict=True)
-        ]
+    labels = [
+        level_label(level).replace("/", "/\n") + f"\n(n={counts[level]})"
+        for level in levels
+    ]
     ax.set_xticks(range(len(levels)), labels)
-    ax.set_xlabel(group_column if xlabel is None else xlabel)
+    ax.set_xlabel("")
     ax.set_ylabel(f"Component {component} loading")
     ax.text(
         0.03,
@@ -484,65 +410,13 @@ def plot_category_component_weights(
     )
 
 
-def _anova_stats(anova_df: pd.DataFrame | None, component: int) -> str:
-    """Title suffix with one component's F, adjusted p, and eta-squared."""
-    if anova_df is None:
-        return ""
+def _anova_stats(anova_df: pd.DataFrame, component: int) -> str:
+    """One component's F, adjusted p, and eta-squared."""
     row = anova_df[anova_df["Component"] == component]
     if row.empty:
         return ""
     f, padj, eta = (float(row[c].iloc[0]) for c in ("F", "PAdj", "EtaSquared"))
     return f"$F$ = {f:.2f}\n$p_{{adj}}$ = {padj:.2g}\n$\\eta^2$ = {eta:.2f}"
-
-
-STRONG_CELL_PERCENTILE = 90  # Shiny explorer's default Strength Threshold
-
-
-def plot_celltype_scatter(
-    adata: anndata.AnnData,
-    dataset: str,
-    celltype_column: str,
-    x: np.ndarray,
-    y: np.ndarray,
-    ax: plt.Axes,
-    highlight: Sequence[str] = (),
-    thresholds: bool = True,
-) -> None:
-    """Per-cell `x` vs. `y` colored by `dataset`'s cell types
-    (`obs[celltype_column]`), the most abundant types drawn beneath, the
-    `highlight` cell types enlarged on top, and, with `thresholds`, dashed
-    lines at each axis's `STRONG_CELL_PERCENTILE`."""
-    celltypes = adata.obs[celltype_column].astype(str).to_numpy()
-    colors = style.CELL_TYPE_COLORS[dataset]
-    counts = pd.Series(celltypes).value_counts()
-    order = np.argsort(-counts[celltypes].to_numpy(), kind="stable")
-    ax.scatter(
-        x[order],
-        y[order],
-        c=[colors[c] for c in celltypes[order]],
-        s=style.POINT_SIZE_CELL,
-        linewidths=0,
-        rasterized=True,
-    )
-    for celltype in highlight:
-        is_highlight = celltypes == celltype
-        ax.scatter(
-            x[is_highlight],
-            y[is_highlight],
-            c=colors[celltype],
-            s=style.POINT_SIZE_BACKGROUND,
-            linewidths=0,
-            rasterized=True,
-        )
-    if not thresholds:
-        return
-    for values, line in ((x, ax.axvline), (y, ax.axhline)):
-        line(
-            np.percentile(values, STRONG_CELL_PERCENTILE),
-            color=style.COLORS["reference"],
-            linestyle=style.LINE_STYLE_REFERENCE,
-            linewidth=style.LINE_WIDTH_THIN,
-        )
 
 
 def celltype_handles(dataset: str, present) -> list[Patch]:
@@ -581,27 +455,17 @@ def dominant_order(loadings: np.ndarray) -> np.ndarray:
     return np.lexsort((-value, dominant))
 
 
-def plot_ranked_loadings(
-    ax: plt.Axes,
-    loadings: np.ndarray,
-    n_marked: int,
-    point_size: float = style.POINT_SIZE_BACKGROUND,
-) -> None:
+def plot_ranked_loadings(ax: plt.Axes, loadings: np.ndarray) -> None:
     """One component's loadings against their rank (largest first): the
-    S-shaped curve with a steep head (the Shiny explorer's rank curve), the
-    `n_marked` largest marked."""
+    S-shaped curve with a steep head."""
     order = np.argsort(-loadings)
     ranks = np.arange(1, len(order) + 1)
     ax.plot(ranks, loadings[order], color=style.COLORS["ink"], lw=style.LINE_WIDTH)
-    reference_line(ax, 0)
-    ax.scatter(
-        ranks[:n_marked],
-        loadings[order[:n_marked]],
-        color=style.COLORS["emphasis"],
-        s=point_size,
-        linewidths=0,
-        zorder=3,
-        clip_on=False,
+    ax.axhline(
+        0,
+        color=style.COLORS["reference"],
+        linestyle=style.LINE_STYLE_REFERENCE,
+        linewidth=style.LINE_WIDTH_THIN,
     )
     low, high = float(loadings.min()), float(loadings.max())
     ax.set_ylim(low - 0.05 * (high - low), high + 0.05 * (high - low))
@@ -884,7 +748,7 @@ def plot_lr_rank(
     with `include_negative`) marked in `colors` (top, negative), and up to
     `max_labels` per tail named in a callout column."""
     weights = np.asarray(adata.uns["D"], dtype=float)[:, cmp - 1]
-    plot_ranked_loadings(ax, weights, 0)
+    plot_ranked_loadings(ax, weights)
     order = np.argsort(-weights)
     ranked = pd.DataFrame(
         {
@@ -915,7 +779,7 @@ def plot_lr_rank(
     ax.set(
         xlabel="LR Pair Rank",
         ylabel=f"Cmp. {cmp} Weight",
-        title=f"Cmp. {cmp} Ligand-Receptor Pair Weights by Rank",
+        title=f"Cmp. {cmp} Ligand–Receptor Pair Weights by Rank",
     )
 
 
@@ -1037,18 +901,26 @@ def plot_celltype_points(
     selected: str | None = None,
     selected_scale: float = 1.0,
 ) -> None:
-    """Cells colored by `dataset`'s cell types (`obs[celltype_column]`; the
-    manuscript's `plot_celltype_scatter`), the `selected` cell type's points
-    drawn on top `selected_scale` times their diameter, with the cell type
-    legend outside the axes."""
-    x, y = points.T
-    plot_celltype_scatter(adata, dataset, celltype_column, x, y, ax, thresholds=False)
+    """Cells colored by `dataset`'s cell types (`obs[celltype_column]`), the
+    most abundant types drawn beneath, the `selected` cell type's points drawn
+    on top `selected_scale` times their diameter, with the cell type legend
+    outside the axes."""
+    celltypes = adata.obs[celltype_column].astype(str).to_numpy()
+    colors = style.CELL_TYPE_COLORS[dataset]
+    counts = pd.Series(celltypes).value_counts()
+    order = np.argsort(-counts[celltypes].to_numpy(), kind="stable")
+    ax.scatter(
+        *points[order].T,
+        c=[colors[c] for c in celltypes[order]],
+        s=style.POINT_SIZE_CELL,
+        linewidths=0,
+        rasterized=True,
+    )
     if selected is not None:
-        celltypes = adata.obs[celltype_column].to_numpy()
         enlarge_points(
             ax,
             points[celltypes == selected],
-            style.CELL_TYPE_COLORS[dataset][selected],
+            colors[selected],
             selected_scale,
         )
     ax.legend(

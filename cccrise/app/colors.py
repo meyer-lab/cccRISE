@@ -2,8 +2,8 @@
 
 Categorical colors come from seaborn's Set2 (the ANOVA box plots' palette),
 extended with Set3's similar pastels when more categories are needed. Cell
-types take the manuscript figures' fixed colors (`figures.style`), as do
-continuous colormaps (heatmaps, weighted PaCMAPs).
+types take the manuscript figures' fixed colors (copied to `app.style`), as
+do continuous colormaps (heatmaps, weighted PaCMAPs).
 """
 
 import seaborn as sns

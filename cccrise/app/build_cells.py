@@ -6,9 +6,15 @@ once; the app then reads only the tables. Re-run after regenerating a
 dataset's factors:
 
     uv run python -m cccrise.app.build_cells [--dataset alad ibd]
+
+A fit run without its PaCMAP (`cccrise-run --no-embedding`) can take one
+from a refit of the same cells with it, without the app reading that refit:
+
+    uv run python -m cccrise.app.build_cells --dataset ibd --pacmap-from REFIT.nc
 """
 
 import argparse
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -28,7 +34,9 @@ from cccrise.utils import condition_read_depths
 SEED = 0
 
 
-def build(spec: DatasetSpec) -> None:
+def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
+    """`spec`'s tables, its PaCMAP taken from the factors file `pacmap_from`
+    (a refit of the same cells) if given."""
     adata = load_factors_to_anndata(spec.factors_path, adata=spec.raw_loader())
     obs = adata.obs
     # The factors file's condition order, which `condition_read_depths` follows
@@ -57,18 +65,32 @@ def build(spec: DatasetSpec) -> None:
             for i in range(projections.shape[1])
         }
     )
-    if "PaCMAP" in adata.obsm:
-        pacmap = np.asarray(adata.obsm["PaCMAP"], dtype=np.float16)[keep]
-        cells[PACMAP_COLUMNS] = pacmap
+    pacmap_fields = {}
+    if pacmap_from is not None:
+        pacmap = _refit_pacmap(spec, pacmap_from)
+        pacmap_fields = {
+            "pacmap_file": str(pacmap_from),
+            "pacmap_sha256": sha256_file(pacmap_from),
+        }
+    else:
+        pacmap = adata.obsm.get("PaCMAP")
+    if pacmap is not None:
+        cells[PACMAP_COLUMNS] = np.asarray(pacmap, dtype=np.float16)[keep]
 
     metadata = build_metadata(
         {
             "dataset": spec.key,
             "factors_file": spec.factors_file,
             "factors_sha256": sha256_file(spec.factors_path),
+            **pacmap_fields,
             "max_cells_per_condition": spec.max_cells_per_condition,
             "seed": SEED,
-            "command": "python -m cccrise.app.build_cells",
+            "command": "python -m cccrise.app.build_cells"
+            + (
+                f" --dataset {spec.key} --pacmap-from {pacmap_from}"
+                if pacmap_from
+                else ""
+            ),
         }
     )
     spec.cells_path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,11 +103,32 @@ def build(spec: DatasetSpec) -> None:
         print(f"Wrote {path} ({len(table)} rows)", flush=True)
 
 
+def _refit_pacmap(spec: DatasetSpec, path: Path) -> np.ndarray:
+    """The per-cell PaCMAP stored in the factors file at `path`, a refit of
+    `spec`'s fit on the same cells in the same order."""
+    refit = load_factors_netcdf(path)
+    fit = load_factors_netcdf(spec.factors_path)
+    key = "cell_ids_sha256"
+    if refit.attrs[key] != fit.attrs[key]:
+        raise ValueError(f"{path} was fit on other cells than {spec.factors_file}.")
+    return refit["cell_pacmap"].values
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", nargs="+", default=list(DATASETS))
-    for key in parser.parse_args().dataset:
-        build(DATASETS[key])
+    parser.add_argument(
+        "--pacmap-from",
+        type=Path,
+        default=None,
+        help="Factors file of a refit of the same cells whose PaCMAP to use "
+        "(one dataset only).",
+    )
+    args = parser.parse_args()
+    if args.pacmap_from is not None and len(args.dataset) != 1:
+        parser.error("--pacmap-from takes a single --dataset.")
+    for key in args.dataset:
+        build(DATASETS[key], args.pacmap_from)
 
 
 if __name__ == "__main__":

@@ -49,7 +49,6 @@ class DatasetSpec:
     condition_col: str
     group_col: str | None
     patient_col: str | None
-    outcome_col: str | None
     #: Condition associations the Component Explorer tests (see
     #: `cccrise.associations`).
     associations: list[dict[str, Any]]
@@ -60,11 +59,6 @@ class DatasetSpec:
     rise_rank_file: str
     cpd_rank_file: str
     cpd_imputation_file: str | None
-    #: Value of `group_col` treated as the reference class for the logistic
-    #: regression weight summary, and the name given to every other value.
-    #: None if no case/control grouping is defined for this dataset.
-    control_label: str | None = None
-    other_label: str | None = None
     #: Cells per condition `build_cells` keeps (None keeps them all),
     #: bounding the app's per-cell data.
     max_cells_per_condition: int | None = None
@@ -90,7 +84,7 @@ class DatasetSpec:
     def condition_columns(self) -> list[str]:
         """Condition-level obs columns the app reads: its groupings, patient,
         association, and condition strip columns."""
-        columns = [self.group_col, self.patient_col, self.outcome_col]
+        columns = [self.group_col, self.patient_col]
         columns += [cfg["group_column"] for cfg in self.associations]
         columns += list(style.CONDITION_STRIPS[self.key])
         return list(dict.fromkeys(c for c in columns if c is not None))
@@ -122,25 +116,21 @@ DATASETS: dict[str, DatasetSpec] = {
         condition_col="dsco_id",
         group_col="ALADstatus",
         patient_col="patient_id",
-        outcome_col="6monthcondition",
         associations=ALAD_ASSOCIATIONS,
         factors_file="factors/bal_alad_factors.nc",
         rise_rank_file="rank_selection_results/rise_rank_alad.parquet",
         cpd_rank_file="rank_selection_results/cpd_rank_alad.parquet",
         cpd_imputation_file="rank_selection_results/cpd_imputation_alad.parquet",
-        control_label="control",
-        other_label="alad",
     ),
     "ibd": DatasetSpec(
         key="ibd",
-        label="IBDverse Crohn's Disease Terminal Ileum",
+        label="IBDverse Crohn's Disease",
         # The capped, mesenchyme-excluded cohort the canonical IBD fit used
         raw_loader=RUNNER_DATASETS["ibd"].load,
         celltype_col="broad_cell_type",
         condition_col="sanger_sample_id",
         group_col="inflammation_status",
         patient_col=None,
-        outcome_col=None,
         associations=IBD_ASSOCIATIONS,
         factors_file="factors/ibd_ti_factors.nc",
         rise_rank_file="rank_selection_results/rise_rank_ibd.parquet",
