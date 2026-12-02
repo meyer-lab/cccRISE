@@ -39,7 +39,6 @@ from cccrise.import_data import (
 )
 from cccrise.rank_selection import distinct_minima, per_component_fms, start_sweep
 from cccrise.utils import (
-    celltype_component_association,
     jackknife_units,
     leave_out_patient,
     replicate_seed,
@@ -283,19 +282,6 @@ def main() -> None:
     fig, ax = plotting.subplots(1, "narrow_rect")
     plot_lr_rank(X, component, ax, 10, False, 10, (style.COLORS["emphasis"], "grey"))
     save(fig, "lr_rank")
-
-    sender_means = celltype_component_association(X, "sender", CELLTYPE_COLUMN, "mean")
-    celltype = sender_means[component].idxmax()
-    partner = int(sender_means.loc[celltype].drop(component).idxmax())
-    print(f"Comparing components {component} and {partner}")
-    fig, ax = plotting.subplots(1, "square")
-    weights = X.obsm["sc_B"][:, [component - 1, partner - 1]]
-    plot_celltype_points(ax, X, "alad", CELLTYPE_COLUMN, weights)
-    ax.set(
-        xlabel=f"Cmp. {component} sender weight",
-        ylabel=f"Cmp. {partner} sender weight",
-    )
-    save(fig, "component_comparison")
 
 
 if __name__ == "__main__":

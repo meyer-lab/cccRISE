@@ -17,6 +17,7 @@ CCC-RISE does not require prior cell-type labels or clustering, which reduces bi
    :caption: Contents:
 
    tutorial
+   explorer
    api
    references
 
