@@ -125,11 +125,12 @@ RISE (Reduction and Insight in Single-cell Exploration) is an unsupervised, tens
 
 **Evaluate RISE Ranks**
 
-RISE ranks are compared by bi-cross-validation (BiCV): each repeat holds out half of the cells and half of the genes, fits RISE on the rest, and scores the prediction of the held-out block. For the tutorial, we sweep every fourth rank from 4 to 28 with three repeats to remain efficient. For real applications, expand the range and increase the frequency of ranks tested and increase the replicate number. Finally, choose the rank at which the held-out R²X peaks::
+RISE ranks are compared by bi-cross-validation (BiCV): each repeat holds out half of the cells and half of the genes, fits RISE on the rest, and scores the prediction of the held-out block. The tutorial uses the paper's settings: ten repeats at every rank, each fit in a compressed gene and cell subspace sized for the largest rank. The paper swept ranks 1 to 50; the tutorial stops at 25, since fits at higher ranks take hours and lie well past the peak. Choose the rank at which the held-out R²X peaks::
 
     import matplotlib.pyplot as plt
+    import numpy as np
     from scrise.rank_selection import bicv
-    from cccrise.ccc_rise import RISE_FIT_OPTIONS
+    from cccrise.ccc_rise import RISE_COMPRESSION_OPTIONS, RISE_FIT_OPTIONS
     import tutorial_plotting as plotting
     import tutorial_style as style
 
@@ -137,9 +138,13 @@ RISE ranks are compared by bi-cross-validation (BiCV): each repeat holds out hal
 
     rise_sweep = bicv(
         X,
-        ranks=list(range(4, 29, 4)),
-        n_repeats=3,
+        ranks=list(range(1, 26)),
+        n_repeats=10,
         random_state=42,
+        tolerance=1e-8,
+        max_iter=300,
+        compress=True,
+        compression_kwarg=RISE_COMPRESSION_OPTIONS,
         parafac2_kwarg=RISE_FIT_OPTIONS,
         condition_key="dsco_id",
     )
@@ -151,7 +156,7 @@ RISE ranks are compared by bi-cross-validation (BiCV): each repeat holds out hal
     plt.show()
 
 .. image:: _static/tutorial_images/rise_rank.png
-   :width: 235px
+   :width: 237px
    :align: center
 
 **Interpretation**:
@@ -168,7 +173,7 @@ After RISE, an interaction tensor is computed from CCC scores between all eigen-
 
 **Evaluate CPD Ranks**
 
-Fit RISE at the chosen rank, build the interaction tensor, and fit CPD at each rank from five seeded starts. For each start, record the fit R²X and the largest cosine similarity between any two components' LR pair factors, and group the starts by the solution they reach (factor match score of at least 0.95)::
+Fit RISE at the chosen rank, build the interaction tensor, and fit CPD at every rank up to the RISE rank from ten seeded starts, as the paper does. For each start, record the fit R²X and the largest cosine similarity between any two components' LR pair factors, and group the starts by the solution they reach (factor match score of at least 0.95)::
 
     from cccrise.ccc_rise import calculate_interaction_tensor, fit_rise
     from cccrise.rank_selection import distinct_minima, start_sweep
@@ -176,16 +181,16 @@ Fit RISE at the chosen rank, build the interaction tensor, and fit CPD at each r
     X, _ = fit_rise(X, rise_rank, n_iter_max=300, tolerance=1e-8, random_state=42)
     tensor, _ = calculate_interaction_tensor(X, lr_pairs)
     cp_sweep, start_fms = start_sweep(
-        tensor, list(range(1, 11)), list(range(42, 47)), n_iter_max=4000, tol=1e-12
+        tensor, list(range(1, rise_rank + 1)), list(range(42, 52)), n_iter_max=4000, tol=1e-12
     )
     minima = distinct_minima(start_fms, cp_sweep.set_index(["Rank", "Seed"])["FitR2X"])
 
-Choose the rank before the first at which the starts disagree or two components' LR pair factors become collinear (\|cosine\| of 0.9 or more)::
+Following the paper, choose the largest rank, below the first at which two components' LR pair factors become collinear (\|cosine\| of 0.9 or more), at which every start reaches the same solution::
 
-    agree = minima.query("Order == 1").set_index("Rank")["Starts"] == 5
-    distinct = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) < 0.9
-    stable = agree & distinct
-    cp_rank = int(stable.index[~stable].min() - 1) if not stable.all() else 10
+    agree = minima.query("Order == 1").set_index("Rank")["Starts"] == 10
+    collinear = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= 0.9
+    first_collinear = collinear.index[collinear].min() if collinear.any() else np.inf
+    cp_rank = int(agree.index[agree & (agree.index < first_collinear)].max())
 
     fig, ax = plotting.subplots(3, "square")
     plotting.plot_cpd_fit_r2x(plotting.production_fits(cp_sweep), ax[0], rank=cp_rank)
@@ -202,7 +207,7 @@ Choose the rank before the first at which the starts disagree or two components'
 - **Fit R²X**: rises with every added component, so it cannot choose a rank on its own.
 - **LR pair collinearity**: once two components' LR pair factors become near-duplicates (max \|cosine\| near 1), added components split existing programs rather than finding new ones.
 - **Agreement between starts**: each start is colored by whether it reaches its rank's most common solution. At ranks where the starts disagree, the solution depends on the initialization and its components cannot be trusted to reproduce.
-- **Starts reaching each solution**: the number of starts that reach each distinct solution at each rank, the most common in blue and the others stacked above it in grey. The triangle marks the chosen rank, the last before the starts first split between solutions.
+- **Starts reaching each solution**: the number of starts that reach each distinct solution at each rank, the most common in blue and the others stacked above it in grey. The triangle marks the chosen rank: the largest, before the LR pair factors first become collinear, at which every start reaches the same solution.
 
 
 Running the Factorization
@@ -347,7 +352,7 @@ Explore how individual cells are positioned in the RISE eigen-state space, color
     plt.show()
 
 .. image:: _static/tutorial_images/pacmap.png
-   :width: 565px
+   :width: 496px
    :align: center
 
 **Interpretation**:
@@ -459,7 +464,7 @@ Each cell's sender and receiver weight on a component is its RISE projection mul
 
     from tutorial_plotting import plot_value_pacmap
 
-    fig, axes = plotting.subplots(3, "square")
+    fig, axes = plotting.subplots(3, "square", colorbars=True)
     for ax, key, role in zip(axes, ["sc_B", "rc_C"], ["Sender", "Receiver"]):
         values = X.obsm[key][:, component - 1]
         plot_value_pacmap(X, values, ax, f"Cmp. {component} {role} Cells", "Weight", 99)
@@ -468,7 +473,7 @@ Each cell's sender and receiver weight on a component is its RISE projection mul
     plt.show()
 
 .. image:: _static/tutorial_images/component_pacmap.png
-   :width: 666px
+   :width: 828px
    :align: center
 
 **Interpretation**:
