@@ -1,8 +1,17 @@
 dataset: ibd
 factors_file: factors/ibd_ti_factors.nc
 factors_sha256: 516d9b6531c34347db091ee98d8be06855e08b1f6ab9a623e33117f698d5cab2
+pacmap_sha256: 3088b6ddf856d9152757783aa015119934a91ea0e199924b638954749728afa5
+pacmap_note: 'factors/ibd_ti_factors.nc stores no PaCMAP (its fit ran without one), so the
+  PaCMAP columns come from a refit of the same cells with it, `cccrise-run --dataset ibd`
+  at the fit''s ranks and seed. Every RISE and CPD factor component of the refit matches the
+  fit''s to the cosine below, so the PaCMAP lays out these cells'' projections. The refit
+  itself (sha256 above) is not kept: beyond those coordinates it only duplicates the fit,
+  and the per-cell data the app needs is all in these tables, so no factors file here holds
+  per-cell data.'
+refit_min_component_cosine: 0.999999
 max_cells_per_condition: 300
 seed: 0
-command: python -m cccrise.app.build_cells
-git_sha: f51b6156d134a1f4554e235232735117bc8a5bba-dirty
-generated: '2026-12-02T03:25:39+00:00'
+command: python -m cccrise.app.build_cells --dataset ibd --pacmap-from <refit>
+git_sha: 4748cd709641ad3beb011aac812c72faa897dcff-dirty
+generated: '2026-12-02T17:46:08+00:00'
