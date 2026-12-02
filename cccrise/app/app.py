@@ -114,7 +114,7 @@ THRESHOLD_LINE = {"color": "0.3", "ls": "--", "lw": 1.0}
 # PaCMAP side by side, the 2x2 component comparison grid, and the row of
 # three PaCMAP embeddings.
 SCATTER_PX = (800, 650)
-STRENGTH_PACMAP_PX = (750, 650)
+STRENGTH_PACMAP_PX = (1500, 650)
 SCATTER_GRID_PX = (1400, 1150)
 PACMAP_ROW_PX = (1900, 620)
 # The eigenstate association heatmap: fixed room for its labels and colorbar,
@@ -313,6 +313,21 @@ def plot_celltype_pacmap(ds: LoadedDataset, ax: plt.Axes) -> None:
     )
     pacmap_axes(ax)
     ax.set_title("Cell Type")
+
+
+def celltype_select(input_id: str, celltypes: list[str]) -> ui.Tag:
+    return ui.input_select(input_id, "Cell Type", choices=celltypes)
+
+
+def point_size_slider(input_id: str) -> ui.Tag:
+    return ui.input_slider(
+        input_id,
+        "Selected Cell Type Point Size (% increase)",
+        min=100,
+        max=300,
+        value=250,
+        step=10,
+    )
 
 
 def top_perc_slider(input_id: str) -> ui.Tag:
@@ -910,7 +925,7 @@ def server(input, output, session):
                 "sender against receiver weight, colored by cell type, "
                 "dashed lines at the threshold. Right: the PaCMAP colored by "
                 "strength category (Both, Sender Only, Receiver Only, "
-                "Neither). Below: counts of the selected cell type's cells "
+                "Neither), beside it colored by cell type. Below: counts of the selected cell type's cells "
                 "in each category, with row/column totals. Cell Type selects "
                 "the cell type counted and enlarged; Strength Threshold "
                 "(percentile) sets the percentile; Selected Cell Type Point "
@@ -920,7 +935,7 @@ def server(input, output, session):
             ui.row(
                 ui.column(
                     4,
-                    ui.input_select("tt_celltype", "Cell Type", choices=celltypes),
+                    celltype_select("tt_celltype", celltypes),
                 ),
                 ui.column(
                     4,
@@ -935,14 +950,7 @@ def server(input, output, session):
                 ),
                 ui.column(
                     4,
-                    ui.input_slider(
-                        "tt_point_size",
-                        "Selected Cell Type Point Size (% increase)",
-                        min=100,
-                        max=300,
-                        value=250,
-                        step=10,
-                    ),
+                    point_size_slider("tt_point_size"),
                 ),
             ),
             ui.div(
@@ -964,12 +972,14 @@ def server(input, output, session):
                 "colored by cell type, independent of the sidebar component: "
                 "a 2x2 grid of Component X's sender and receiver weights "
                 "(rows) against Component Y's (columns). Component X and "
-                "Component Y select the two components."
+                "Component Y select the two components; Cell Type selects the "
+                "cell type enlarged, and Selected Cell Type Point Size how "
+                "much larger (in diameter) its points are drawn."
             ),
             ui.row(
                 *(
                     ui.column(
-                        4,
+                        3,
                         ui.input_select(
                             input_id,
                             label,
@@ -982,7 +992,9 @@ def server(input, output, session):
                         DEFAULT_COMPARISON_COMPONENTS.get(ds.spec.key, (1, 2)),
                         strict=True,
                     )
-                )
+                ),
+                ui.column(3, celltype_select("comparison_celltype", celltypes)),
+                ui.column(3, point_size_slider("comparison_point_size")),
             ),
             scrollable_plot("component_comparison_plot", *SCATTER_GRID_PX),
         ]
@@ -1165,7 +1177,7 @@ def server(input, output, session):
         ds = dataset()
         categories = strength_categories()
         points = np.asarray(ds.adata.obsm["PaCMAP"])
-        fig, ax = plt.subplots(figsize=(7.5, 6.5), layout="tight")
+        fig, (ax, celltype_ax) = plt.subplots(1, 2, figsize=(15, 6.5), layout="tight")
         plot_categorical_scatter(ax, points, categories, STRENGTH_CATEGORY_COLORS)
         selected = np.flatnonzero(selected_celltype_mask())
         # Strong senders/receivers drawn last, over the "Neither" majority
@@ -1180,6 +1192,17 @@ def server(input, output, session):
         )
         pacmap_axes(ax)
         ax.set_title("Strength Category")
+        plot_celltype_points(
+            celltype_ax,
+            ds.adata,
+            ds.spec.key,
+            ds.spec.celltype_col,
+            points,
+            selected=input.tt_celltype(),
+            selected_scale=1 + input.tt_point_size() / 100,
+        )
+        pacmap_axes(celltype_ax)
+        celltype_ax.set_title("Cell Type")
         return fig
 
     @render.plot
@@ -1189,7 +1212,11 @@ def server(input, output, session):
         fig, ax = plt.subplots(figsize=(8, 6.5), layout="tight")
         sender, receiver = (role_weights(role, cmp) for role in ROLE_WEIGHT_KEYS)
         plot_weight_scatter(
-            ax, (cmp, "Sender"), (cmp, "Receiver"), selected=input.tt_celltype()
+            ax,
+            (cmp, "Sender"),
+            (cmp, "Receiver"),
+            selected=input.tt_celltype(),
+            point_size=input.tt_point_size(),
         )
         ax.axvline(strength_threshold(sender), **THRESHOLD_LINE)
         ax.axhline(strength_threshold(receiver), **THRESHOLD_LINE)
@@ -1211,7 +1238,13 @@ def server(input, output, session):
         )
         for ax_row, x_role in zip(axes, ROLE_WEIGHT_KEYS, strict=True):
             for ax, y_role in zip(ax_row, ROLE_WEIGHT_KEYS, strict=True):
-                plot_weight_scatter(ax, (x_cmp, x_role), (y_cmp, y_role))
+                plot_weight_scatter(
+                    ax,
+                    (x_cmp, x_role),
+                    (y_cmp, y_role),
+                    selected=input.comparison_celltype(),
+                    point_size=input.comparison_point_size(),
+                )
         # One shared cell type legend, on the top-right panel
         for ax in axes.flat[[0, 2, 3]]:
             ax.get_legend().remove()
@@ -1221,10 +1254,12 @@ def server(input, output, session):
         ax: plt.Axes,
         x: tuple[int, str],
         y: tuple[int, str],
-        selected: str | None = None,
+        selected: str,
+        point_size: float,
     ) -> None:
         """Cells' (component, role) weights against each other, colored by
-        cell type, the `selected` cell type's points enlarged."""
+        cell type, the `selected` cell type's points enlarged by `point_size`
+        percent (in diameter)."""
         ds = dataset()
         plot_celltype_points(
             ax,
@@ -1233,7 +1268,7 @@ def server(input, output, session):
             ds.spec.celltype_col,
             np.column_stack([role_weights(role, cmp) for cmp, role in (x, y)]),
             selected=selected,
-            selected_scale=1 + input.tt_point_size() / 100 if selected else 1.0,
+            selected_scale=1 + point_size / 100,
         )
         ax.axhline(0, color="0.2", lw=0.8, zorder=0)
         ax.axvline(0, color="0.2", lw=0.8, zorder=0)

@@ -67,10 +67,22 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     )
     pacmap_fields = {}
     if pacmap_from is not None:
-        pacmap = _refit_pacmap(spec, pacmap_from)
+        pacmap, cosine = _refit_pacmap(spec, pacmap_from)
         pacmap_fields = {
-            "pacmap_file": str(pacmap_from),
             "pacmap_sha256": sha256_file(pacmap_from),
+            "pacmap_note": (
+                f"{spec.factors_file} stores no PaCMAP (its fit ran without "
+                "one), so the PaCMAP columns come from a refit of the same "
+                "cells with it, `cccrise-run --dataset "
+                f"{spec.key}` at the fit's ranks and seed. Every RISE and CPD "
+                "factor component of the refit matches the fit's to the "
+                "cosine below, so the PaCMAP lays out these cells' "
+                "projections. The refit itself (sha256 above) is not kept: "
+                "beyond those coordinates it only duplicates the fit, and the "
+                "per-cell data the app needs is all in these tables, so no "
+                "factors file here holds per-cell data."
+            ),
+            "refit_min_component_cosine": round(cosine, 6),
         }
     else:
         pacmap = adata.obsm.get("PaCMAP")
@@ -86,11 +98,7 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
             "max_cells_per_condition": spec.max_cells_per_condition,
             "seed": SEED,
             "command": "python -m cccrise.app.build_cells"
-            + (
-                f" --dataset {spec.key} --pacmap-from {pacmap_from}"
-                if pacmap_from
-                else ""
-            ),
+            + (f" --dataset {spec.key} --pacmap-from <refit>" if pacmap_from else ""),
         }
     )
     spec.cells_path.parent.mkdir(parents=True, exist_ok=True)
@@ -103,15 +111,35 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
         print(f"Wrote {path} ({len(table)} rows)", flush=True)
 
 
-def _refit_pacmap(spec: DatasetSpec, path: Path) -> np.ndarray:
+#: Smallest cosine between a refit's factor components and the fit's that
+#: `--pacmap-from` accepts
+MIN_REFIT_COSINE = 0.999
+FACTOR_MATRICES = ("pf2_A", "pf2_C", "cp_A", "cp_B", "cp_C", "cp_D")
+
+
+def _refit_pacmap(spec: DatasetSpec, path: Path) -> tuple[np.ndarray, float]:
     """The per-cell PaCMAP stored in the factors file at `path`, a refit of
-    `spec`'s fit on the same cells in the same order."""
+    `spec`'s fit on the same cells in the same order, and the smallest cosine
+    between the two fits' factor components (at least `MIN_REFIT_COSINE`)."""
     refit = load_factors_netcdf(path)
     fit = load_factors_netcdf(spec.factors_path)
     key = "cell_ids_sha256"
     if refit.attrs[key] != fit.attrs[key]:
         raise ValueError(f"{path} was fit on other cells than {spec.factors_file}.")
-    return refit["cell_pacmap"].values
+    cosine = min(
+        float(
+            np.min(
+                (a * b).sum(0) / (np.linalg.norm(a, axis=0) * np.linalg.norm(b, axis=0))
+            )
+        )
+        for a, b in (
+            (fit[m].values.astype(float), refit[m].values.astype(float))
+            for m in FACTOR_MATRICES
+        )
+    )
+    if cosine < MIN_REFIT_COSINE:
+        raise ValueError(f"{path}'s factors differ from {spec.factors_file}'s.")
+    return refit["cell_pacmap"].values, cosine
 
 
 def main() -> None:
