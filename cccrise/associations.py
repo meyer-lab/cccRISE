@@ -1,5 +1,6 @@
-"""ALAD outcome associations tested against every component, shared by the
-explorer app and the paper's figures (`cccrise.figures.figure3._common`)."""
+"""ALAD outcome and IBD inflammation-status associations tested against every
+component, shared by the explorer app and the paper's figures
+(`cccrise.figures.figure3._common`, `cccrise.figures.figure4._common`)."""
 
 from typing import Any
 
@@ -89,5 +90,22 @@ ALAD_ASSOCIATIONS: list[dict[str, Any]] = [
         "group_column": "rejection.y",
         "levels": ["no", "yes"],
         "control_label": "no",
+    },
+]
+
+#: IBD inflammation-status associations, as `ALAD_ASSOCIATIONS`
+IBD_ASSOCIATIONS: list[dict[str, Any]] = [
+    {"name": "Inflammation status (3-way)", "group_column": "inflammation_status"},
+    {
+        "name": "Healthy vs. CD",
+        "group_column": "inflammation_status",
+        "control_label": "Healthy",
+        "other_label": "CD",
+    },
+    {
+        "name": "CD uninflamed vs. inflamed",
+        "group_column": "inflammation_status",
+        "levels": ["CD_uninflamed", "CD_inflamed"],
+        "control_label": "CD_uninflamed",
     },
 ]

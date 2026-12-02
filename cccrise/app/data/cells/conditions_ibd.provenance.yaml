@@ -1,0 +1,8 @@
+dataset: ibd
+factors_file: factors/ibd_ti_factors.nc
+factors_sha256: 516d9b6531c34347db091ee98d8be06855e08b1f6ab9a623e33117f698d5cab2
+max_cells_per_condition: 300
+seed: 0
+command: python -m cccrise.app.build_cells
+git_sha: f51b6156d134a1f4554e235232735117bc8a5bba-dirty
+generated: '2026-12-02T03:25:39+00:00'

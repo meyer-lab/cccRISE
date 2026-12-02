@@ -12,6 +12,8 @@ from matplotlib.colors import LinearSegmentedColormap, to_hex
 MM = 1 / 25.4  # inches per millimeter
 AXIS_SIZE = {
     "square": (30 * MM, 30 * MM),
+    # 1.5x square, for cell embeddings
+    "pacmap": (45 * MM, 45 * MM),
     "rect": (46 * MM, 30 * MM),
     # Slightly wider than square, for ranked curves with a column of labels
     "narrow_rect": (38 * MM, 30 * MM),

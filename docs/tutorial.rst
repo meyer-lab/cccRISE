@@ -336,7 +336,7 @@ Explore how individual cells are positioned in the RISE eigen-state space, color
     import numpy as np
     from tutorial_plotting import pacmap_axes, plot_categorical_scatter, plot_celltype_points
 
-    fig, axes = plotting.subplots(2, "square")
+    fig, axes = plotting.subplots(2, "pacmap")
     points = np.asarray(X.obsm["PaCMAP"])
     plot_celltype_points(axes[0], X, "alad", "broad_cell_type", points)
     outcome = X.obs["ALADstatus"].astype(str).to_numpy()
@@ -347,7 +347,7 @@ Explore how individual cells are positioned in the RISE eigen-state space, color
     plt.show()
 
 .. image:: _static/tutorial_images/pacmap.png
-   :width: 426px
+   :width: 565px
    :align: center
 
 **Interpretation**:

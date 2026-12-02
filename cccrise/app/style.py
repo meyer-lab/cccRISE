@@ -117,3 +117,39 @@ CELL_TYPE_COLORS = {
     dataset: dict(zip(types, _CELL_TYPE_PALETTE, strict=False))
     for dataset, types in CELL_TYPES.items()
 }
+
+
+#: Condition groupings drawn as color strips beside condition factor matrices,
+#: as the paper's (`figures.common.CONDITION_STRIPS`, Figure 4's `STRIPS`): obs
+#: column -> (legend title, {level: color}). ALAD status in greys so its colors
+#: don't collide with the outcomes'.
+CONDITION_STRIPS = {
+    "alad": {
+        "ALADstatus": (
+            "ALAD status",
+            {"control": "0.85", "recovered": "0.55", "declined": "0.25"},
+        ),
+        "6monthcondition": (
+            "6-mo outcome",
+            dict(
+                zip(
+                    ("No CLAD/Stable", "No CLAD/Recovered", "CLAD", "Died"),
+                    CATEGORICAL,
+                    strict=False,
+                )
+            ),
+        ),
+    },
+    "ibd": {
+        "inflammation_status": (
+            "Inflammation status",
+            dict(
+                zip(
+                    ("Healthy", "CD_uninflamed", "CD_inflamed"),
+                    CATEGORICAL,
+                    strict=False,
+                )
+            ),
+        ),
+    },
+}

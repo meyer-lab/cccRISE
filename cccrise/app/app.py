@@ -15,9 +15,6 @@ from matplotlib.font_manager import FontProperties
 from matplotlib.rcsetup import cycler
 from matplotlib.text import Text
 from matplotlib.ticker import MaxNLocator
-from scrise.plotting import plot_condition_factors as plot_rise_condition_factors
-from scrise.plotting import plot_eigenstate_factors as plot_rise_eigenstate_factors
-from scrise.plotting import plot_gene_factors as plot_rise_gene_factors
 from shiny import App, reactive, render, ui
 
 from cccrise.anova import run_saved_factors_anova
@@ -25,16 +22,19 @@ from cccrise.app import colors, style
 from cccrise.app.data import (
     DATASETS,
     LoadedDataset,
+    condition_groups,
     load_dataset,
+    load_factors,
     load_rank_selection,
-    load_raw_dataset,
-    load_rise_factors,
+    read_depth_corrected,
 )
-from cccrise.app.lr_pairs import parse_lr_pairs
 from cccrise.app.plots import (
     SATURATION_PERCENTILE,
     celltype_grid_shape,
+    dominant_order,
     enlarge_points,
+    factor_colorbar,
+    fit_heatmap_row,
     pacmap_axes,
     plot_association_effect_sizes,
     plot_categorical_scatter,
@@ -42,17 +42,16 @@ from cccrise.app.plots import (
     plot_celltype_association,
     plot_celltype_points,
     plot_collinearity_median_bands,
-    plot_cp_factor_heatmaps,
+    plot_condition_factor,
     plot_cpd_fit_r2x,
     plot_cpd_imputation_r2x,
-    plot_interaction_heatmap,
+    plot_factor_panel,
     plot_lr_rank,
     plot_rise_rank,
     plot_value_pacmap,
     plot_weight_boxplot,
     plot_weight_histogram_grid,
 )
-from cccrise.associations import ALAD_ASSOCIATIONS
 from cccrise.utils import celltype_component_association
 
 DATASET_CHOICES = {key: spec.label for key, spec in DATASETS.items()}
@@ -95,15 +94,22 @@ STRENGTH_CATEGORY_COLORS = {
     "Sender Only": colors.SENDER,
 }
 
-# Sender/receiver scatter component selects (x and y axes).
-SCATTER_COMPONENT_INPUTS = {
-    "scatter_x_cmp": "Component X (x axis)",
-    "scatter_y_cmp": "Component Y (y axis)",
+# Component Comparison's component selects (x and y axes) and their defaults.
+COMPARISON_COMPONENT_INPUTS = {
+    "comparison_x_cmp": ("Component X (x axis)", 1),
+    "comparison_y_cmp": ("Component Y (y axis)", 2),
 }
 ROLE_WEIGHT_KEYS = {"Sender": "sc_B", "Receiver": "rc_C"}
-# Scatter output size (px): one panel when X == Y, else the 2x2 role grid.
-SCATTER_SINGLE_PX = (900, 700)
+# Output sizes (px): the sender vs. receiver scatter and strength category
+# PaCMAP side by side, the 2x2 component comparison grid, and the row of
+# three PaCMAP embeddings.
+SCATTER_PX = (800, 650)
+STRENGTH_PACMAP_PX = (750, 650)
 SCATTER_GRID_PX = (1400, 1150)
+PACMAP_ROW_PX = (1900, 620)
+# The eigenstate association heatmap: fixed room for its labels and colorbar,
+# plus room per eigenstate so its column ticks never collide.
+EIGENSTATE_HEATMAP_PX = (450, 24, 500)  # (base width, per eigenstate, height)
 
 # Plots that don't set their own colors draw from the shared palette.
 plt.rcParams["axes.prop_cycle"] = cycler(color=colors.categorical_colors(8))
@@ -120,22 +126,34 @@ plt.rcParams.update(
     }
 )
 
-# ALAD: Figure 3's curated comparisons, reused as-is (single source of
-# truth) rather than re-hardcoded here.
-ALAD_COMPARISONS: dict[str, dict] = {cfg["name"]: cfg for cfg in ALAD_ASSOCIATIONS}
-
-# ALAD's default comparison tests every level of the dataset spec's outcome
-# column, matching the stability runner's ANOVA default.
+# Each dataset's comparisons, by name; the default tests every level of the
+# dataset's outcome column (matching the stability runner's ANOVA default),
+# else its first association.
+DATASET_COMPARISONS: dict[str, dict[str, dict]] = {
+    key: {cfg["name"]: cfg for cfg in spec.associations}
+    for key, spec in DATASETS.items()
+}
 _REGROUPING_KEYS = {"mapping", "levels", "control_label", "other_label"}
-ALAD_DEFAULT_COMPARISON = next(
-    name
-    for name, cfg in ALAD_COMPARISONS.items()
-    if cfg["group_column"] == DATASETS["alad"].outcome_col
-    and not _REGROUPING_KEYS & cfg.keys()
+DEFAULT_COMPARISONS: dict[str, str] = {
+    key: next(
+        (
+            cfg["name"]
+            for cfg in spec.associations
+            if cfg["group_column"] == spec.outcome_col
+            and not _REGROUPING_KEYS & cfg.keys()
+        ),
+        spec.associations[0]["name"],
+    )
+    for key, spec in DATASETS.items()
+}
+
+NO_CELLS_NOTE = (
+    "this dataset's per-cell tables were not found; build them with "
+    "`uv run python -m cccrise.app.build_cells`."
 )
 
-DATASET_COMPARISONS: dict[str, dict[str, dict]] = {"alad": ALAD_COMPARISONS}
-DEFAULT_COMPARISONS: dict[str, str] = {"alad": ALAD_DEFAULT_COMPARISON}
+# Flex row whose plots sit side by side, wrapping when the window narrows.
+PLOT_ROW_CSS = "display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start;"
 
 
 def scrollable_plot(output_id: str, width_px: int, height_px: int) -> ui.Tag:
@@ -154,6 +172,29 @@ def scrollable_plot(output_id: str, width_px: int, height_px: int) -> ui.Tag:
         ui.output_plot(output_id, width=f"{width_px}px", height=f"{height_px}px"),
         style="overflow-x: auto; max-width: 100%;",
     )
+
+
+def native_plot(output_id: str) -> ui.Tag:
+    """A plot output shown at its figure's own size (render it with
+    `@render.plot(width=0, height=0)`), in a horizontally scrollable wrapper;
+    for figures sized to their contents, e.g. `factor_figure`'s."""
+    return ui.div(
+        ui.output_plot(output_id, width="auto", height="auto"),
+        style="overflow-x: auto; max-width: 100%;",
+    )
+
+
+def factor_figure(n_panels: int, draw) -> Figure:
+    """A row of `n_panels` factor matrices: `draw(axes)` draws them,
+    returning the axes whose legend is a condition strip key; the fonts are
+    then enlarged (`scale_fonts`) and the row sized to fit every label
+    (`fit_heatmap_row`)."""
+    fig = plt.figure()
+    axes = [fig.add_subplot(1, n_panels, i + 1) for i in range(n_panels)]
+    keyed = draw(axes)
+    scale_fonts(fig, scale_ticks=False)
+    fit_heatmap_row(fig, axes, keyed)
+    return fig
 
 
 def scale_fonts(fig: Figure, scale_ticks: bool = True) -> None:
@@ -267,7 +308,7 @@ def top_perc_slider(input_id: str) -> ui.Tag:
 app_ui = ui.page_sidebar(
     ui.sidebar(
         ui.input_select("dataset", "Dataset", choices=DATASET_CHOICES),
-        ui.input_slider("component", "CP Component", min=1, max=1, value=1, step=1),
+        ui.input_slider("component", "CPD Component", min=1, max=1, value=1, step=1),
         ui.output_ui("projections_notice"),
         width=300,
     ),
@@ -281,40 +322,40 @@ app_ui = ui.page_sidebar(
             "RISE Factors",
             ui.markdown(
                 "Heatmaps of the RISE condition (A), eigenstate (B), and "
-                "gene (C) factor matrices. Condition factors are "
-                "standardized per component. The C panel shows only the "
-                "genes with the largest max |weight| across components."
+                "gene (C) factor matrices, each component divided by its "
+                "largest |loading|. Conditions are grouped by the color "
+                "strips' patient labels, then ordered by their most heavily "
+                "loaded component. The C panel shows only the genes with the "
+                "largest max |weight| across components."
             ),
             ui.input_slider(
                 "n_genes", "Genes shown in C panel", min=10, max=200, value=50, step=5
             ),
-            scrollable_plot("rise_factor_heatmaps", 1400, 800),
+            native_plot("rise_factor_heatmaps"),
         ),
         ui.nav_panel(
-            "CP Factors",
+            "CPD Factors",
             ui.markdown(
                 "Heatmaps of the condition (A), sender (B), receiver (C), "
-                "and ligand-receptor (D) factor matrices. The trim "
-                "threshold slider drops low-weight LR pairs from the D "
-                "panel."
+                "and ligand-receptor (D) factor matrices, each component "
+                "divided by its largest |loading|. Conditions are grouped by "
+                "the color strips' patient labels, then ordered by their most "
+                "heavily loaded component. The trim threshold slider drops "
+                "low-weight LR pairs from the D panel."
             ),
             ui.input_slider(
                 "lr_weight",
                 "LR factor trim threshold (min |weight|)",
-                min=0,
+                min=0.02,
                 max=0.3,
                 value=0.06,
                 step=0.01,
             ),
-            scrollable_plot("factor_heatmaps", 1400, 650),
+            native_plot("factor_heatmaps"),
         ),
         ui.nav_panel(
             "Component Explorer",
             ui.output_ui("explorer_body"),
-        ),
-        ui.nav_panel(
-            "Cell Projections",
-            ui.output_ui("projections_body"),
         ),
         ui.nav_panel(
             "Summary Tables",
@@ -331,18 +372,18 @@ def server(input, output, session):
         return load_dataset(input.dataset())
 
     @reactive.calc
-    def cp_rank():
+    def cpd_rank():
         return int(dataset().adata.uns["A"].shape[1])
 
     @reactive.effect
-    @reactive.event(cp_rank)
+    @reactive.event(cpd_rank)
     def _sync_component_slider():
-        # Gated on cp_rank (only changes when the dataset does) rather than
+        # Gated on cpd_rank (only changes when the dataset does) rather than
         # running on every component-slider tick: re-issuing update_slider
         # on each tick raced with the slider's own client-side updates while
         # dragging, producing the reported jumping between low and high
         # values near the top of the range.
-        rank = cp_rank()
+        rank = cpd_rank()
         with reactive.isolate():
             current = input.component()
         ui.update_slider(
@@ -355,9 +396,8 @@ def server(input, output, session):
     def projections_notice():
         if not dataset().has_projections:
             return ui.markdown(
-                "⚠️ This dataset's raw single-cell data was not found "
-                "locally, so per-cell projections (recomputed from it) are "
-                "unavailable; only factor matrices are shown."
+                f"⚠️ Per-cell data unavailable: {NO_CELLS_NOTE} Only "
+                "factor matrices are shown."
             )
         return None
 
@@ -376,14 +416,20 @@ def server(input, output, session):
                 "No cached rank-selection sweeps for this dataset. Produce them "
                 "with `uv run cccrise-riserank` and `uv run cccrise-cpdrank`."
             )
+        imputation = (
+            "and k-fold imputation R2X"
+            if sweeps.cpd_imputation is not None
+            else "R2X (no imputation sweep was run for this dataset)"
+        )
         notes = [
             (
-                "Cached rank-selection sweeps (as in manuscript Figure 2a-c): RISE "
-                "full-data fit R2X and bi-cross-validation (BiCV) train and test "
-                "R2X, CPD fit and k-fold imputation R2X, and CPD component "
-                "collinearity. Dashed lines mark the RISE rank "
-                f"(**{rise_rank()}**) and CPD rank (**{cp_rank()}**) of the loaded "
-                "factors used by the remaining tabs."
+                "Cached rank-selection sweeps (as in the manuscript's rank "
+                "selection figures): RISE full-data fit R2X and "
+                "bi-cross-validation (BiCV) train and test R2X, CPD fit "
+                f"{imputation}, and CPD component collinearity. Dashed lines "
+                f"mark the RISE rank (**{rise_rank()}**) and CPD rank "
+                f"(**{cpd_rank()}**) of the loaded factors used by the "
+                "remaining tabs."
             )
         ]
         if sweeps.cpd_rise_rank is not None and sweeps.cpd_rise_rank != rise_rank():
@@ -421,11 +467,13 @@ def server(input, output, session):
             )
             if sweeps.cpd_imputation is not None:
                 plot_cpd_imputation_r2x(sweeps.cpd_imputation, axes[1])
-            axes[1].set_title("CPD Fit and Imputation $R^2X$")
+                axes[1].set_title("CPD Fit and Imputation $R^2X$")
+            else:
+                axes[1].set_title("CPD Fit $R^2X$")
             plot_collinearity_median_bands(axes[2], sweeps.cpd_starts.query("Rank > 1"))
             axes[2].set_title("CPD Collinearity by Mode (10 Seeded Starts)")
             for ax in axes[1:]:
-                mark_selected_rank(ax, cp_rank())
+                mark_selected_rank(ax, cpd_rank())
         for ax in axes:
             ax.xaxis.set_major_locator(MaxNLocator(integer=True))
             if ax.get_legend_handles_labels()[0]:
@@ -434,67 +482,79 @@ def server(input, output, session):
         return fig
 
     # ------------------------------------------------------------------
-    # RISE Factors
+    # Factor matrices (RISE and CPD), sized to fit their labels
     # ------------------------------------------------------------------
-    @render.plot
-    @styled_figure(scale_ticks=False)
-    def rise_factor_heatmaps():
+    def condition_panel(ax: plt.Axes, loadings, xlabel: str) -> None:
+        """The loaded fit's condition factor `loadings` (rows in the factors
+        file's condition order) on `ax`, grouped by the dataset's strips."""
         ds = dataset()
-        X = load_rise_factors(input.dataset())
-        fig, axes = plt.subplots(1, 3, figsize=(20, 8), layout="tight")
-
-        # log10 is undefined for the negative condition weights some fits have
-        plot_rise_condition_factors(
-            X, axes[0], cond=ds.spec.condition_col, log_transform=False
+        strips = style.CONDITION_STRIPS[ds.spec.key]
+        conditions = load_factors(ds.spec.key).coords["condition"].values.astype(str)
+        plot_condition_factor(
+            ax,
+            loadings,
+            conditions,
+            condition_groups(ds, strips),
+            strips,
+            "Condition Factor (A)",
+            xlabel,
         )
-        axes[0].set_title("Condition Factor (A)")
 
-        plot_rise_eigenstate_factors(X, axes[1])
-        axes[1].set_title("Eigenstate Factor (B)")
+    def eigenstate_panel(ax: plt.Axes, loadings, title: str, xlabel: str) -> None:
+        rows = np.arange(1, len(loadings) + 1)
+        plot_factor_panel(ax, loadings, rows, title, xlabel)
+        ax.set_ylabel("RISE eigenstate")
 
-        # Trim threshold that keeps the top `n_genes` genes by max |weight|
-        max_weight = np.sort(np.abs(np.asarray(X.varm["Pf2_C"])).max(axis=1))[::-1]
-        threshold = max_weight[min(input.n_genes(), max_weight.size - 1)]
-        plot_rise_gene_factors(X, axes[2], weight=threshold)
-        axes[2].set_title("Gene Factor (C)")
+    @render.plot(width=0, height=0)
+    def rise_factor_heatmaps():
+        factors = load_factors(input.dataset())
+        xlabel = "RISE component"
 
-        return fig
+        def draw(axes):
+            condition_panel(axes[0], factors["pf2_A"].values, xlabel)
+            eigenstate_panel(
+                axes[1], factors["pf2_B"].values, "Eigenstate Factor (B)", xlabel
+            )
+            genes = factors.coords["gene"].values.astype(str)
+            C = factors["pf2_C"].values
+            top = np.argsort(-np.abs(C).max(axis=1))[: input.n_genes()]
+            top = top[dominant_order(C[top])]
+            image = plot_factor_panel(
+                axes[2], C[top], genes[top], "Gene Factor (C)", xlabel
+            )
+            factor_colorbar(axes[2], image)
+            return [axes[0]]
 
-    # ------------------------------------------------------------------
-    # Factor Matrices
-    # ------------------------------------------------------------------
-    @render.plot
-    @styled_figure(scale_ticks=False)
+        return factor_figure(3, draw)
+
+    @render.plot(width=0, height=0)
     def factor_heatmaps():
-        ds = dataset()
-        X = ds.adata
-        fig, axes = plt.subplots(1, 4, figsize=(20, 8), layout="tight")
-        plot_cp_factor_heatmaps(X, axes, ds.spec.condition_col, input.lr_weight())
-        for ax, title in zip(
-            axes,
-            (
-                "Condition Factor (A)",
-                "Sender Eigenstate Factor (B)",
-                "Receiver Eigenstate Factor (C)",
-                "Ligand-Receptor Factor (D)",
-            ),
-            strict=True,
-        ):
-            ax.set_title(title)
+        factors = load_factors(input.dataset())
+        xlabel = "CPD component"
 
-        return fig
+        def draw(axes):
+            condition_panel(axes[0], factors["cp_A"].values, xlabel)
+            for ax, key, role in zip(
+                axes[1:3], ("cp_B", "cp_C"), ("Sender", "Receiver"), strict=True
+            ):
+                title = f"{role} Eigenstate Factor ({key[-1]})"
+                eigenstate_panel(ax, factors[key].values, title, xlabel)
+            D = factors["cp_D"].values
+            names = factors.coords["lr_pair"].values.astype(str)
+            kept = np.flatnonzero(np.abs(D).max(axis=1) > input.lr_weight())
+            kept = kept[dominant_order(D[kept])]
+            image = plot_factor_panel(
+                axes[3], D[kept], names[kept], "Ligand-Receptor Factor (D)", xlabel
+            )
+            factor_colorbar(axes[3], image)
+            return [axes[0]]
+
+        return factor_figure(4, draw)
 
     # ------------------------------------------------------------------
-    # Component Explorer (top LR pairs, per-cell-type distributions, and
-    # the single-pair interaction heatmap, all keyed on the sidebar's
-    # dataset/component selections)
+    # Component Explorer: condition associations, LR pairs, and per-cell
+    # views, all keyed on the sidebar's dataset/component selections
     # ------------------------------------------------------------------
-    @reactive.calc
-    def simple_lr_pairs():
-        ds = dataset()
-        pairs = parse_lr_pairs(np.asarray(ds.adata.uns["lr_pairs"]))
-        return [p for p in pairs if p.is_simple_receptor]
-
     @reactive.calc
     def patient_status_result():
         ds = dataset()
@@ -503,12 +563,12 @@ def server(input, output, session):
         cfg = comparisons.get(name)
         if cfg is None:
             return None, None, "no comparison selected."
-        raw = load_raw_dataset(input.dataset())
-        if raw.adata is None:
-            return None, None, raw.error or "raw dataset unavailable."
+        if not ds.has_projections:
+            return None, None, NO_CELLS_NOTE
         try:
             df = run_saved_factors_anova(
-                factors=raw.adata,
+                factors=read_depth_corrected(ds.adata),
+                read_depth_correct=False,
                 condition_column=ds.spec.condition_col,
                 group_column=cfg["group_column"],
                 control_label=cfg.get("control_label"),
@@ -535,9 +595,6 @@ def server(input, output, session):
         df, cfg, error = patient_status_result()
         if error is not None:
             return None
-        raw = load_raw_dataset(input.dataset())
-        if raw.adata is None:
-            return None
         cmp = input.component()
         name = input.patient_status_comparison()
         patient_column = DATASETS[input.dataset()].patient_col
@@ -551,7 +608,8 @@ def server(input, output, session):
             muted_color=colors.MUTED,
         )
         plot_category_component_weights(
-            raw.adata,
+            read_depth_corrected(dataset().adata),
+            read_depth_correct=False,
             component=cmp,
             group_column=cfg["group_column"],
             mapping=cfg.get("mapping"),
@@ -571,12 +629,6 @@ def server(input, output, session):
     @render.ui
     def explorer_body():
         ds = dataset()
-        if not ds.has_projections:
-            return ui.markdown(
-                "Per-cell weights are unavailable for this dataset "
-                "(raw single-cell data or projections not found)."
-            )
-
         comparisons = DATASET_COMPARISONS.get(ds.spec.key, {})
         sections = [
             ui.h4("Condition Associations"),
@@ -595,115 +647,306 @@ def server(input, output, session):
             ),
             ui.output_ui("patient_status_ui"),
             ui.hr(),
+            ui.h4("Ligand-Receptor Pairs"),
+            ui.markdown(
+                "Every LR pair's weight for the selected component, ranked "
+                "from highest to lowest. Highlight Rule sets which pairs "
+                "get markers and labels; Include Negative LR Tail also "
+                "marks the low end; Max Callout Labels caps labels per "
+                "side."
+            ),
+            ui.row(
+                ui.column(
+                    4,
+                    ui.input_select(
+                        "lr_highlight_mode",
+                        "Highlight Rule",
+                        choices=LR_HIGHLIGHT_CHOICES,
+                        selected="5",
+                    ),
+                ),
+                ui.column(
+                    4,
+                    ui.input_checkbox(
+                        "lr_include_negative",
+                        "Include Negative LR Tail",
+                        value=False,
+                    ),
+                ),
+                ui.column(
+                    4,
+                    ui.input_numeric(
+                        "lr_max_labels",
+                        "Max Callout Labels",
+                        value=10,
+                        min=1,
+                        max=30,
+                    ),
+                ),
+            ),
+            scrollable_plot("lr_rank_curve_plot", 750, 450),
+            ui.hr(),
         ]
-
-        sections.extend(
-            [
-                ui.h4("Ligand-Receptor Pairs"),
-                ui.markdown(
-                    "Every LR pair's weight for the selected component, ranked "
-                    "from highest to lowest. Highlight Rule sets which pairs "
-                    "get markers and labels; Include Negative LR Tail also "
-                    "marks the low end; Max Callout Labels caps labels per "
-                    "side."
-                ),
-                ui.row(
-                    ui.column(
-                        4,
-                        ui.input_select(
-                            "lr_highlight_mode",
-                            "Highlight Rule",
-                            choices=LR_HIGHLIGHT_CHOICES,
-                            selected="5",
-                        ),
-                    ),
-                    ui.column(
-                        4,
-                        ui.input_checkbox(
-                            "lr_include_negative",
-                            "Include Negative LR Tail",
-                            value=False,
-                        ),
-                    ),
-                    ui.column(
-                        4,
-                        ui.input_numeric(
-                            "lr_max_labels",
-                            "Max Callout Labels",
-                            value=10,
-                            min=1,
-                            max=30,
-                        ),
-                    ),
-                ),
-                scrollable_plot("lr_rank_curve_plot", 1100, 450),
-                ui.hr(),
-                ui.h4("Sender/Receiver Cells"),
-                ui.markdown(
-                    "Heatmap of every cell type's association with every "
-                    "component, for sender and receiver. Association Heatmap "
-                    "Stat selects the statistic shown; Top Cell % "
-                    "Threshold sets the percentile used by the "
-                    "enrichment and % Top statistics."
-                ),
-                ui.row(
-                    ui.column(
-                        4,
-                        ui.input_select(
-                            "assoc_stat",
-                            "Association Heatmap Stat",
-                            choices=ASSOC_STAT_CHOICES,
-                            selected="mean",
-                        ),
-                    ),
-                    ui.column(4, top_perc_slider("assoc_top_perc")),
-                ),
-                scrollable_plot("assoc_heatmap_plot", 1300, 500),
-                ui.hr(),
-                ui.h4("LR Pair Interactions"),
-            ]
-        )
-
-        raw = load_raw_dataset(input.dataset())
-        if raw.error is not None or raw.adata is None:
-            sections.append(ui.markdown(f"⚠️ {raw.error or 'Raw dataset unavailable.'}"))
+        if not ds.has_projections:
+            sections.append(
+                ui.markdown(f"Per-cell weights are unavailable: {NO_CELLS_NOTE}")
+            )
             return ui.TagList(*sections)
+        return ui.TagList(*sections, *cell_sections(ds))
 
-        celltypes = sorted(raw.adata.obs[ds.spec.celltype_col].unique().tolist())
-        pair_labels = [p.label for p in simple_lr_pairs()]
-
-        sections.extend(
-            [
+    def cell_sections(ds: LoadedDataset) -> list:
+        """The Component Explorer's per-cell sections; PaCMAPs only where the
+        factors file stores one."""
+        celltypes = sorted(ds.adata.obs[ds.spec.celltype_col].unique().tolist())
+        component_choices = [str(i) for i in range(1, cpd_rank() + 1)]
+        no_pacmap = ui.markdown(
+            "_Per-cell PaCMAP coordinates are unavailable: they need a "
+            "factors file from `uv run cccrise-run` without "
+            "`--no-embedding`, then `python -m cccrise.app.build_cells`._"
+        )
+        width, per_eigenstate, height = EIGENSTATE_HEATMAP_PX
+        cap = ds.spec.max_cells_per_condition
+        subset_note = (
+            []
+            if cap is None
+            else [
                 ui.markdown(
-                    "Binned expression-product heatmap for one "
-                    "ligand-receptor pair. Ligand-Receptor Pair selects the "
-                    "pair; Sender/Receiver Cell Type select the two cell "
-                    "populations."
-                ),
-                ui.row(
-                    ui.column(
-                        4,
-                        ui.input_selectize(
-                            "lr_pair", "Ligand-Receptor Pair", choices=pair_labels
-                        ),
-                    ),
-                    ui.column(
-                        4,
-                        ui.input_select(
-                            "sender_celltype", "Sender Cell Type", choices=celltypes
-                        ),
-                    ),
-                    ui.column(
-                        4,
-                        ui.input_select(
-                            "receiver_celltype", "Receiver Cell Type", choices=celltypes
-                        ),
-                    ),
-                ),
-                scrollable_plot("lr_interaction_plot", 700, 500),
+                    f"_Per-cell views below show a random subset of at most "
+                    f"{cap} cells per condition ({ds.adata.n_obs:,} cells), "
+                    "their projections computed from every cell the fit "
+                    "used._"
+                )
             ]
         )
-        return ui.TagList(*sections)
+        return [
+            *subset_note,
+            ui.h4("PaCMAP Embeddings"),
+            *(
+                [
+                    ui.markdown(
+                        "Three PaCMAP embeddings of individual cells for the "
+                        "selected component: weighted by sender or receiver "
+                        "score, colored by cell type, and colored by "
+                        "group/condition. Cell weight source switches the "
+                        "first panel between sender and receiver weight."
+                    ),
+                    ui.input_radio_buttons(
+                        "weight_source",
+                        "Cell weight source",
+                        choices={"sender": "Sender (B)", "receiver": "Receiver (C)"},
+                        selected="sender",
+                        inline=True,
+                    ),
+                    scrollable_plot("projections_plot", *PACMAP_ROW_PX),
+                ]
+                if ds.has_pacmap
+                else [no_pacmap]
+            ),
+            ui.hr(),
+            ui.h4("Cell-Type Distributions"),
+            ui.markdown(
+                "Sender and receiver weight distributions for the selected "
+                "component, by cell type. View Type switches between a "
+                "histogram grid and boxplots; Log-scale Y axis applies to "
+                "the histograms; Top Cell % Threshold sets the percentile "
+                "marked on the histograms."
+            ),
+            ui.row(
+                ui.column(
+                    4,
+                    ui.input_radio_buttons(
+                        "dist_view_mode",
+                        "View Type",
+                        choices={
+                            "hist": "Histogram Grid (Sender & Receiver Overlaid)",
+                            "box": "Boxplots (Selected Component)",
+                        },
+                        selected="hist",
+                    ),
+                ),
+                ui.column(
+                    4,
+                    ui.input_checkbox(
+                        "dist_log_y", "Log-scale Y axis (Histograms)", value=True
+                    ),
+                ),
+                ui.column(4, top_perc_slider("dist_top_perc")),
+            ),
+            scrollable_plot("distributions_plot", 1300, 650),
+            ui.hr(),
+            ui.h4("Cell-Type–Eigenstate Associations"),
+            *(
+                [
+                    ui.markdown(
+                        "PaCMAP colored by each cell's projection onto the "
+                        "RISE eigenstate chosen with Eigenstate; opposite "
+                        "signs describe different cells. Color Scale Cap "
+                        "sets the percentile of |projection| the color scale "
+                        "spans; the few cells beyond it saturate. The cell "
+                        "type PaCMAP is repeated alongside for comparison."
+                    ),
+                    ui.row(
+                        ui.column(
+                            6,
+                            ui.input_slider(
+                                "eigenstate",
+                                "Eigenstate",
+                                min=1,
+                                max=rise_rank(),
+                                value=1,
+                                step=1,
+                            ),
+                        ),
+                        ui.column(
+                            6,
+                            ui.input_slider(
+                                "eig_span_percentile",
+                                "Color Scale Cap (|projection| percentile)",
+                                min=90,
+                                max=100,
+                                value=99,
+                                step=0.5,
+                            ),
+                        ),
+                    ),
+                    scrollable_plot("eigenstate_pacmap_plot", 1300, 550),
+                ]
+                if ds.has_pacmap
+                else [no_pacmap]
+            ),
+            ui.markdown(
+                "Each cell type's association with every eigenstate, from "
+                "the raw per-cell projections and independent of the "
+                "selected component. Association Heatmap Stat selects the "
+                "statistic; Top Cell % Threshold, shown only for the "
+                "enrichment and % Top statistics, sets the percentile they "
+                "use (both count only the positive tail)."
+            ),
+            ui.row(
+                ui.column(
+                    4,
+                    ui.input_select(
+                        "eig_assoc_stat",
+                        "Association Heatmap Stat",
+                        choices=ASSOC_STAT_CHOICES,
+                        selected="mean",
+                    ),
+                ),
+                ui.column(
+                    4,
+                    ui.panel_conditional(
+                        f"{list(TOP_PERC_STATS)}.includes(input.eig_assoc_stat)",
+                        top_perc_slider("eig_top_perc"),
+                    ),
+                ),
+            ),
+            scrollable_plot(
+                "eigenstate_assoc_plot", width + per_eigenstate * rise_rank(), height
+            ),
+            ui.hr(),
+            ui.h4("Sender/Receiver Cells"),
+            ui.markdown(
+                "Heatmap of every cell type's association with every "
+                "component, for sender and receiver. Association Heatmap "
+                "Stat selects the statistic shown; Top Cell % "
+                "Threshold sets the percentile used by the "
+                "enrichment and % Top statistics."
+            ),
+            ui.row(
+                ui.column(
+                    4,
+                    ui.input_select(
+                        "assoc_stat",
+                        "Association Heatmap Stat",
+                        choices=ASSOC_STAT_CHOICES,
+                        selected="mean",
+                    ),
+                ),
+                ui.column(4, top_perc_slider("assoc_top_perc")),
+            ),
+            scrollable_plot("assoc_heatmap_plot", 1300, 500),
+            ui.hr(),
+            ui.h4("Sender/Receiver Classification"),
+            ui.markdown(
+                "A cell counts as a strong sender (or receiver) if its "
+                "weight for the selected component is at or above the "
+                "chosen percentile across all cells. Left: every cell's "
+                "sender against receiver weight, colored by cell type, "
+                "dashed lines at the threshold. Right: the PaCMAP colored by "
+                "strength category (Both, Sender Only, Receiver Only, "
+                "Neither). Below: counts of the selected cell type's cells "
+                "in each category, with row/column totals. Cell Type selects "
+                "the cell type counted and enlarged; Strength Threshold "
+                "(percentile) sets the percentile; Selected Cell Type Point "
+                "Size sets how much larger (in diameter) that cell type's "
+                "points are drawn."
+            ),
+            ui.row(
+                ui.column(
+                    4,
+                    ui.input_select("tt_celltype", "Cell Type", choices=celltypes),
+                ),
+                ui.column(
+                    4,
+                    ui.input_slider(
+                        "tt_percentile",
+                        "Strength Threshold (percentile)",
+                        min=50,
+                        max=99,
+                        value=90,
+                        step=1,
+                    ),
+                ),
+                ui.column(
+                    4,
+                    ui.input_slider(
+                        "tt_point_size",
+                        "Selected Cell Type Point Size (% increase)",
+                        min=100,
+                        max=300,
+                        value=250,
+                        step=10,
+                    ),
+                ),
+            ),
+            ui.div(
+                scrollable_plot("sender_receiver_scatter_plot", *SCATTER_PX),
+                (
+                    scrollable_plot(
+                        "strength_category_pacmap_plot", *STRENGTH_PACMAP_PX
+                    )
+                    if ds.has_pacmap
+                    else no_pacmap
+                ),
+                style=PLOT_ROW_CSS,
+            ),
+            ui.output_data_frame("truth_table"),
+            ui.hr(),
+            ui.h4("Component Comparison"),
+            ui.markdown(
+                "Every cell's weights for Component X (rows: sender, "
+                "receiver) against Component Y (columns: sender, "
+                "receiver), colored by cell type."
+            ),
+            ui.row(
+                *(
+                    ui.column(
+                        4,
+                        ui.input_select(
+                            input_id,
+                            label,
+                            choices=component_choices,
+                            selected=str(min(default, cpd_rank())),
+                        ),
+                    )
+                    for input_id, (
+                        label,
+                        default,
+                    ) in COMPARISON_COMPONENT_INPUTS.items()
+                )
+            ),
+            scrollable_plot("component_comparison_plot", *SCATTER_GRID_PX),
+        ]
 
     @render.plot
     @styled_figure()
@@ -718,7 +961,7 @@ def server(input, output, session):
         include_neg = input.lr_include_negative()
         max_labels = int(input.lr_max_labels() or 10)
 
-        fig, ax = plt.subplots(figsize=(10, 4.5), layout="tight")
+        fig, ax = plt.subplots(figsize=(7.5, 4.5), layout="tight")
         plot_lr_rank(
             X,
             cmp,
@@ -812,310 +1055,28 @@ def server(input, output, session):
         axes[1].tick_params(axis="y", labelleft=False)
         return fig
 
-    @render.plot
-    @styled_figure()
-    def lr_interaction_plot():
-        ds = dataset()
-        raw = load_raw_dataset(input.dataset())
-        if raw.adata is None:
-            return None
-        X = raw.adata
-        cmp = input.component()
-
-        pair_map = {p.label: p for p in simple_lr_pairs()}
-        pair = pair_map.get(input.lr_pair())
-        if pair is None:
-            return None
-
-        ligand_arg = pair.ligand
-        receptor_arg = pair.receptor_subunits[0]
-
-        fig, ax = plt.subplots(figsize=(6, 6))
-        try:
-            plot_interaction_heatmap(
-                X,
-                cmp=cmp,
-                ligand=ligand_arg,
-                receptor=receptor_arg,
-                ax=ax,
-                sender_celltype=input.sender_celltype(),
-                receiver_celltype=input.receiver_celltype(),
-                celltype_col=ds.spec.celltype_col,
-            )
-        except (KeyError, AssertionError) as exc:
-            ax.axis("off")
-            ax.text(
-                0.5, 0.5, f"Unable to plot: {exc}", ha="center", va="center", wrap=True
-            )
-        return fig
-
     # ------------------------------------------------------------------
-    # Cell Projections
+    # Sender/receiver classification and component comparison
     # ------------------------------------------------------------------
-    @render.ui
-    def projections_body():
-        if not dataset().has_pacmap:
-            return ui.markdown(
-                "Per-cell PaCMAP coordinates are unavailable: they need "
-                "this dataset's raw single-cell data locally, and a factors "
-                "file from `uv run cccrise-run` without `--no-embedding`."
-            )
-        celltypes = sorted(
-            dataset().adata.obs[dataset().spec.celltype_col].unique().tolist()
-        )
-        component_choices = [str(i) for i in range(1, cp_rank() + 1)]
-        eigenstate_choices = [str(i) for i in range(1, rise_rank() + 1)]
-        with reactive.isolate():
-            cmp = str(input.component())
-        return ui.TagList(
-            ui.h4("PaCMAP Embeddings"),
-            ui.markdown(
-                "Three PaCMAP embeddings of individual cells for the "
-                "selected component: weighted by sender or receiver score, "
-                "colored by cell type, and colored by group/condition. Cell "
-                "weight source switches the first panel between sender and "
-                "receiver weight."
-            ),
-            ui.input_radio_buttons(
-                "weight_source",
-                "Cell weight source",
-                choices={"sender": "Sender (B)", "receiver": "Receiver (C)"},
-                selected="sender",
-                inline=True,
-            ),
-            ui.output_plot("projections_plot", height="500px"),
-            ui.hr(),
-            ui.h4("Cell-Type Distributions"),
-            ui.markdown(
-                "Sender and receiver weight distributions for the selected "
-                "component, by cell type. View Type switches between a "
-                "histogram grid and boxplots; Log-scale Y axis applies to "
-                "the histograms; Top Cell % Threshold sets the percentile "
-                "marked on the histograms."
-            ),
-            ui.row(
-                ui.column(
-                    4,
-                    ui.input_radio_buttons(
-                        "dist_view_mode",
-                        "View Type",
-                        choices={
-                            "hist": "Histogram Grid (Sender & Receiver Overlaid)",
-                            "box": "Boxplots (Selected Component)",
-                        },
-                        selected="hist",
-                    ),
-                ),
-                ui.column(
-                    4,
-                    ui.input_checkbox(
-                        "dist_log_y", "Log-scale Y axis (Histograms)", value=True
-                    ),
-                ),
-                ui.column(4, top_perc_slider("dist_top_perc")),
-            ),
-            scrollable_plot("distributions_plot", 1300, 650),
-            ui.hr(),
-            ui.h4("Cell-Type–Eigenstate Associations"),
-            ui.markdown(
-                "PaCMAP colored by each cell's projection onto the RISE "
-                "eigenstate chosen with Eigenstate; opposite signs describe "
-                "different cells. Color Scale Cap sets the percentile of "
-                "|projection| the color scale spans; the few cells beyond it "
-                "saturate. The cell type PaCMAP is repeated alongside for "
-                "comparison."
-            ),
-            ui.row(
-                ui.column(
-                    6,
-                    ui.input_slider(
-                        "eigenstate",
-                        "Eigenstate",
-                        min=1,
-                        max=rise_rank(),
-                        value=1,
-                        step=1,
-                    ),
-                ),
-                ui.column(
-                    6,
-                    ui.input_slider(
-                        "eig_span_percentile",
-                        "Color Scale Cap (|projection| percentile)",
-                        min=90,
-                        max=100,
-                        value=99,
-                        step=0.5,
-                    ),
-                ),
-            ),
-            scrollable_plot("eigenstate_pacmap_plot", 1300, 550),
-            ui.markdown(
-                "Each cell type's association with every eigenstate, from "
-                "the raw per-cell projections and independent of the "
-                "selected component. Association Heatmap Stat selects the "
-                "statistic; Top Cell % Threshold, shown only for the "
-                "enrichment and % Top statistics, sets the percentile they "
-                "use (both count only the positive tail)."
-            ),
-            ui.row(
-                ui.column(
-                    4,
-                    ui.input_select(
-                        "eig_assoc_stat",
-                        "Association Heatmap Stat",
-                        choices=ASSOC_STAT_CHOICES,
-                        selected="mean",
-                    ),
-                ),
-                ui.column(
-                    4,
-                    ui.panel_conditional(
-                        f"{list(TOP_PERC_STATS)}.includes(input.eig_assoc_stat)",
-                        top_perc_slider("eig_top_perc"),
-                    ),
-                ),
-            ),
-            scrollable_plot("eigenstate_assoc_plot", 1300, 500),
-            ui.markdown(
-                "Each cell's projection onto Eigenstate X plotted against "
-                "Eigenstate Y, colored by cell type, with Highlighted Cell "
-                "Type's points enlarged (by Selected Cell Type Point Size, "
-                "below). Cells of one type loading on one eigenstate but not "
-                "the other separate along the two axes, marking "
-                "subpopulations within that cell type."
-            ),
-            ui.row(
-                *(
-                    ui.column(
-                        4,
-                        ui.input_select(
-                            input_id, label, choices=eigenstate_choices, selected=value
-                        ),
-                    )
-                    for input_id, label, value in (
-                        ("eig_scatter_x", "Eigenstate X (x axis)", "1"),
-                        ("eig_scatter_y", "Eigenstate Y (y axis)", "2"),
-                    )
-                ),
-                ui.column(
-                    4,
-                    ui.input_select(
-                        "eig_scatter_celltype",
-                        "Highlighted Cell Type",
-                        choices=celltypes,
-                    ),
-                ),
-            ),
-            scrollable_plot("eigenstate_scatter_plot", *SCATTER_SINGLE_PX),
-            ui.hr(),
-            ui.h4("Sender/Receiver Classification"),
-            ui.markdown(
-                "A cell counts as a strong sender (or receiver) if its "
-                "weight for the selected component is at or above the "
-                "chosen percentile across all cells. Cell Type selects the "
-                "cell type counted in the truth table and enlarged in the "
-                "PaCMAP and scatter below; Strength Threshold (percentile) "
-                "sets that percentile for all three panels below; Selected "
-                "Cell Type Point Size sets how much larger (in diameter) "
-                "that cell type's points are drawn."
-            ),
-            ui.row(
-                ui.column(
-                    4,
-                    ui.input_select("tt_celltype", "Cell Type", choices=celltypes),
-                ),
-                ui.column(
-                    4,
-                    ui.input_slider(
-                        "tt_percentile",
-                        "Strength Threshold (percentile)",
-                        min=50,
-                        max=99,
-                        value=90,
-                        step=1,
-                    ),
-                ),
-                ui.column(
-                    4,
-                    ui.input_slider(
-                        "tt_point_size",
-                        "Selected Cell Type Point Size (% increase)",
-                        min=100,
-                        max=300,
-                        value=250,
-                        step=10,
-                    ),
-                ),
-            ),
-            ui.markdown(
-                "###### Truth Table (Selected Cell Type)\n"
-                "Counts of the selected cell type's cells that are a "
-                "strong sender, strong receiver, both, or neither, with "
-                "row/column totals."
-            ),
-            ui.output_data_frame("truth_table"),
-            ui.markdown(
-                "###### Strength Category PaCMAP (All Cell Types)\n"
-                "PaCMAP embedding colored by strength category (Both, "
-                "Sender Only, Receiver Only, Neither), for every cell in "
-                "the dataset, with the selected cell type's points "
-                "enlarged."
-            ),
-            scrollable_plot("strength_category_pacmap_plot", 650, 550),
-            ui.markdown(
-                "###### Sender vs. Receiver Weight (All Cell Types)\n"
-                "Per-cell weights for Component X (x axis) against "
-                "Component Y (y axis), colored by cell type, with the "
-                "selected cell type's points enlarged. Both default to (and "
-                "follow) the sidebar CP Component. When they match, a single "
-                "panel plots that component's sender against receiver "
-                "weight; when they differ, a 2x2 grid compares every role "
-                "pairing (rows: X sender/receiver; columns: Y "
-                "sender/receiver). Dashed lines mark the current Strength "
-                "Threshold percentile."
-            ),
-            ui.row(
-                *(
-                    ui.column(
-                        4,
-                        ui.input_select(
-                            input_id, label, choices=component_choices, selected=cmp
-                        ),
-                    )
-                    for input_id, label in SCATTER_COMPONENT_INPUTS.items()
-                )
-            ),
-            ui.output_ui("sender_receiver_scatter_ui"),
-        )
+    def role_weights(role: str, cmp: int) -> np.ndarray:
+        return np.asarray(dataset().adata.obsm[ROLE_WEIGHT_KEYS[role]])[:, cmp - 1]
 
-    def scatter_components() -> tuple[int, int]:
-        return int(input.scatter_x_cmp()), int(input.scatter_y_cmp())
-
-    @render.ui
-    def sender_receiver_scatter_ui():
-        x_cmp, y_cmp = scatter_components()
-        size = SCATTER_SINGLE_PX if x_cmp == y_cmp else SCATTER_GRID_PX
-        return scrollable_plot("sender_receiver_scatter_plot", *size)
-
-    @reactive.effect
-    @reactive.event(input.component)
-    def _sync_scatter_components():
-        for input_id in SCATTER_COMPONENT_INPUTS:
-            ui.update_select(input_id, selected=str(input.component()))
-
-    def weights_and_threshold(obsm_key: str, cmp: int) -> tuple[np.ndarray, float]:
-        weights = np.asarray(dataset().adata.obsm[obsm_key])[:, cmp - 1]
-        return weights, float(np.percentile(weights, input.tt_percentile()))
+    def strength_threshold(weights: np.ndarray) -> float:
+        return float(np.percentile(weights, input.tt_percentile()))
 
     @reactive.calc
-    def strength_weights():
-        """(sender weights, receiver weights, sender threshold, receiver
-        threshold) of the selected component."""
+    def strength_categories() -> np.ndarray:
+        """Each cell's strength category for the selected component."""
         cmp = input.component()
-        sender, sender_threshold = weights_and_threshold("sc_B", cmp)
-        receiver, receiver_threshold = weights_and_threshold("rc_C", cmp)
-        return sender, receiver, sender_threshold, receiver_threshold
+        is_sender, is_receiver = (
+            w >= strength_threshold(w)
+            for w in (role_weights(role, cmp) for role in ROLE_WEIGHT_KEYS)
+        )
+        return np.select(
+            [is_sender & is_receiver, is_sender, is_receiver],
+            ["Both", "Sender Only", "Receiver Only"],
+            "Neither",
+        )
 
     @reactive.calc
     def selected_celltype_mask():
@@ -1124,17 +1085,11 @@ def server(input, output, session):
 
     @render.data_frame
     def truth_table():
-        sender, receiver, sender_threshold, receiver_threshold = strength_weights()
-
-        in_celltype = selected_celltype_mask()
-        is_sender = (sender >= sender_threshold) & in_celltype
-        is_receiver = (receiver >= receiver_threshold) & in_celltype
-
-        both = int(np.sum(is_sender & is_receiver))
-        sender_only = int(np.sum(is_sender & ~is_receiver))
-        receiver_only = int(np.sum(~is_sender & is_receiver))
-        neither = int(np.sum(~is_sender & ~is_receiver & in_celltype))
-
+        categories = strength_categories()[selected_celltype_mask()]
+        both, sender_only, receiver_only, neither = (
+            int(np.sum(categories == c))
+            for c in ("Both", "Sender Only", "Receiver Only", "Neither")
+        )
         table = pd.DataFrame(
             {
                 "": ["Strong Receiver", "Not Strong Receiver", "Total"],
@@ -1147,7 +1102,7 @@ def server(input, output, session):
                 "Total": [
                     both + receiver_only,
                     sender_only + neither,
-                    int(np.sum(in_celltype)),
+                    len(categories),
                 ],
             }
         )
@@ -1169,21 +1124,9 @@ def server(input, output, session):
     @styled_figure()
     def strength_category_pacmap_plot():
         ds = dataset()
-        sender, receiver, sender_threshold, receiver_threshold = strength_weights()
-        is_sender = sender >= sender_threshold
-        is_receiver = receiver >= receiver_threshold
-        categories = np.where(
-            is_sender & is_receiver,
-            "Both",
-            np.where(
-                is_sender & ~is_receiver,
-                "Sender Only",
-                np.where(~is_sender & is_receiver, "Receiver Only", "Neither"),
-            ),
-        )
-
+        categories = strength_categories()
         points = np.asarray(ds.adata.obsm["PaCMAP"])
-        fig, ax = plt.subplots(figsize=(6.5, 5.5), layout="tight")
+        fig, ax = plt.subplots(figsize=(7.5, 6.5), layout="tight")
         plot_categorical_scatter(ax, points, categories, STRENGTH_CATEGORY_COLORS)
         selected = np.flatnonzero(selected_celltype_mask())
         # Strong senders/receivers drawn last, over the "Neither" majority
@@ -1197,92 +1140,61 @@ def server(input, output, session):
             scale=1 + input.tt_point_size() / 100,
         )
         pacmap_axes(ax)
+        ax.set_title("Strength Category")
         return fig
 
     @render.plot
     @styled_figure()
     def sender_receiver_scatter_plot():
-        x_cmp, y_cmp = scatter_components()
-        if x_cmp == y_cmp:
-            role_grid = [[("Sender", "Receiver")]]
-        else:
-            role_grid = [
-                [(xr, yr) for yr in ROLE_WEIGHT_KEYS] for xr in ROLE_WEIGHT_KEYS
-            ]
-        n = len(role_grid)
-        width_px, height_px = SCATTER_SINGLE_PX if n == 1 else SCATTER_GRID_PX
-        fig, axes = plt.subplots(
-            n,
-            n,
-            figsize=(width_px / 100, height_px / 100),
-            squeeze=False,
-            layout="tight",
+        cmp = input.component()
+        fig, ax = plt.subplots(figsize=(8, 6.5), layout="tight")
+        sender, receiver = (role_weights(role, cmp) for role in ROLE_WEIGHT_KEYS)
+        plot_weight_scatter(
+            ax, (cmp, "Sender"), (cmp, "Receiver"), selected=input.tt_celltype()
         )
-        for ax_row, role_row in zip(axes, role_grid, strict=True):
-            for ax, (x_role, y_role) in zip(ax_row, role_row, strict=True):
+        ax.axvline(strength_threshold(sender), color="0.3", ls="--", lw=1.0)
+        ax.axhline(strength_threshold(receiver), color="0.3", ls="--", lw=1.0)
+        return fig
+
+    @render.plot
+    @styled_figure()
+    def component_comparison_plot():
+        x_cmp, y_cmp = (int(input[i]()) for i in COMPARISON_COMPONENT_INPUTS)
+        width_px, height_px = SCATTER_GRID_PX
+        fig, axes = plt.subplots(
+            2, 2, figsize=(width_px / 100, height_px / 100), layout="tight"
+        )
+        for ax_row, x_role in zip(axes, ROLE_WEIGHT_KEYS, strict=True):
+            for ax, y_role in zip(ax_row, ROLE_WEIGHT_KEYS, strict=True):
                 plot_weight_scatter(ax, (x_cmp, x_role), (y_cmp, y_role))
         # One shared cell type legend, on the top-right panel
-        for i, ax in enumerate(axes.flat):
-            if i != n - 1:
-                ax.get_legend().remove()
+        for ax in axes.flat[[0, 2, 3]]:
+            ax.get_legend().remove()
         return fig
 
     def plot_weight_scatter(
-        ax: plt.Axes, x: tuple[int, str], y: tuple[int, str]
-    ) -> None:
-        """Cells' (component, role) weights against each other, with the
-        selected cell type enlarged and Strength Threshold lines."""
-        (x_weights, x_threshold), (y_weights, y_threshold) = (
-            weights_and_threshold(ROLE_WEIGHT_KEYS[role], cmp) for cmp, role in (x, y)
-        )
-        plot_celltype_scatter(
-            ax,
-            np.column_stack([x_weights, y_weights]),
-            input.tt_celltype(),
-            thresholds=(x_threshold, y_threshold),
-        )
-        ax.set(xlabel=f"Cmp. {x[0]} {x[1]} Weight", ylabel=f"Cmp. {y[0]} {y[1]} Weight")
-
-    def plot_celltype_scatter(
         ax: plt.Axes,
-        points: np.ndarray,
-        celltype: str,
-        thresholds: tuple[float, float] | None = None,
+        x: tuple[int, str],
+        y: tuple[int, str],
+        selected: str | None = None,
     ) -> None:
-        """Per-cell 2D `points` colored by cell type, `celltype`'s points
-        enlarged on top, and optional (x, y) dashed threshold lines."""
+        """Cells' (component, role) weights against each other, colored by
+        cell type, the `selected` cell type's points enlarged."""
         ds = dataset()
         plot_celltype_points(
             ax,
             ds.adata,
             ds.spec.key,
             ds.spec.celltype_col,
-            points,
-            selected=celltype,
-            selected_scale=1 + input.tt_point_size() / 100,
+            np.column_stack([role_weights(role, cmp) for cmp, role in (x, y)]),
+            selected=selected,
+            selected_scale=1 + input.tt_point_size() / 100 if selected else 1.0,
         )
-        if thresholds is not None:
-            ax.axvline(thresholds[0], color="0.3", ls="--", lw=1.0)
-            ax.axhline(thresholds[1], color="0.3", ls="--", lw=1.0)
+        ax.set(xlabel=f"Cmp. {x[0]} {x[1]} Weight", ylabel=f"Cmp. {y[0]} {y[1]} Weight")
 
-    @render.plot
-    @styled_figure()
-    def eigenstate_scatter_plot():
-        projections = np.asarray(dataset().adata.obsm["projections"])
-        x_eig, y_eig = int(input.eig_scatter_x()), int(input.eig_scatter_y())
-        width_px, height_px = SCATTER_SINGLE_PX
-        fig, ax = plt.subplots(
-            figsize=(width_px / 100, height_px / 100), layout="tight"
-        )
-        plot_celltype_scatter(
-            ax, projections[:, [x_eig - 1, y_eig - 1]], input.eig_scatter_celltype()
-        )
-        ax.set(
-            xlabel=f"Eigenstate {x_eig} Projection",
-            ylabel=f"Eigenstate {y_eig} Projection",
-        )
-        return fig
-
+    # ------------------------------------------------------------------
+    # PaCMAP embeddings and eigenstate associations
+    # ------------------------------------------------------------------
     @render.plot
     @styled_figure()
     def projections_plot():
@@ -1291,7 +1203,7 @@ def server(input, output, session):
         cmp = input.component()
         weights = X.obsm[ROLE_WEIGHT_KEYS[input.weight_source().capitalize()]]
 
-        fig, axes = plt.subplots(1, 3, figsize=(20, 6.5), layout="tight")
+        fig, axes = plt.subplots(1, 3, figsize=(19, 6.2), layout="tight")
 
         plot_value_pacmap(
             X,
@@ -1360,10 +1272,7 @@ def server(input, output, session):
     @render.ui
     def summary_tables_body():
         if not dataset().has_projections:
-            return ui.markdown(
-                "Summary tables are unavailable for this dataset "
-                "(raw single-cell data or projections not found)."
-            )
+            return ui.markdown(f"Summary tables are unavailable: {NO_CELLS_NOTE}")
         return ui.TagList(
             ui.markdown("#### Cell Type Loadings Summary"),
             ui.markdown(

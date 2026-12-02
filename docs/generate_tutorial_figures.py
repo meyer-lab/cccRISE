@@ -213,7 +213,7 @@ def main() -> None:
         ax.set_title(f"{title} factor")
     save(fig, "cp_factors")
 
-    fig, axes = plotting.subplots(2, "square")
+    fig, axes = plotting.subplots(2, "pacmap")
     points = np.asarray(X.obsm["PaCMAP"])
     plot_celltype_points(axes[0], X, "alad", "broad_cell_type", points)
     outcome = X.obs[STATUS].astype(str).to_numpy()

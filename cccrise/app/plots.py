@@ -4,24 +4,23 @@ so the app's plots can change without touching the paper's figures."""
 
 import math
 from collections.abc import Sequence
-from typing import Any, cast
+from typing import Any
 
 import anndata
 import numpy as np
 import pandas as pd
 import seaborn as sns
 from matplotlib import pyplot as plt
+from matplotlib.colors import to_rgb
+from matplotlib.figure import Figure
+from matplotlib.layout_engine import PlaceHolderLayoutEngine
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from matplotlib.transforms import ScaledTranslation, blended_transform_factory
 
 from cccrise.anova import get_sample_to_group, prepare_group_labels
 from cccrise.app import style
-from cccrise.utils import (
-    binned_complex_ligand_product_matrix,
-    binned_expression_product_matrix,
-    celltype_component_association,
-    correct_conditions,
-)
+from cccrise.utils import celltype_component_association, correct_conditions
 
 FACTOR_KEYS = {"sender": "sc_B", "receiver": "rc_C"}
 
@@ -213,7 +212,7 @@ def plot_cpd_fit_r2x(
     color: str = style.COLORS["fit"],
     marker: str | None = "o",
 ):
-    """Full-tensor CP fit R2X against CPD rank, from `cccrise-cpdrank`."""
+    """Full-tensor CPD fit R2X against CPD rank, from `cccrise-cpdrank`."""
     ax.plot(sweep["Rank"], sweep["FitR2X"], marker=marker, color=color, label="Fit")
     mark_rank(ax, rank)
     ax.set_xlabel("CPD rank")
@@ -231,7 +230,7 @@ def plot_cpd_imputation_r2x(repeats: pd.DataFrame, ax: plt.Axes):
     ax.legend(loc="lower right", borderaxespad=0.1)
 
 
-CP_MODES = {"A": "Condition", "B": "Sender", "C": "Receiver", "D": "LR pair"}
+CPD_MODES = {"A": "Condition", "B": "Sender", "C": "Receiver", "D": "LR pair"}
 
 
 def rank_axis(ax: plt.Axes, ranks) -> None:
@@ -244,11 +243,11 @@ def rank_axis(ax: plt.Axes, ranks) -> None:
 def plot_collinearity_median_bands(
     ax: plt.Axes,
     sweep: pd.DataFrame,
-    modes: Sequence[str] = tuple(CP_MODES),
+    modes: Sequence[str] = tuple(CPD_MODES),
     rank: int | None = None,
     key_rank: bool = True,
 ) -> None:
-    """Per CPD rank and mode in `modes` (`CP_MODES` keys) of a seeded-start CP
+    """Per CPD rank and mode in `modes` (`CPD_MODES` keys) of a seeded-start CPD
     `sweep` from rank 2, the largest |cosine| between two components: the
     median over the starts in an interquartile-range band, keyed at the lower
     right with `rank`'s line if `key_rank`."""
@@ -262,8 +261,8 @@ def plot_collinearity_median_bands(
             median,
             by_rank.quantile(0.25),
             by_rank.quantile(0.75),
-            style.CATEGORICAL[list(CP_MODES).index(mode)],
-            CP_MODES[mode],
+            style.CATEGORICAL[list(CPD_MODES).index(mode)],
+            CPD_MODES[mode],
             marker="o",
             markersize=style.MARKER_SIZE,
         )
@@ -320,7 +319,7 @@ def plot_association_effect_sizes(
     emphasis_color: str = style.COLORS["emphasis"],
     muted_color: str = style.COLORS["muted"],
 ) -> None:
-    """Eta-squared per CP component for one association, starred where the
+    """Eta-squared per CPD component for one association, starred where the
     adjusted p is below `SIG_ALPHA`. Significant bars are emphasized, or only
     `highlight_component` when given."""
     rows = table.sort_values("Component")
@@ -546,11 +545,13 @@ def plot_celltype_scatter(
         )
 
 
-def celltype_handles(dataset: str) -> list[Patch]:
-    """Legend handles of `dataset`'s cell type colors."""
+def celltype_handles(dataset: str, present) -> list[Patch]:
+    """Legend handles of `dataset`'s cell type colors, of those `present`
+    (e.g. not a lineage the dataset's loader excludes)."""
     return [
         Patch(color=color, label=celltype)
         for celltype, color in style.CELL_TYPE_COLORS[dataset].items()
+        if celltype in set(present)
     ]
 
 
@@ -607,37 +608,217 @@ def plot_ranked_loadings(
     ax.set_xlim(0, len(order) + 1)
 
 
-def plot_cp_factor_heatmaps(
-    adata: anndata.AnnData, axes, condition_col: str, lr_weight: float
+# =============================================================================
+# Factor matrices, laid out at a size that fits every label
+# =============================================================================
+
+#: Condition group strips left of a condition factor matrix (in)
+STRIP_WIDTH = 0.14
+STRIP_GAP = 0.04
+#: Colorbar right of the last factor matrix (in)
+COLORBAR_PAD = 0.12
+COLORBAR_WIDTH = 0.18
+#: `fit_heatmap_row`'s sizing (in, except the label spacing factors): each
+#: column at least `MIN_COLUMN_WIDTH` and `COLUMN_SPACING` x its widest tick
+#: label, each labeled row `ROW_SPACING` x its tallest tick label, each panel at
+#: least `MIN_PANEL_SIZE`, `PANEL_GAP` between panels' decorations, and
+#: `FIGURE_MARGIN` around them all
+MIN_COLUMN_WIDTH = 0.22
+COLUMN_SPACING = 1.5
+ROW_SPACING = 1.25
+MIN_PANEL_SIZE = (1.6, 5.5)
+PANEL_GAP = 0.3
+FIGURE_MARGIN = 0.15
+LEGEND_PAD = 0.1
+
+
+def plot_condition_factor(
+    ax: plt.Axes,
+    loadings: np.ndarray,
+    conditions: np.ndarray,
+    groups: pd.DataFrame | None,
+    strips: dict,
+    title: str,
+    xlabel: str,
+):
+    """A condition factor matrix as the paper draws it: conditions grouped by
+    each `strips` column of `groups` (obs indexed by condition, None to only
+    order them) in turn, within a group ordered by their most heavily loaded
+    component, then by that loading, with a color strip per grouping and its
+    legend left of the matrix (placed by `fit_heatmap_row`)."""
+    order = dominant_order(loadings)
+    if groups is not None:
+        groups = groups.loc[conditions]
+        order = group_conditions(groups, order, strips)
+    image = plot_factor_panel(ax, loadings[order], None, title, xlabel)
+    ax.set_ylabel(f"Conditions (n={len(conditions)})")
+    if groups is not None:
+        condition_strips(ax, groups.iloc[order], strips)
+    return image
+
+
+def plot_factor_panel(
+    ax: plt.Axes,
+    loadings: np.ndarray,
+    row_labels: Sequence | None,
+    title: str,
+    xlabel: str,
+):
+    """`plot_factor_heatmap` of `loadings` (in drawn row order), its rows
+    named by `row_labels` (None: unlabeled), titled `title`."""
+    image = plot_factor_heatmap(ax, loadings, xlabel)
+    if row_labels is None:
+        ax.set_yticks([])
+    else:
+        ax.set_yticks(range(len(row_labels)), row_labels)
+    ax.set_title(title)
+    return image
+
+
+def group_conditions(
+    groups: pd.DataFrame, order: np.ndarray, strips: dict
+) -> np.ndarray:
+    """Conditions (rows of `groups`) in `order` regrouped by each `strips`
+    column in turn, levels in its order."""
+    ranks = [
+        groups[column].map({level: i for i, level in enumerate(colors)}).to_numpy()
+        for column, (_, colors) in strips.items()
+    ]
+    return np.lexsort((np.argsort(order), *ranks[::-1]))
+
+
+def condition_strips(ax: plt.Axes, groups: pd.DataFrame, strips: dict) -> None:
+    """A color strip per `strips` column ({obs column: (title, {level:
+    color})}) left of a condition factor matrix (rows in `groups`' order),
+    the y label moved left of them, and their legend, titled per strip."""
+    step = STRIP_WIDTH + STRIP_GAP
+    for i, (column, (_, colors)) in enumerate(reversed(strips.items())):
+        strip = inch_inset(ax, -(i + 1) * step, STRIP_WIDTH, right=False)
+        rgb = [to_rgb(colors[level]) for level in groups[column]]
+        strip.imshow(np.array(rgb)[:, None], aspect="auto", interpolation="nearest")
+        strip.set(xticks=[], yticks=[])
+        strip.spines[:].set_visible(False)
+    ax.yaxis.labelpad = len(strips) * step * 72 + 4
+    handles = [
+        handle
+        for title, colors in strips.values()
+        for handle in [
+            Patch(color="none", label=title),
+            *(
+                Patch(color=c, label=_sentence_case(level_label(level)))
+                for level, c in colors.items()
+            ),
+        ]
+    ]
+    key = ax.legend(handles=handles, loc="center right", handlelength=0.8)
+    titles = {title for title, _ in strips.values()}
+    for text in key.get_texts():
+        if text.get_text() in titles:
+            text.set_fontweight("bold")
+
+
+def _sentence_case(label: str) -> str:
+    return label[0].upper() + label[1:]
+
+
+def factor_colorbar(ax: plt.Axes, image) -> None:
+    """The shared factor matrix colorbar, right of `ax`."""
+    cax = inch_inset(ax, COLORBAR_PAD, COLORBAR_WIDTH)
+    ax.figure.colorbar(image, cax=cax, label="Loading / max |loading|")
+
+
+def inch_inset(ax: plt.Axes, x: float, width: float, right: bool = True):
+    """An inset spanning `ax`'s height, `width` in wide, `x` in from its right
+    (or left) edge, so it keeps its size however `ax` is resized."""
+    edge = ax.figure.dpi_scale_trans + ScaledTranslation(
+        1 if right else 0, 0, ax.transAxes
+    )
+    return ax.inset_axes(
+        (x, 0, width, 1), transform=blended_transform_factory(edge, ax.transAxes)
+    )
+
+
+def fit_heatmap_row(
+    fig: Figure, axes: Sequence[plt.Axes], keyed: Sequence[plt.Axes] = ()
 ) -> None:
-    """Condition (A), sender (B) and receiver (C) eigenstate, and LR pair (D)
-    loadings, keeping only LR pairs whose largest |loading| exceeds
-    `lr_weight`."""
-    conditions = (
-        cast(pd.DataFrame, adata.obs)
-        .drop_duplicates("condition_unique_idxs")
-        .set_index("condition_unique_idxs")[condition_col]
-        .sort_index()
-        .to_numpy()
-    )
-    D = np.asarray(adata.uns["D"], dtype=float)
-    kept = np.abs(D).max(axis=1) > lr_weight
-    rows = {
-        "A": (np.asarray(adata.uns["A"], dtype=float), conditions, True),
-        "B": (np.asarray(adata.uns["B"], dtype=float), None, False),
-        "C": (np.asarray(adata.uns["C"], dtype=float), None, False),
-        "D": (D[kept], np.asarray(adata.uns["lr_pairs"])[kept], True),
-    }
-    for ax, (loadings, names, ordered) in zip(axes, rows.values(), strict=True):
-        order = dominant_order(loadings) if ordered else np.arange(len(loadings))
-        image = plot_factor_heatmap(ax, loadings[order], "CP component")
-        names = np.arange(1, len(loadings) + 1) if names is None else names[order]
-        ax.set_yticks(range(len(names)), names)
-    # Lenient LR thresholds keep enough pairs for their labels to collide
-    axes[-1].tick_params(
-        axis="y", labelsize=float(np.clip(200 / max(kept.sum(), 1), 4, 9))
-    )
-    plt.colorbar(image, ax=axes[-1], label="Loading / max |loading|")
+    """Size each of a row of heatmap `axes` to fit its labels at their
+    current font sizes -- every column its widest x tick label, every labeled
+    row its tallest y tick label, the panel its title and x label -- then lay
+    them out left to right, top-aligned, clear of each other's decorations,
+    and size `fig` to fit. The legends of `keyed` axes (condition strip keys)
+    move left of their axes' other decorations. Run once the figure's
+    text is final; the layout is fixed, so Shiny should render it at its
+    own size."""
+    fig.set_layout_engine(PlaceHolderLayoutEngine(True, False))
+    renderer = fig.canvas.get_renderer()
+    sizes = [_panel_size(ax, renderer) for ax in axes]
+    # Place at final size first: legends and decorations are then measured
+    # in place, and only move with their axes afterward
+    fig.set_size_inches(sum(w for w, _ in sizes) + 10, max(h for _, h in sizes) + 10)
+    _place(fig, axes, sizes, [(5.0, 5.0)] * len(axes))
+    for ax in keyed:
+        if (legend := ax.get_legend()) is not None:
+            _left_of_decorations(ax, legend, renderer)
+    dpi = fig.dpi
+    decorations = []
+    for ax in axes:
+        tight, box = ax.get_tightbbox(renderer), ax.get_window_extent(renderer)
+        decorations.append(
+            (
+                (box.x0 - tight.x0) / dpi,
+                (tight.x1 - box.x1) / dpi,
+                (tight.y1 - box.y1) / dpi,
+                (box.y0 - tight.y0) / dpi,
+            )
+        )
+    lefts, rights, tops, bottoms = np.array(decorations).T
+    width = sum(w for w, _ in sizes) + lefts.sum() + rights.sum()
+    width += PANEL_GAP * (len(axes) - 1) + 2 * FIGURE_MARGIN
+    top = tops.max() + FIGURE_MARGIN
+    height = top + max(h + b for (_, h), b in zip(sizes, bottoms, strict=True))
+    fig.set_size_inches(width, height + FIGURE_MARGIN)
+    x, origins = FIGURE_MARGIN, []
+    for (w, _), left, right in zip(sizes, lefts, rights, strict=True):
+        origins.append((x + left, top))
+        x += left + w + right + PANEL_GAP
+    _place(fig, axes, sizes, origins)
+
+
+def _panel_size(ax: plt.Axes, renderer) -> tuple[float, float]:
+    """(width, height) in of a heatmap panel fitting its labels."""
+    dpi = ax.figure.dpi
+
+    def extent(texts) -> tuple[float, float]:
+        boxes = [t.get_window_extent(renderer) for t in texts if t.get_text()]
+        if not boxes:
+            return 0.0, 0.0
+        return max(b.width for b in boxes) / dpi, max(b.height for b in boxes) / dpi
+
+    tick_width, _ = extent(ax.get_xticklabels())
+    _, tick_height = extent(ax.get_yticklabels())
+    column = max(MIN_COLUMN_WIDTH, COLUMN_SPACING * tick_width)
+    text_width, _ = extent([ax.title, ax.xaxis.label])
+    width = max(MIN_PANEL_SIZE[0], len(ax.get_xticks()) * column, 1.05 * text_width)
+    rows = sum(bool(t.get_text()) for t in ax.get_yticklabels())
+    height = max(MIN_PANEL_SIZE[1], rows * ROW_SPACING * tick_height)
+    return width, height
+
+
+def _place(fig: Figure, axes, sizes, origins) -> None:
+    """Each of `axes` at its (width, height) `sizes`, its top left at
+    `origins` ((x, y from the top), in)."""
+    fig_w, fig_h = fig.get_size_inches()
+    for ax, (w, h), (x, top) in zip(axes, sizes, origins, strict=True):
+        ax.set_position((x / fig_w, (fig_h - top - h) / fig_h, w / fig_w, h / fig_h))
+
+
+def _left_of_decorations(ax: plt.Axes, legend, renderer) -> None:
+    """Anchor `legend` ("center right") left of `ax`'s other decorations."""
+    legend.set_visible(False)
+    tight, box = ax.get_tightbbox(renderer), ax.get_window_extent(renderer)
+    legend.set_visible(True)
+    x = (tight.x0 - LEGEND_PAD * ax.figure.dpi - box.x0) / box.width
+    legend.set_bbox_to_anchor((x, 0.5), transform=ax.transAxes)
 
 
 STAT_LABELS = {
@@ -783,7 +964,13 @@ def _annotate_callouts(
             color=color,
             # So the flat middle of the curve does not strike through a label
             bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.75, "pad": 0.8},
-            arrowprops={"arrowstyle": "-", "lw": 0.4, "color": "0.55"},
+            # Leader from the label box's edge facing the point, not its center
+            arrowprops={
+                "arrowstyle": "-",
+                "lw": 0.4,
+                "color": "0.55",
+                "relpos": (0, 0.5) if from_top else (1, 0.5),
+            },
         )
 
 
@@ -795,42 +982,6 @@ def _stack_labels(weights: np.ndarray, gap: float, from_top: bool) -> np.ndarray
     for i in range(1, len(positions)):
         positions[i] = min(positions[i], positions[i - 1] - gap)
     return sign * positions
-
-
-def plot_interaction_heatmap(
-    adata: anndata.AnnData,
-    cmp: int,
-    ligand: str | list[str],
-    receptor: str,
-    ax: plt.Axes,
-    sender_celltype: str | None,
-    receiver_celltype: str | None,
-    celltype_col: str,
-) -> None:
-    """Binned ligand x receptor expression product between sender cells
-    (rows, highest `cmp` sender weight first) and receiver cells (columns,
-    lowest receiver weight first), optionally restricted to one cell type
-    each; a list `ligand` is a multi-subunit complex."""
-    senders = adata
-    receivers = adata
-    if sender_celltype is not None:
-        senders = adata[adata.obs[celltype_col] == sender_celltype]
-    if receiver_celltype is not None:
-        receivers = adata[adata.obs[celltype_col] == receiver_celltype]
-    senders = senders[np.argsort(-senders.obsm["sc_B"][:, cmp - 1])]
-    receivers = receivers[np.argsort(receivers.obsm["rc_C"][:, cmp - 1])]
-
-    if isinstance(ligand, list):
-        df = binned_complex_ligand_product_matrix(senders, receivers, ligand, receptor)
-        ligand = "&".join(ligand)
-    else:
-        df = binned_expression_product_matrix(senders, receivers, ligand, receptor)
-
-    sns.heatmap(df, ax=ax, cmap="viridis")
-    ax.set_title(f"{ligand}-{receptor} Interaction")
-    ax.set_xlabel(f"Receiver {receiver_celltype or 'Cells'}")
-    ax.set_ylabel(f"Sender {sender_celltype or 'Cells'}")
-    ax.set(xticks=[], yticks=[])
 
 
 def pacmap_axes(ax: plt.Axes) -> None:
@@ -901,7 +1052,7 @@ def plot_celltype_points(
             selected_scale,
         )
     ax.legend(
-        handles=celltype_handles(dataset),
+        handles=celltype_handles(dataset, adata.obs[celltype_column].unique()),
         loc="upper left",
         bbox_to_anchor=(1.01, 1),
     )
