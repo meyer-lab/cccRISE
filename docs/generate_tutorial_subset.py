@@ -1,6 +1,6 @@
 """Build the tutorial's ALAD subset, `docs/data/alad_tutorial_subset.h5ad`, from
-the full cohort on the lab server. Mirrors the subsetting code block in
-`tutorial.rst`.
+the full cohort (`FULL_DATA_PATH`), for a quick run of the tutorial
+(`generate_tutorial_figures.py --subset`).
 
 The subset keeps the raw counts of `N_CELLS` random cells from each sample
 with at least that many (one sample per patient), and the
@@ -23,7 +23,10 @@ from cccrise.import_data import (
     import_ligand_receptor_pairs,
 )
 
-SUBSET_PATH = Path(__file__).parent / "data" / "alad_tutorial_subset.h5ad"
+DATA_DIR = Path(__file__).parent / "data"
+#: The full ALAD cohort, as downloaded from GEO (GSE000000, placeholder)
+FULL_DATA_PATH = DATA_DIR / "BAL-scRNAseq.raw.h5ad"
+SUBSET_PATH = DATA_DIR / "alad_tutorial_subset.h5ad"
 N_CELLS = 700
 N_VARIABLE_GENES = 2000
 SEED = 0
@@ -64,7 +67,7 @@ def variable_genes(counts: anndata.AnnData) -> np.ndarray:
 
 
 def main() -> None:
-    full = import_alad(normalize=False)
+    full = import_alad(FULL_DATA_PATH, normalize=False)
     samples = pick_samples(full.obs)
     in_samples = full.obs[CONDITION_COLUMN].isin(samples).to_numpy()
     cells = cap_cells_per_condition(

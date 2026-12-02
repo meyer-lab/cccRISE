@@ -7,6 +7,21 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from matplotlib.colors import LinearSegmentedColormap, to_hex
 
+## Figure sizes (inches). Axes are drawn at the paper's print size, so text
+# keeps the paper's size relative to the plots.
+MM = 1 / 25.4  # inches per millimeter
+AXIS_SIZE = {
+    "square": (30 * MM, 30 * MM),
+    "rect": (46 * MM, 30 * MM),
+    # Slightly wider than square, for ranked curves with a column of labels
+    "narrow_rect": (38 * MM, 30 * MM),
+    # Factor matrices of many rows (samples, LR pairs)
+    "tall": (22 * MM, 75 * MM),
+}
+#: Room beside and below each axes for its ticks, labels, and colorbar
+AXIS_MARGIN = (16 * MM, 12 * MM)
+SAVE_DPI = 300
+
 ## Fonts
 FONT_FAMILY = "sans-serif"
 
@@ -74,6 +89,7 @@ POINT_SIZE_BACKGROUND = 4  # bulk / non-emphasized scatter points
 
 
 POINT_SIZE = 10
+POINT_SIZE_FOREGROUND = 18  # highlighted points
 
 
 ## Legends
@@ -179,6 +195,12 @@ CELL_TYPE_COLORS = {
     dataset: dict(zip(types, _CELL_TYPE_PALETTE, strict=False))
     for dataset, types in CELL_TYPES.items()
 }
+
+
+# Component-stability axes; the seed-only ceiling is a grey reference rather
+# than a result of its own.
+STABILITY_AXIS_COLORS = {"seed_only": "0.55", "jackknife": _PINK}
+STABILITY_AXIS_LABELS = {"seed_only": "Seed refit", "jackknife": "Jackknife"}
 
 
 def apply_style() -> None:

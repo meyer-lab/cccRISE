@@ -17,11 +17,41 @@ from matplotlib.typing import LegendLocType
 
 from cccrise.anova import get_sample_to_group, prepare_group_labels
 from cccrise.utils import (
-    binned_complex_ligand_product_matrix,
-    binned_expression_product_matrix,
     celltype_component_association,
     correct_conditions,
 )
+
+
+def subplots(ncols: int = 1, shape: str = "square", **kwargs):
+    """A figure of `ncols` axes side by side, each `style.AXIS_SIZE[shape]`
+    (the paper's print sizes), laid out by constrained layout; `kwargs` go to
+    `plt.subplots` (e.g. `width_ratios`)."""
+    width, height = style.AXIS_SIZE[shape]
+    margin_x, margin_y = style.AXIS_MARGIN
+    return plt.subplots(
+        1,
+        ncols,
+        figsize=(ncols * (width + margin_x), height + margin_y),
+        layout="constrained",
+        **kwargs,
+    )
+
+
+def centered_legend(
+    ax: plt.Axes, handles=None, above: bool = True, ncol=None, **kwargs
+):
+    """A frameless legend centered above (or below) `ax`, its entries in one
+    row unless `ncol` is given."""
+    handles = handles if handles is not None else ax.get_legend_handles_labels()[0]
+    ax.legend(
+        handles=handles,
+        loc="lower center" if above else "upper center",
+        bbox_to_anchor=(0.5, 1.02) if above else (0.5, -0.3),
+        ncol=ncol or len(handles),
+        frameon=False,
+        columnspacing=1.0,
+        **kwargs,
+    )
 
 
 def production_fits(sweep: pd.DataFrame) -> pd.DataFrame:
@@ -122,7 +152,7 @@ def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes, rank: int | None = None):
     mark_rank(ax, rank)
     ax.set_xlabel("RISE rank")
     ax.set_ylabel("R²X")
-    ax.legend(handles=lines)
+    centered_legend(ax, lines)
     return lines
 
 
@@ -151,7 +181,7 @@ def plot_cpd_fit_r2x(
     """Full-tensor CP fit R2X against CPD rank, from `cccrise-cpdrank`."""
     ax.plot(sweep["Rank"], sweep["FitR2X"], marker=marker, color=color, label="Fit")
     mark_rank(ax, rank)
-    ax.set_xlabel("CPD rank")
+    rank_axis(ax, sweep["Rank"])
     ax.set_ylabel("Fit R²X")
 
 
@@ -224,14 +254,7 @@ def plot_start_boxes(
         )
         for c in (True, False)
     ]
-    ax.legend(
-        handles=handles,
-        loc=key_loc,
-        fontsize=style.FONT_SIZE_DENSE,
-        handlelength=0.5,
-        handletextpad=0.3,
-        borderaxespad=0.1,
-    )
+    centered_legend(ax, handles, handlelength=0.5, handletextpad=0.3)
 
 
 def _collinearity_axes(ax: plt.Axes, sweep: pd.DataFrame, rank: int | None) -> None:
@@ -594,7 +617,8 @@ def plot_cp_factor_heatmaps(
         ax.set_yticks(range(len(names)), names)
     # Lenient LR thresholds keep enough pairs for their labels to collide
     axes[-1].tick_params(
-        axis="y", labelsize=float(np.clip(200 / max(kept.sum(), 1), 4, 9))
+        axis="y",
+        labelsize=float(np.clip(200 / max(kept.sum(), 1), 4, style.FONT_SIZE_DENSE)),
     )
     plt.colorbar(image, ax=axes[-1], label="Loading / max |loading|")
 
@@ -683,7 +707,7 @@ def plot_lr_rank(
         ax.scatter(
             selected["rank"],
             selected["weight"],
-            s=20,
+            s=style.POINT_SIZE,
             color=color,
             zorder=3,
             clip_on=False,
@@ -691,9 +715,9 @@ def plot_lr_rank(
         labeled = selected.head(max_labels) if from_top else selected.tail(max_labels)
         _annotate_callouts(ax, selected, labeled, color, from_top)
     ax.set(
-        xlabel="LR Pair Rank",
-        ylabel=f"Cmp. {cmp} Weight",
-        title=f"Cmp. {cmp} Ligand-Receptor Pair Weights by Rank",
+        xlabel="LR pair rank",
+        ylabel=f"Cmp. {cmp} weight",
+        title=f"Cmp. {cmp} LR pairs",
     )
 
 
@@ -733,10 +757,10 @@ def _annotate_callouts(
         strict=True,
     ):
         ax.annotate(
-            f"{name} ({weight:+.3f})",
+            name,
             xy=(rank, weight),
             xytext=(label_x, position),
-            fontsize=9,
+            fontsize=style.FONT_SIZE_DENSE,
             va="center",
             ha="left" if from_top else "right",
             color=color,
@@ -756,45 +780,12 @@ def _stack_labels(weights: np.ndarray, gap: float, from_top: bool) -> np.ndarray
     return sign * positions
 
 
-def plot_interaction_heatmap(
-    adata: anndata.AnnData,
-    cmp: int,
-    ligand: str | list[str],
-    receptor: str,
-    ax: plt.Axes,
-    sender_celltype: str | None,
-    receiver_celltype: str | None,
-    celltype_col: str,
-) -> None:
-    """Binned ligand x receptor expression product between sender cells
-    (rows, highest `cmp` sender weight first) and receiver cells (columns,
-    lowest receiver weight first), optionally restricted to one cell type
-    each; a list `ligand` is a multi-subunit complex."""
-    senders = adata
-    receivers = adata
-    if sender_celltype is not None:
-        senders = adata[adata.obs[celltype_col] == sender_celltype]
-    if receiver_celltype is not None:
-        receivers = adata[adata.obs[celltype_col] == receiver_celltype]
-    senders = senders[np.argsort(-senders.obsm["sc_B"][:, cmp - 1])]
-    receivers = receivers[np.argsort(receivers.obsm["rc_C"][:, cmp - 1])]
-
-    if isinstance(ligand, list):
-        df = binned_complex_ligand_product_matrix(senders, receivers, ligand, receptor)
-        ligand = "&".join(ligand)
-    else:
-        df = binned_expression_product_matrix(senders, receivers, ligand, receptor)
-
-    sns.heatmap(df, ax=ax, cmap="viridis")
-    ax.set_title(f"{ligand}-{receptor} Interaction")
-    ax.set_xlabel(f"Receiver {receiver_celltype or 'Cells'}")
-    ax.set_ylabel(f"Sender {sender_celltype or 'Cells'}")
-    ax.set(xticks=[], yticks=[])
-
-
 def pacmap_axes(ax: plt.Axes) -> None:
-    """PaCMAP coordinates have no units: no ticks, equal aspect."""
-    ax.set(xlabel="PaCMAP1", ylabel="PaCMAP2", xticks=[], yticks=[], aspect="equal")
+    """PaCMAP coordinates have no units: no ticks, equal aspect, kept by
+    widening the data limits so the axes stay square."""
+    ax.set(xlabel="PaCMAP1", ylabel="PaCMAP2", xticks=[], yticks=[])
+    ax.set_box_aspect(1)
+    ax.set_aspect("equal", adjustable="datalim")
 
 
 def plot_value_pacmap(
@@ -829,10 +820,11 @@ def plot_categorical_scatter(
         rasterized=True,
     )
     present = set(labels)
-    ax.legend(
-        handles=[Patch(color=c, label=k) for k, c in colors.items() if k in present],
-        loc="upper left",
-        bbox_to_anchor=(1.01, 1),
+    centered_legend(
+        ax,
+        [Patch(color=c, label=k) for k, c in colors.items() if k in present],
+        above=False,
+        ncol=2,
     )
 
 
@@ -859,11 +851,7 @@ def plot_celltype_points(
             style.CELL_TYPE_COLORS[dataset][selected],
             selected_scale,
         )
-    ax.legend(
-        handles=celltype_handles(dataset),
-        loc="upper left",
-        bbox_to_anchor=(1.01, 1),
-    )
+    centered_legend(ax, celltype_handles(dataset), above=False, ncol=2)
 
 
 def enlarge_points(ax: plt.Axes, points: np.ndarray, colors, scale: float) -> None:
@@ -874,4 +862,168 @@ def enlarge_points(ax: plt.Axes, points: np.ndarray, colors, scale: float) -> No
         s=scale**2 * style.POINT_SIZE_CELL,
         linewidths=0,
         rasterized=True,
+    )
+
+
+# =============================================================================
+# CPD rank selection: the starts reaching each solution (Figure 2)
+# =============================================================================
+
+#: The selected rank's marker above its bar in the minima panel
+RANK_MARKER: dict[str, Any] = {
+    "marker": "v",
+    "color": style.COLORS["reference"],
+    "markersize": 1.3 * style.MARKER_SIZE,
+    "linestyle": "",
+}
+
+
+def plot_minima_table(ax: plt.Axes, table: pd.DataFrame, rank: int | None = None):
+    """The starts reaching each distinct minimum at each CPD rank (`table`, as
+    `rank_selection.distinct_minima`), stacked from the one most starts
+    reach (blue; of two tied, the one with the higher R2X) up, the others
+    grey (keyed by `plot_start_boxes`), with `rank` marked above its bar."""
+    for _, g in table.groupby("Rank"):
+        ax.bar(
+            g["Rank"],
+            g["Starts"],
+            bottom=g["Starts"].cumsum() - g["Starts"],
+            width=0.72,
+            color=[SOLUTION_COLORS[o == 1] for o in g["Order"]],
+            edgecolor="white",
+            lw=0.6,
+        )
+    n_starts = int(table.groupby("Rank")["Starts"].sum().max())
+    if rank is not None:
+        ax.plot(rank, 1.07 * n_starts, clip_on=False, **RANK_MARKER)
+    ax.set_ylim(0, n_starts)
+    ax.set_yticks(np.arange(0, n_starts + 1, max(n_starts // 2, 1)))
+    ax.set_ylabel("Number of starts\nreaching each solution")
+    rank_axis(ax, table["Rank"].unique())
+
+
+# =============================================================================
+# Factor stability (Figure 2 and its cohort supplement)
+# =============================================================================
+
+STABILITY_JITTER = 0.25  # half-width, in slots
+REPLICATE_ALPHA = 0.5
+ERRORBAR_CAPSIZE = 2  # pt
+
+
+def plot_component_fms(ax: plt.Axes, fms: pd.DataFrame, model: str, axis: str):
+    """Per-component FMS of `model`'s ('RISE' or 'CPD') replicates on `axis`
+    ('jackknife' or 'seed_only'), one box per component; `fms` has columns
+    'Model', 'Axis', 'Replicate', 'Component', and 'FMS'."""
+    rows = fms[(fms["Model"] == model) & (fms["Axis"] == axis)]
+    sns.boxplot(
+        data=rows,
+        x="Component",
+        y="FMS",
+        color=style.STABILITY_AXIS_COLORS[axis],
+        fliersize=1,
+        linewidth=style.LINE_WIDTH_THIN,
+        ax=ax,
+    )
+    ax.set_ylim(0, 1.02)
+    if len(ax.get_xticks()) > 10:  # every other label, so they don't run together
+        for label in ax.get_xticklabels()[1::2]:
+            label.set_visible(False)
+    ax.set_xlabel(f"{model} component")
+    ax.set_ylabel("FMS")
+
+
+def plot_aggregate_fms(ax: plt.Axes, fms: pd.DataFrame) -> None:
+    """Each replicate's aggregate FMS (its mean over components) per model
+    and stability axis: the mean +/- SD over replicates, each replicate
+    jittered about it."""
+    aggregate = fms.groupby(["Model", "Axis", "Replicate"], as_index=False)[
+        "FMS"
+    ].mean()
+    models, axes = ("RISE", "CPD"), tuple(style.STABILITY_AXIS_COLORS)
+    slots = len(axes) + 1  # a blank slot between models
+    rng = np.random.default_rng(JITTER_SEED)
+    for i, model in enumerate(models):
+        for j, axis in enumerate(axes):
+            values = aggregate.query("Model == @model and Axis == @axis")["FMS"]
+            _mean_sd(ax, i * slots + j, values, style.STABILITY_AXIS_COLORS[axis], rng)
+    ax.set_xticks(np.arange(len(models)) * slots + (slots - 2) / 2, models)
+    ax.set_xlim(-0.75, len(models) * slots - 1.25)
+    centered_legend(
+        ax,
+        [
+            Line2D(
+                [],
+                [],
+                ls="",
+                marker="o",
+                color=style.STABILITY_AXIS_COLORS[a],
+                label=style.STABILITY_AXIS_LABELS[a],
+            )
+            for a in axes
+        ],
+    )
+    ax.set_ylim(0, 1.02)
+    ax.set_ylabel("Aggregate FMS")
+
+
+def _mean_sd(ax, x, values, color, rng) -> None:
+    """The mean of `values` at `x` with +/- SD error bars, each value
+    jittered behind it."""
+    ax.scatter(
+        x + rng.uniform(-STABILITY_JITTER, STABILITY_JITTER, len(values)),
+        values,
+        color=color,
+        s=style.POINT_SIZE_BACKGROUND,
+        alpha=REPLICATE_ALPHA,
+        linewidths=0,
+        zorder=2,
+    )
+    ax.errorbar(
+        x,
+        values.mean(),
+        yerr=values.std(),
+        fmt="none",
+        ecolor=style.COLORS["ink"],
+        elinewidth=style.LINE_WIDTH_THIN,
+        capsize=ERRORBAR_CAPSIZE,
+        zorder=3,
+    )
+    ax.scatter(
+        x,
+        values.mean(),
+        color=color,
+        s=style.POINT_SIZE_FOREGROUND,
+        edgecolors=style.COLORS["ink"],
+        linewidths=style.LINE_WIDTH_THIN,
+        zorder=4,
+        clip_on=False,
+    )
+
+
+# =============================================================================
+# Sender against receiver weight (Figures 2 and 3)
+# =============================================================================
+
+
+def plot_sender_receiver_scatter(
+    ax: plt.Axes, adata: anndata.AnnData, component: int, eigenstate: int
+) -> None:
+    """Each cell's sender against receiver weight on `component`, colored by
+    its projection onto `eigenstate`, with the squared Pearson correlation of
+    the two weights across all cells."""
+    sender = adata.obsm["sc_B"][:, component - 1]
+    receiver = adata.obsm["rc_C"][:, component - 1]
+    projection = adata.obsm["projections"][:, eigenstate - 1]
+    points = plot_value_scatter(ax, sender, receiver, projection)
+    plt.colorbar(
+        points,
+        cax=ax.inset_axes((1.03, 0.0, 0.04, 1.0)),
+        label=f"Eigen-state {eigenstate} projection",
+    )
+    r2 = np.corrcoef(sender, receiver)[0, 1] ** 2
+    ax.text(0.03, 0.97, f"$R^2$ = {r2:.2f}", transform=ax.transAxes, va="top")
+    ax.set(
+        xlabel=f"Cmp. {component} sender weight",
+        ylabel=f"Cmp. {component} receiver weight",
     )
