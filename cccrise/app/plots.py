@@ -4,6 +4,7 @@ so the app's plots can change without touching the paper's figures."""
 
 import math
 from collections.abc import Sequence
+from typing import Any, cast
 
 import anndata
 import numpy as np
@@ -14,7 +15,12 @@ from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 from matplotlib.layout_engine import PlaceHolderLayoutEngine
 from matplotlib.patches import Patch
-from matplotlib.transforms import ScaledTranslation, blended_transform_factory
+from matplotlib.transforms import (
+    Affine2DBase,
+    Bbox,
+    ScaledTranslation,
+    blended_transform_factory,
+)
 
 from cccrise.anova import get_sample_to_group, prepare_group_labels
 from cccrise.app import style
@@ -595,7 +601,7 @@ def inch_inset(ax: plt.Axes, x: float, width: float, right: bool = True):
     """An inset spanning `ax`'s height, `width` in wide, `x` in from its right
     (or left) edge, so it keeps its size however `ax` is resized."""
     edge = ax.figure.dpi_scale_trans + ScaledTranslation(
-        1 if right else 0, 0, ax.transAxes
+        1 if right else 0, 0, cast(Affine2DBase, ax.transAxes)
     )
     return ax.inset_axes(
         (x, 0, width, 1), transform=blended_transform_factory(edge, ax.transAxes)
@@ -614,7 +620,7 @@ def fit_heatmap_row(
     text is final; the layout is fixed, so Shiny should render it at its
     own size."""
     fig.set_layout_engine(PlaceHolderLayoutEngine(True, False))
-    renderer = fig.canvas.get_renderer()
+    renderer = cast(Any, fig.canvas).get_renderer()  # Agg canvases have one
     sizes = [_panel_size(ax, renderer) for ax in axes]
     # Place at final size first: legends and decorations are then measured
     # in place, and only move with their axes afterward
@@ -626,7 +632,8 @@ def fit_heatmap_row(
     dpi = fig.dpi
     decorations = []
     for ax in axes:
-        tight, box = ax.get_tightbbox(renderer), ax.get_window_extent(renderer)
+        tight = cast(Bbox, ax.get_tightbbox(renderer))
+        box = ax.get_window_extent(renderer)
         decorations.append(
             (
                 (box.x0 - tight.x0) / dpi,
@@ -679,7 +686,8 @@ def _place(fig: Figure, axes, sizes, origins) -> None:
 def _left_of_decorations(ax: plt.Axes, legend, renderer) -> None:
     """Anchor `legend` ("center right") left of `ax`'s other decorations."""
     legend.set_visible(False)
-    tight, box = ax.get_tightbbox(renderer), ax.get_window_extent(renderer)
+    tight = cast(Bbox, ax.get_tightbbox(renderer))
+    box = ax.get_window_extent(renderer)
     legend.set_visible(True)
     x = (tight.x0 - LEGEND_PAD * ax.figure.dpi - box.x0) / box.width
     legend.set_bbox_to_anchor((x, 0.5), transform=ax.transAxes)

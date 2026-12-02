@@ -22,19 +22,32 @@ from cccrise.utils import (
 )
 
 
-def subplots(ncols: int = 1, shape: str = "square", **kwargs):
+def subplots(ncols: int = 1, shape: str = "square", colorbars: bool = False, **kwargs):
     """A figure of `ncols` axes side by side, each `style.AXIS_SIZE[shape]`
     (the paper's print sizes), laid out by constrained layout; `kwargs` go to
-    `plt.subplots` (e.g. `width_ratios`)."""
+    `plt.subplots` (e.g. `width_ratios`). `colorbars` leaves room beside each
+    axes for an inset colorbar (`inset_colorbar`), which the layout does not
+    see."""
     width, height = style.AXIS_SIZE[shape]
     margin_x, margin_y = style.AXIS_MARGIN
-    return plt.subplots(
+    if colorbars:
+        margin_x += style.COLORBAR_ROOM
+    fig, axes = plt.subplots(
         1,
         ncols,
         figsize=(ncols * (width + margin_x), height + margin_y),
         layout="constrained",
         **kwargs,
     )
+    if colorbars:
+        fig.get_layout_engine().set(wspace=style.COLORBAR_WSPACE)
+    return fig, axes
+
+
+def inset_colorbar(ax: plt.Axes, mappable, label: str) -> None:
+    """A colorbar just right of `ax`, as tall as its box, so axes with and
+    without one keep the same size."""
+    plt.colorbar(mappable, cax=ax.inset_axes((1.04, 0.0, 0.05, 1.0)), label=label)
 
 
 def centered_legend(
@@ -454,6 +467,10 @@ def plot_category_component_weights(
             f"{t}\n(n={counts[lv]})" for t, lv in zip(labels, levels, strict=True)
         ]
     ax.set_xticks(range(len(levels)), labels)
+    if len(levels) > 3:  # angled, so the labels of many groups don't collide
+        ax.tick_params(axis="x", labelrotation=45)
+        for label in ax.get_xticklabels():
+            label.set_ha("right")
     ax.set_xlabel(group_column if xlabel is None else xlabel)
     ax.set_ylabel(f"Component {component} loading")
     ax.text(
@@ -615,11 +632,11 @@ def plot_cp_factor_heatmaps(
         image = plot_factor_heatmap(ax, loadings[order], "CP component")
         names = np.arange(1, len(loadings) + 1) if names is None else names[order]
         ax.set_yticks(range(len(names)), names)
-    # Lenient LR thresholds keep enough pairs for their labels to collide
-    axes[-1].tick_params(
-        axis="y",
-        labelsize=float(np.clip(200 / max(kept.sum(), 1), 4, style.FONT_SIZE_DENSE)),
-    )
+        # Many rows (samples, LR pairs) shrink their labels so they don't collide
+        ax.tick_params(
+            axis="y",
+            labelsize=float(np.clip(200 / len(names), 4, style.FONT_SIZE_DENSE)),
+        )
     plt.colorbar(image, ax=axes[-1], label="Loading / max |loading|")
 
 
@@ -801,8 +818,7 @@ def plot_value_pacmap(
     x, y = np.asarray(adata.obsm["PaCMAP"]).T
     points = plot_value_scatter(ax, x, y, values, saturation_percentile)
     pacmap_axes(ax)
-    # An inset follows the equal-aspect box rather than the full axes slot
-    plt.colorbar(points, cax=ax.inset_axes((1.03, 0.0, 0.04, 1.0)), label=cbar_label)
+    inset_colorbar(ax, points, cbar_label)
     ax.set_title(title)
 
 
@@ -1016,11 +1032,8 @@ def plot_sender_receiver_scatter(
     receiver = adata.obsm["rc_C"][:, component - 1]
     projection = adata.obsm["projections"][:, eigenstate - 1]
     points = plot_value_scatter(ax, sender, receiver, projection)
-    plt.colorbar(
-        points,
-        cax=ax.inset_axes((1.03, 0.0, 0.04, 1.0)),
-        label=f"Eigen-state {eigenstate} projection",
-    )
+    ax.set_box_aspect(1)
+    inset_colorbar(ax, points, f"Eigen-state {eigenstate} projection")
     r2 = np.corrcoef(sender, receiver)[0, 1] ** 2
     ax.text(0.03, 0.97, f"$R^2$ = {r2:.2f}", transform=ax.transAxes, va="top")
     ax.set(

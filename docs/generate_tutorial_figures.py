@@ -27,6 +27,7 @@ from tutorial_plotting import (
 from cccrise import run_ccc_rise_workflow
 from cccrise.anova import run_saved_factors_anova
 from cccrise.ccc_rise import (
+    RISE_COMPRESSION_OPTIONS,
     RISE_FIT_OPTIONS,
     calculate_interaction_tensor,
     fit_rise,
@@ -38,7 +39,6 @@ from cccrise.import_data import (
 )
 from cccrise.rank_selection import distinct_minima, per_component_fms, start_sweep
 from cccrise.utils import (
-    celltype_component_association,
     jackknife_units,
     leave_out_patient,
     replicate_seed,
@@ -46,10 +46,13 @@ from cccrise.utils import (
 
 OUTPUT_DIR = Path(__file__).parent / "_static" / "tutorial_images"
 SEED = 42
-RISE_RANKS = list(range(4, 29, 4))
-BICV_REPEATS = 3
-CP_RANKS = list(range(1, 11))
-CP_SEEDS = list(range(SEED, SEED + 5))
+#: The paper's RISE rank sweep (`cccrise-riserank`), over ranks 1-25 rather
+#: than its 1-50: fits above rank 25 take hours and lie well past the peak
+RISE_RANKS = list(range(1, 26))
+BICV_REPEATS = 10
+#: The paper's CPD sweep (`cccrise-cpdrank`): ranks 1 to the RISE rank, from
+#: ten seeded starts
+CP_SEEDS = list(range(SEED, SEED + 10))
 #: Largest |cosine| between two components' LR pair factors that still counts
 #: as distinct components.
 MAX_LR_COSINE = 0.9
@@ -85,12 +88,13 @@ def save(fig, name: str) -> None:
 
 
 def select_cp_rank(cp_sweep, minima) -> int:
-    """The rank before the first at which the starts disagree or two
-    components' LR pair factors are collinear."""
+    """The paper's rule: the largest rank, below the first at which two
+    components' LR pair factors are collinear, whose starts all reach one
+    solution."""
     agree = minima.query("Order == 1").set_index("Rank")["Starts"] == len(CP_SEEDS)
-    distinct = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) < MAX_LR_COSINE
-    stable = agree & distinct
-    return int(stable.index[~stable].min() - 1) if not stable.all() else CP_RANKS[-1]
+    collinear = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= MAX_LR_COSINE
+    first_collinear = collinear.index[collinear].min() if collinear.any() else np.inf
+    return int(agree.index[agree & (agree.index < first_collinear)].max())
 
 
 def model_factors(adata: anndata.AnnData, fit: dict) -> dict[str, list]:
@@ -156,9 +160,14 @@ def main() -> None:
         ranks=RISE_RANKS,
         n_repeats=BICV_REPEATS,
         random_state=SEED,
+        tolerance=FIT_OPTIONS["rise_tol"],
+        max_iter=FIT_OPTIONS["rise_n_iter_max"],
+        compress=True,
+        compression_kwarg=RISE_COMPRESSION_OPTIONS,
         parafac2_kwarg=RISE_FIT_OPTIONS,
         condition_key=CONDITION_COLUMN,
     )
+    print(f"RISE rank sweep: {time.perf_counter() - began:.0f} s", flush=True)
     held_out = rise_sweep.query("Metric == 'BiCV R2X'").groupby("Rank")["R2X"].mean()
     rise_rank = int(held_out.idxmax())
     fig, ax = plotting.subplots(1, "square")
@@ -175,11 +184,12 @@ def main() -> None:
     tensor, _ = calculate_interaction_tensor(X, lr_pairs)
     cp_sweep, start_fms = start_sweep(
         tensor,
-        CP_RANKS,
+        list(range(1, rise_rank + 1)),
         CP_SEEDS,
         n_iter_max=FIT_OPTIONS["cp_n_iter_max"],
         tol=FIT_OPTIONS["cp_tol"],
     )
+    print(f"CPD rank sweep done: {time.perf_counter() - began:.0f} s", flush=True)
     minima = distinct_minima(start_fms, cp_sweep.set_index(["Rank", "Seed"])["FitR2X"])
     cp_rank = select_cp_rank(cp_sweep, minima)
     fig, ax = plotting.subplots(3, "square")
@@ -207,6 +217,14 @@ def main() -> None:
         f"pipeline {time.perf_counter() - began:.0f} s"
     )
 
+    fms = stability_fms(X, fit, rise_rank, cp_rank, lr_pairs)
+    print(f"Stability refits done: {time.perf_counter() - began:.0f} s", flush=True)
+    fig, axes = plotting.subplots(3, "square")
+    plotting.plot_component_fms(axes[0], fms, "RISE", "jackknife")
+    plotting.plot_component_fms(axes[1], fms, "CPD", "jackknife")
+    plotting.plot_aggregate_fms(axes[2], fms)
+    save(fig, "factor_stability")
+
     fig, axes = plotting.subplots(4, "tall")
     plot_cp_factor_heatmaps(X, axes, condition_col=CONDITION_COLUMN, lr_weight=0.15)
     for ax, title in zip(axes, ["Condition", "Sender", "Receiver", "LR pair"]):
@@ -223,13 +241,6 @@ def main() -> None:
         pacmap_axes(ax)
         ax.set_title(title)
     save(fig, "pacmap")
-
-    fms = stability_fms(X, fit, rise_rank, cp_rank, lr_pairs)
-    fig, axes = plotting.subplots(3, "square")
-    plotting.plot_component_fms(axes[0], fms, "RISE", "jackknife")
-    plotting.plot_component_fms(axes[1], fms, "CPD", "jackknife")
-    plotting.plot_aggregate_fms(axes[2], fms)
-    save(fig, "factor_stability")
 
     samples = X.obs.drop_duplicates(CONDITION_COLUMN)[OUTCOME].value_counts()
     levels = list(samples.index[samples >= MIN_GROUP_SAMPLES])
@@ -254,7 +265,7 @@ def main() -> None:
     )
     save(fig, "outcome_association")
 
-    fig, axes = plotting.subplots(3, "square")
+    fig, axes = plotting.subplots(3, "square", colorbars=True)
     for ax, key, role in zip(axes, ["sc_B", "rc_C"], ["Sender", "Receiver"]):
         values = X.obsm[key][:, component - 1]
         plot_value_pacmap(X, values, ax, f"Cmp. {component} {role} Cells", "Weight", 99)
@@ -271,19 +282,6 @@ def main() -> None:
     fig, ax = plotting.subplots(1, "narrow_rect")
     plot_lr_rank(X, component, ax, 10, False, 10, (style.COLORS["emphasis"], "grey"))
     save(fig, "lr_rank")
-
-    sender_means = celltype_component_association(X, "sender", CELLTYPE_COLUMN, "mean")
-    celltype = sender_means[component].idxmax()
-    partner = int(sender_means.loc[celltype].drop(component).idxmax())
-    print(f"Comparing components {component} and {partner}")
-    fig, ax = plotting.subplots(1, "square")
-    weights = X.obsm["sc_B"][:, [component - 1, partner - 1]]
-    plot_celltype_points(ax, X, "alad", CELLTYPE_COLUMN, weights)
-    ax.set(
-        xlabel=f"Cmp. {component} sender weight",
-        ylabel=f"Cmp. {partner} sender weight",
-    )
-    save(fig, "component_comparison")
 
 
 if __name__ == "__main__":

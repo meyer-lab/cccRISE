@@ -22,6 +22,10 @@ AXIS_SIZE = {
 }
 #: Room beside and below each axes for its ticks, labels, and colorbar
 AXIS_MARGIN = (16 * MM, 12 * MM)
+#: Extra room beside an axes with an inset colorbar: the bar, its ticks, and label
+COLORBAR_ROOM = 14 * MM
+#: Gap between axes with inset colorbars, as constrained layout's wspace
+COLORBAR_WSPACE = 0.12
 SAVE_DPI = 300
 
 ## Fonts

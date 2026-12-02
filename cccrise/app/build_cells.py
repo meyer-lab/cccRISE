@@ -15,6 +15,7 @@ from a refit of the same cells with it, without the app reading that refit:
 
 import argparse
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -38,7 +39,7 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     """`spec`'s tables, its PaCMAP taken from the factors file `pacmap_from`
     (a refit of the same cells) if given."""
     adata = load_factors_to_anndata(spec.factors_path, adata=spec.raw_loader())
-    obs = adata.obs
+    obs = cast(pd.DataFrame, adata.obs)
     # The factors file's condition order, which `condition_read_depths` follows
     names = load_factors_netcdf(spec.factors_path).coords["condition"].values
     conditions = (
