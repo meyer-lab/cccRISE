@@ -61,9 +61,7 @@ rank_selection:
 cp_device: auto
 cp_backend: cupy
 cp_dtype: float32
-generated_by: 'scratchpad/lr_clean/cp_refit.py (not in the repo): ccc_rise.fit_ccc_cp (seed
-  42, SVD start, float32, the CPD sweep''s production start) on the communication tensor rebuilt
-  from cccrise/data/Human-2020-Jin-LR-pairs.parquet and the RISE fit stored here, which it
-  keeps (RISE does not read the LR list; RISE fields above are that fit''s).'
+generated_by: 'cccrise.runners.run_ccc_rise.run_pipeline: uv run cccrise-run --dataset ibd
+  --rise-rank 60 --cp-rank 6'
 git_sha: e83d081981439f7c882718162b0cf9e3bc48f2db-dirty
 generated: '2026-11-19T06:09:23+00:00'

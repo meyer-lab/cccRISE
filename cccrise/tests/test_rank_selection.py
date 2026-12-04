@@ -214,20 +214,6 @@ def test_cp_imputation_peaks_at_the_true_rank():
     assert (r2x.std() < 0.01).all()
 
 
-def test_ridge_comparison_matches_a_weak_ridge_to_the_unregularized_fit():
-    from cccrise.runners.run_cpd_rank import ridge_comparison
-
-    tensor = _simulate_cp_tensor((8, 9, 9, 20), rank=3, random_state=2)
-    df, fits = ridge_comparison(tensor, [2, 3], 1e-3, device="cpu", **IMPUTATION_FIT)
-    assert len(fits[3]) == 2
-    assert df.groupby("Rank").size().to_dict() == {2: 2, 3: 3}
-    at_true_rank = df[df["Rank"] == 3]
-    assert (at_true_rank["RidgeComponentFMS"] > 0.99).all()
-    np.testing.assert_allclose(
-        at_true_rank["RidgeFitR2X"], at_true_rank["NoRidgeFitR2X"], atol=1e-3
-    )
-
-
 #: Canonical-fit provenance `_run_cpd_rank` stands in for the factors sidecar.
 CANONICAL_PROVENANCE: dict[str, Any] = {
     "rank_selection": {"rise": {"rank": 5}, "cpd": {"rank": 2}},
@@ -238,12 +224,11 @@ CANONICAL_PROVENANCE: dict[str, Any] = {
     "lr_pairs_annotated": 36,
     "r2x_pf2": 0.1,
 }
-CORE_COMPARISON = {"CoreFitR2X": 0.5, "CoreFMS": 1.0, "CoreRidgeFMS": 0.99}
 
 
 def _run_cpd_rank(tensor: np.ndarray, output_path, **kwargs):
     """`run_cpd_rank_selection` on `tensor` in place of the canonical ALAD
-    tensor, with the canonical fit's provenance and core comparison stubbed."""
+    tensor, with the canonical fit's provenance stubbed."""
     from dataclasses import replace
     from unittest.mock import patch
 
@@ -251,9 +236,8 @@ def _run_cpd_rank(tensor: np.ndarray, output_path, **kwargs):
     from cccrise.runners.datasets import DATASETS
 
     with (
-        patch.object(runner, "canonical_tensor", return_value=(tensor, None)),
+        patch.object(runner, "canonical_tensor", return_value=tensor),
         patch.object(runner, "read_metadata", return_value=CANONICAL_PROVENANCE),
-        patch.object(runner, "core_comparison", return_value=CORE_COMPARISON),
         # DATASETS["alad"] points at the real (private, multi-GB) BAL
         # source file, which isn't present in CI; only the mocked tensor
         # above should matter here, so stub out the hash of that file.
@@ -268,7 +252,7 @@ def _run_cpd_rank(tensor: np.ndarray, output_path, **kwargs):
 
 def _run_start_sweep(tmp_path, true_rank: int = 3):
     """`_run_cpd_rank` over ranks 1-4 from three seeded starts (seeds 7-9),
-    without imputation or the ridge comparison."""
+    without imputation."""
     tensor = _simulate_cp_tensor((24, 10, 10, 36), rank=true_rank, random_state=22)
     return _run_cpd_rank(
         tensor,
@@ -278,7 +262,6 @@ def _run_start_sweep(tmp_path, true_rank: int = 3):
         cp_n_iter_max=2000,
         cp_tol=1e-12,
         imputation_repeats=0,
-        compare_ridge=False,
         random_state=7,
     )
 
@@ -326,7 +309,6 @@ def test_runner_writes_per_split_imputation(tmp_path, monkeypatch):
         cp_tol=1e-8,
         n_starts=1,
         imputation_repeats=2,
-        compare_ridge=False,
     )
     from cccrise.runners.datasets import DATASETS
     from cccrise.runners.provenance import sidecar_path
@@ -337,27 +319,3 @@ def test_runner_writes_per_split_imputation(tmp_path, monkeypatch):
     assert imputation.groupby("Rank")["ImputationR2X"].mean().idxmax() == 2
     assert "imputation_repeats: 2" in sidecar.read_text()
     assert sidecar_path(path).exists()
-
-
-def test_runner_ridge_comparison_adds_one_row_per_component(tmp_path):
-    from cccrise.figures.common import per_rank
-    from cccrise.runners.datasets import DATASETS
-
-    tensor = _simulate_cp_tensor((8, 6, 6, 12), rank=2, noise_std=0.3, random_state=3)
-    _df, out, sidecar = _run_cpd_rank(
-        tensor,
-        tmp_path / "cpd.parquet",
-        ranks=[1, 2, 3],
-        n_starts=1,
-        cp_n_iter_max=200,
-        cp_tol=1e-8,
-        imputation_repeats=0,
-    )
-    ridge = pd.read_parquet(out.with_name(DATASETS["alad"].cpd_ridge_filename()))
-    assert ridge.groupby("Rank").size().to_dict() == {1: 1, 2: 2, 3: 3}
-    assert list(per_rank(ridge)["Rank"]) == [1, 2, 3]
-    assert ridge["RidgeComponentFMS"].between(0.0, 1.0 + 1e-9).all()
-    # The canonical core fit is compared at its own rank only.
-    core_rows = ridge[list(CORE_COMPARISON)].notna().all(axis=1)
-    assert set(ridge.loc[core_rows, "Rank"]) == {2}
-    assert "compare_ridge: true" in sidecar.read_text()

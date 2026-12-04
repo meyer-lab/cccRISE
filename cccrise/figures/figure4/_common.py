@@ -7,7 +7,6 @@ against its components (as Figure 3 tests ALAD's), and the drawing helpers
 those panels share."""
 
 from functools import cache
-from typing import Any
 
 import anndata
 import numpy as np
@@ -18,6 +17,7 @@ from matplotlib.patheffects import withStroke
 from scipy.stats import kruskal
 
 from ...anova import adjust_pvalues, run_multiple_factors_anova
+from ...associations import IBD_ASSOCIATIONS
 from ...factors import load_factors_netcdf
 from ...runners.datasets import DATASETS, IBD_PROGRAMS_DIR, VALIDATION_DIR
 from ...runners.provenance import relpath
@@ -36,25 +36,10 @@ GROUP_LABELS = {
     "CD_inflamed": "CD inflamed",
 }
 GROUP_COLORS = dict(zip(GROUP_LABELS, common.style.CATEGORICAL, strict=False))
-_UNINFLAMED, _INFLAMED = list(GROUP_LABELS)[1:]
 
 #: Inflammation-status associations tested against every component, as
 #: `figure3._common.ASSOCIATIONS` (see `anova.prepare_group_labels`)
-ASSOCIATIONS: list[dict[str, Any]] = [
-    {"name": "Inflammation status (3-way)", "group_column": GROUP_COLUMN},
-    {
-        "name": "Healthy vs. CD",
-        "group_column": GROUP_COLUMN,
-        "control_label": "Healthy",
-        "other_label": "CD",
-    },
-    {
-        "name": "CD uninflamed vs. inflamed",
-        "group_column": GROUP_COLUMN,
-        "levels": [_UNINFLAMED, _INFLAMED],
-        "control_label": _UNINFLAMED,
-    },
-]
+ASSOCIATIONS = IBD_ASSOCIATIONS
 
 #: White outline keeping map labels legible over their clusters
 LABEL_HALO = [withStroke(linewidth=1.5, foreground="white")]
@@ -64,8 +49,6 @@ MAP_GROUPS = {
     "EC": common.style.CATEGORICAL[0],
     "Tuft": common.style.CATEGORICAL[2],
 }
-#: The inflammatory programs' colors, off the status and baseline colors
-PROGRAM_COLORS = {1: common.style.CATEGORICAL[4], 5: common.style.CATEGORICAL[5]}
 #: The hormone programs' colors in line plots
 HORMONE_COLORS = {3: common.style.COLORS["up"], 4: common.style.COLORS["emphasis"]}
 #: Per-biopsy shares are over biopsies with at least this many classified cells

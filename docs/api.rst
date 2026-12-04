@@ -4,17 +4,15 @@ API Reference
 Core Functions
 --------------
 
-Preprocessing
-~~~~~~~~~~~~~
+Pre-processing
+~~~~~~~~~~~~~~
 
 .. py:function:: prepare_dataset(X: anndata.AnnData, condition_name: str, geneThreshold: float, normalize: bool = False)
    :module: cccrise.import_data
 
-   Preprocess single-cell RNA-seq data for cccRISE analysis.
+   Pre-process single-cell RNA-seq (scRNA-seq) data for CCC-RISE analysis.
    
-   This function performs essential preprocessing steps including cell and gene filtering, 
-   normalization, log transformation, and creation of condition indices required for 
-   cccRISE decomposition.
+   This function performs essential pre-processing steps including cell and gene filtering, normalization, log transformation, and creation of condition indices required for CCC-RISE decomposition.
    
    :param X: AnnData object containing raw count data in sparse matrix format.
    :type X: anndata.AnnData
@@ -24,19 +22,18 @@ Preprocessing
    :type geneThreshold: float
    :param normalize: If True, performs normalization and log transformation. If False, keeps raw counts.
    :type normalize: bool, optional
-   :returns: Preprocessed AnnData object with filtered cells/genes, added condition_unique_idxs column, and gene means in X.var["means"].
+   :returns: Pre-processed AnnData object with filtered cells/genes, added condition_unique_idxs column, and gene means in X.var["means"].
    :rtype: anndata.AnnData
 
 .. py:function:: import_ligand_receptor_pairs(filename: str | Path = "cccrise/data/Human-2020-Jin-LR-pairs.parquet", update_interaction_names: bool = True)
    :module: cccrise.import_data
 
-   Import ligand-receptor pairs from a compressed parquet file with caching.
+   Import ligand–receptor (LR) pairs from a compressed parquet file with caching.
    
-   Loads a curated database of ligand-receptor pairs from CellChat. The function uses 
-   LRU caching to avoid repeated file reads. For protein complexes, subunits are separated 
-   by & (e.g., CD74&CD44).
+   Loads a curated database of LR pairs from CellChat. The function uses 
+   LRU caching to avoid repeated file reads. For protein complexes, subunits are separated by & (e.g., CD74&CD44).
    
-   :param filename: Path to the parquet file containing ligand-receptor pairs.
+   :param filename: Path to the parquet file containing LR pairs.
    :type filename: str, optional
    :param update_interaction_names: If True, updates interaction names to use standardized formatting (uppercase, & for complexes).
    :type update_interaction_names: bool, optional
@@ -65,16 +62,16 @@ Factor Storage & Reconstruction (xarray / NetCDF)
 .. py:function:: factors_to_xarray(cpd_factors: list[np.ndarray], cpd_weights: np.ndarray, filtered_lr_pairs: pd.DataFrame | list[str] | np.ndarray, condition_names: list[str] | np.ndarray, gene_names: list[str] | np.ndarray | None = None, pf2_factors: list[np.ndarray] | None = None, pf2_weights: np.ndarray | None = None, r2x_cp: float | None = None, r2x_pf2: float | None = None, attrs: dict | None = None)
    :module: cccrise.factors
 
-   Convert PARAFAC2 and CP decomposition factor matrices into a compact, coordinate-annotated xarray Dataset.
+   Convert PARAFAC2 and CPD factor matrices into a compact, coordinate-annotated xarray Dataset.
 
-   :param cpd_factors: List of 4 CP factor matrices: [A (condition), B (sender), C (receiver), D (LR)].
-   :param cpd_weights: Component scaling weights for CP decomposition.
-   :param filtered_lr_pairs: Ligand-receptor pair symbols matching dimension 3.
+   :param cpd_factors: List of 4 CPD factor matrices: [A (condition), B (sender), C (receiver), D (LR)].
+   :param cpd_weights: Component scaling weights for CPD.
+   :param filtered_lr_pairs: LR pair symbols matching dimension 3.
    :param condition_names: Labels for conditions / samples matching dimension 0.
    :param gene_names: List of gene identifiers matching single-cell features.
    :param pf2_factors: Optional list of PARAFAC2 factor matrices [A_pf2, B_pf2, C_pf2].
    :param pf2_weights: Optional PARAFAC2 component weights.
-   :param r2x_cp: Variance explained by CP decomposition.
+   :param r2x_cp: Variance explained by CPD.
    :param r2x_pf2: Variance explained by PARAFAC2 decomposition.
    :param attrs: Additional metadata dictionary.
    :returns: Annotated xarray Dataset holding the factor matrices and coordinates.
@@ -129,18 +126,18 @@ Factorization
 .. py:function:: run_ccc_rise_workflow(adata: anndata.AnnData, rise_rank: int, lr_pairs: pd.DataFrame, cp_rank: int = None, condition_column: str = "sample", random_state: int = None, complex_sep: str = "&", communication_score: str = "expression_product", hill_k: float = 0.5, backend: str = None, compress: bool = False, cp_device: str = None, cp_dtype: str = "float32", doEmbedding: bool = False, keep_tensor: bool = False, *, rise_n_iter_max: int, cp_n_iter_max: int, rise_tol: float, cp_tol: float)
    :module: cccrise.ccc_rise
 
-   Execute the complete cccRISE workflow: RISE decomposition, interaction tensor, CPD factorization, and result storage.
+   Execute the complete CCC-RISE workflow: RISE decomposition, interaction tensor, CPD factorization, and result storage.
    
-   This is the main function for performing cccRISE analysis. It executes both the RISE 
+   This is the main function for performing CCC-RISE analysis. It executes both the RISE 
    (PARAFAC2) decomposition of expression data and the CPD decomposition of the resulting 
-   interaction tensor. The function decomposes cell-cell communication into four interpretable 
-   factor matrices representing conditions, sender cells, receiver cells, and ligand-receptor pairs.
+   interaction tensor. The function decomposes cell–cell communication (CCC) into four interpretable 
+   factor matrices representing conditions, sender cells, receiver cells, and LR pairs.
    
-   :param adata: AnnData object with preprocessed scRNA-seq data.
+   :param adata: AnnData object with pre-processed scRNA-seq data.
    :type adata: anndata.AnnData
    :param rise_rank: Number of PARAFAC2 components to extract from expression data. Typically chosen based on FMS and R²X analysis.
    :type rise_rank: int
-   :param lr_pairs: DataFrame of ligand-receptor pairs with 'ligand' and 'receptor' columns.
+   :param lr_pairs: DataFrame of LR pairs with 'ligand' and 'receptor' columns.
    :type lr_pairs: pd.DataFrame
    :param cp_rank: Number of CPD components for factorizing the interaction tensor. If None, defaults to rise_rank.
    :type cp_rank: int, optional
@@ -148,7 +145,7 @@ Factorization
    :type condition_column: str, optional
    :param random_state: Random seed for the RISE fit, the CPD fit and PaCMAP.
    :type random_state: int, optional
-   :param complex_sep: Separator for protein complexes in L-R pairs.
+   :param complex_sep: Separator for protein complexes in LR pairs.
    :type complex_sep: str, optional
    :param communication_score: Scoring strategy for communication (see ``calculate_interaction_tensor``).
    :type communication_score: str, optional
@@ -168,11 +165,11 @@ Factorization
    :type keep_tensor: bool, optional
    :param rise_n_iter_max: Maximum iterations for the RISE fit.
    :type rise_n_iter_max: int
-   :param cp_n_iter_max: Maximum iterations for the CP fit.
+   :param cp_n_iter_max: Maximum iterations for the CPD fit.
    :type cp_n_iter_max: int
    :param rise_tol: Convergence tolerance for the RISE fit.
    :type rise_tol: float
-   :param cp_tol: Convergence tolerance for the CP fit.
+   :param cp_tol: Convergence tolerance for the CPD fit.
    :type cp_tol: float
    :returns: Dict with keys 'adata', 'tensor' (None unless keep_tensor), 'filtered_lr_pairs', 'cp_weights', 'cp_factors', 'r2x_rise', 'r2x_cp' and 'diagnostics' (CPD component collinearity).
    :rtype: dict
@@ -182,13 +179,13 @@ Factorization
 
    Calculate the interaction tensor from an AnnData object that has already been processed with RISE.
    
-   This function computes cell-cell communication scores for all ligand-receptor pairs across
-   sender-receiver latent cell state pairs using the pre-computed RISE projections in `adata.obsm["projections"]`.
+   This function computes CCC scores for all LR pairs across
+   sender–receiver latent cell state pairs using the pre-computed RISE projections in `adata.obsm["projections"]`.
    The resulting tensor has dimensions (n_conditions × rise_rank × rise_rank × n_lr_pairs).
    
    :param adata: AnnData object containing expression data and RISE projections in ``obsm["projections"]``.
    :type adata: anndata.AnnData
-   :param lr_pairs: DataFrame of ligand-receptor pairs with 'ligand' and 'receptor' columns.
+   :param lr_pairs: DataFrame of LR pairs with 'ligand' and 'receptor' columns.
    :type lr_pairs: pd.DataFrame
    :param complex_sep: Symbol that separates protein subunits in multimeric complexes (default: "&").
    :type complex_sep: str, optional
@@ -196,7 +193,7 @@ Factorization
    :type communication_score: str, optional
    :param hill_k: Half-maximal constant when using Hill kinetics scoring (default: 0.5).
    :type hill_k: float, optional
-   :returns: Tuple containing the interaction tensor with dimensions (n_conditions × rise_rank × rise_rank × n_lr_pairs) and the filtered ligand-receptor pairs DataFrame.
+   :returns: Tuple containing the interaction tensor with dimensions (n_conditions × rise_rank × rise_rank × n_lr_pairs) and the filtered LR pairs DataFrame.
    :rtype: tuple[np.ndarray, pd.DataFrame]
 
 
@@ -206,11 +203,11 @@ Analysis Functions
 .. py:function:: expression_product_matrix(X1: anndata.AnnData, X2: anndata.AnnData, ligand: str, receptor: str)
    :module: cccrise.utils
 
-   Calculate the expression product matrix for a specific ligand-receptor pair between cell populations.
+   Calculate the expression product matrix for a specific LR pair between cell populations.
    
    For each cell in X1 (senders) and each cell in X2 (receivers), this computes the product 
    of ligand expression (in sender) and receptor expression (in receiver). This represents 
-   the potential for that specific L-R interaction between each sender-receiver cell pair.
+   the potential for that specific LR interaction between each sender–receiver cell pair.
    
    :param X1: AnnData object containing sender cells.
    :type X1: anndata.AnnData
@@ -223,35 +220,10 @@ Analysis Functions
    :returns: DataFrame with sender cells as rows and receiver cells as columns, values are expression products.
    :rtype: pd.DataFrame
 
-.. py:function:: binned_expression_product_matrix(X1: anndata.AnnData, X2: anndata.AnnData, ligand: str, receptor: str, n_bins: int = 10)
-   :module: cccrise.utils
-
-   Compute the expression product matrix for a ligand-receptor pair, binned into an
-   n_bins x n_bins matrix of block means.
-
-   Equivalent to binning ``expression_product_matrix(X1, X2, ligand, receptor)`` into an
-   n_bins x n_bins matrix of block means, but computed without ever materializing the full
-   len(X1) x len(X2) outer product: since block entries are a product of independent per-cell
-   terms, the mean of a block is just the product of the row- and column-block means of the
-   two expression vectors.
-
-   :param X1: AnnData object containing sender cells.
-   :type X1: anndata.AnnData
-   :param X2: AnnData object containing receiver cells.
-   :type X2: anndata.AnnData
-   :param ligand: Ligand gene name (must be present in X1.var_names).
-   :type ligand: str
-   :param receptor: Receptor gene name (must be present in X2.var_names).
-   :type receptor: str
-   :param n_bins: Number of bins per axis.
-   :type n_bins: int
-   :returns: n_bins x n_bins DataFrame with averaged expression products.
-   :rtype: pd.DataFrame
-
 Association Testing
 ~~~~~~~~~~~~~~~~~~~
 
-One-way ANOVA tests of each CPD component's condition loadings against sample metadata (for example, ALAD status or 6-month outcome).
+One-way ANOVA tests of each CPD component's condition loadings against sample metadata (for example, ALAD status or six-month outcome).
 
 .. py:function:: run_saved_factors_anova(factors: str | Path | xr.Dataset | anndata.AnnData, adata: anndata.AnnData | None = None, sample_to_group: pd.Series | None = None, group_column: str | None = None, condition_column: str | None = None, control_label: str | None = None, other_label: str | None = None, levels: Sequence[str] | None = None, mapping: Mapping[str, str] | None = None, alpha: float = 0.05, correction: str | None = "fdr_bh", association_name: str | None = None, read_depth_correct: bool = True)
    :module: cccrise.anova
@@ -296,22 +268,7 @@ One-way ANOVA tests of each CPD component's condition loadings against sample me
 .. py:function:: adjust_pvalues(p_values: Sequence[float] | np.ndarray, method: str | None = "fdr_bh")
    :module: cccrise.anova
 
-   Adjust p-values for multiple testing across components: Benjamini-Hochberg ('fdr_bh'), Benjamini-Yekutieli ('fdr_by'), Bonferroni ('bonferroni'), Holm ('holm'), or None for the raw values. NaNs for non-finite inputs are preserved.
-
-Pseudobulk Baseline
-~~~~~~~~~~~~~~~~~~~
-
-.. py:function:: run_pseudobulk_workflow(adata: anndata.AnnData, cp_rank: int = 8, lr_pairs: pd.DataFrame | None = None, condition_column: str = "sample", groupby: str = "celltype", type: str = "mean", n_iter_max: int = 1000, tol: float = 1e-11, random_state: int | None = None, complex_sep: str | None = "&")
-   :module: cccrise.tensor
-
-   Aggregate single cells into pseudobulk matrices per (condition, ``groupby``), compute the four-dimensional communication tensor, fit a CP decomposition, and store the factors, weights and LR pairs in ``adata.uns``.
-
-   :param cp_rank: Rank of the CP decomposition.
-   :param lr_pairs: Ligand-receptor pairs; loaded automatically if None.
-   :param groupby: Column in ``adata.obs`` defining the cell types.
-   :param type: Aggregation method, 'mean' or 'sum'.
-   :returns: The updated AnnData object and the R²X.
-   :rtype: tuple[anndata.AnnData, float]
+   Adjust p-values for multiple testing across components: Benjamini–Hochberg ('fdr_bh'), Benjamini–Yekutieli ('fdr_by'), Bonferroni ('bonferroni'), Holm ('holm'), or None for the raw values. NaNs for non-finite inputs are preserved.
 
 Utilities
 ~~~~~~~~~
@@ -337,7 +294,7 @@ Each runner is installed as a console script and run with ``uv run <script>``. R
      - Purpose
    * - ``cccrise-run``
      - ``cccrise.runners.run_ccc_rise``
-     - The end-to-end cccRISE pipeline; saves the dataset's canonical factors file.
+     - The end-to-end CCC-RISE pipeline; saves the dataset's canonical factors file.
    * - ``cccrise-riserank``
      - ``cccrise.runners.run_rise_rank``
      - RISE (PARAFAC2) rank selection by bi-cross-validation.
@@ -346,7 +303,7 @@ Each runner is installed as a console script and run with ``uv run <script>``. R
      - CPD rank selection on the interaction tensor.
    * - ``cccrise-reduced-rise``
      - ``cccrise.runners.run_reduced_rise``
-     - cccRISE refit at a lower RISE rank, for the label-sensitivity panels.
+     - CCC-RISE refit at a lower RISE rank, for the label-sensitivity panels.
    * - ``cccrise-stability``
      - ``cccrise.runners.run_stability``
      - Per-component stability under patient jackknifing and seed refitting.
@@ -370,13 +327,13 @@ Each runner is installed as a console script and run with ``uv run <script>``. R
      - Rank selection and fits of the annotation-pooled comparator methods.
    * - ``cccrise-comparator-scores``
      - ``cccrise.runners.run_comparator_scores``
-     - How cccRISE's components compare with the comparators'.
+     - How CCC-RISE's components compare with the comparators'.
    * - ``cccrise-comparator-nichenet``
      - ``cccrise.runners.run_comparator_nichenet``
-     - NicheNet tests on cccRISE and every comparator's ligand-receptor columns.
+     - NicheNet tests on CCC-RISE and every comparator's LR columns.
    * - ``cccrise-niches``
      - ``cccrise.runners.run_niches``
-     - NICHES on a dataset's production fit, compared with cccRISE's populations.
+     - NICHES on a dataset's production fit, compared with CCC-RISE's populations.
    * - ``cccrise-scriabin-seeds``, ``cccrise-scriabin-reproduction``
      - ``cccrise.runners.run_scriabin_seeds``, ``cccrise.runners.run_scriabin_reproduction``
      - Scriabin reproducibility analyses.

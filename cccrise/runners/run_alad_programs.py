@@ -31,7 +31,7 @@ folder):
     program_permutation_alad.parquet
         Figure 3G: `COMPONENT`'s top pairs' CLAD/Died minus No CLAD mean
         depth-normalized context score, its patient-block permutation null and
-        one-sided p (as `program_permutation_ibd`)
+        one-sided p
     program_pair_tests_alad.parquet
         Figure 3G-H: per component and LR pair, its rank by |loading|, the
         observed difference, both group means and the one-sided permutation p,

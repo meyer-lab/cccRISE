@@ -12,7 +12,6 @@ from tensorly.cp_tensor import cp_to_tensor
 from cccrise.ccc import combine_communication_score, compute_ccc_matrix
 from cccrise.ccc_rise import (
     calc_communication_score,
-    calc_communication_score_pseudobulk,
     calculate_interaction_tensor,
     fit_rise,
     run_ccc_rise_workflow,
@@ -21,8 +20,6 @@ from cccrise.ccc_rise import (
 from cccrise.factors import load_factors_to_anndata, save_ccc_rise_fit
 from cccrise.import_data import add_cond_idxs
 from cccrise.runners.datasets import COMMUNICATION_SCORES
-from cccrise.tensor import calculate_fms_rise
-from cccrise.utils import pseudobulk_X
 
 
 def test_calc_communication_score_exact_values():
@@ -168,74 +165,6 @@ def test_calc_communication_score_hill_scoring_end_to_end():
     )
     expected = (2.0 * 3.0) / (0.5 + 2.0 * 3.0)
     np.testing.assert_allclose(tensor[0, 0, 0, 0], expected)
-
-
-def test_calc_communication_score_pseudobulk():
-    # 2 conditions, 2 cell types, 4 genes (genes as rows, cell types as columns)
-    gene_names = ["L1", "R1", "L2", "R2"]
-    ct_names = ["CT1", "CT2"]
-    rng = np.random.default_rng(42)
-    dfs = [
-        pd.DataFrame(
-            rng.uniform(1.0, 5.0, size=(len(gene_names), len(ct_names))),
-            index=gene_names,
-            columns=ct_names,
-        )
-        for _ in range(2)
-    ]
-    lr_pairs = pd.DataFrame(
-        {
-            "ligand": ["L1", "L2"],
-            "receptor": ["R1", "R2"],
-            "interaction_symbol": ["L1^R1", "L2^R2"],
-        }
-    )
-
-    tensor, filtered_lr = calc_communication_score_pseudobulk(
-        dfs, gene_names=gene_names, lr_pairs=lr_pairs
-    )
-    assert tensor.shape == (2, len(ct_names), len(ct_names), len(lr_pairs))
-    assert len(filtered_lr) == len(lr_pairs)
-
-
-def test_pseudobulk_aggregation_mean_and_fraction():
-    # 4 cells, 2 samples, 2 celltypes, 2 genes
-    X_counts = np.array(
-        [
-            [10.0, 0.0],  # s0, ct_A
-            [20.0, 4.0],  # s0, ct_B
-            [0.0, 0.0],  # s1, ct_A
-            [6.0, 8.0],  # s1, ct_B
-        ],
-        dtype=np.float32,
-    )
-    obs = pd.DataFrame(
-        {
-            "sample": ["s0", "s0", "s1", "s1"],
-            "celltype": ["ct_A", "ct_B", "ct_A", "ct_B"],
-        },
-        index=[f"cell_{i}" for i in range(4)],
-    )
-    var = pd.DataFrame(index=["gene1", "gene2"])
-    adata = anndata.AnnData(X=csr_array(X_counts), obs=obs, var=var)
-
-    # Test mean aggregation
-    dfs_mean = pseudobulk_X(
-        adata, condition_name="sample", groupby="celltype", type="mean"
-    )
-    assert len(dfs_mean) == 2  # 2 samples
-    # dfs_mean[0] is for s0 (genes x celltypes)
-    np.testing.assert_allclose(dfs_mean[0].loc["gene1", "ct_A"], 10.0)
-    np.testing.assert_allclose(dfs_mean[0].loc["gene2", "ct_A"], 0.0)
-    np.testing.assert_allclose(dfs_mean[0].loc["gene1", "ct_B"], 20.0)
-    np.testing.assert_allclose(dfs_mean[0].loc["gene2", "ct_B"], 4.0)
-
-    # Test fraction aggregation
-    dfs_frac = pseudobulk_X(
-        adata, condition_name="sample", groupby="celltype", type="fraction"
-    )
-    np.testing.assert_allclose(dfs_frac[0].loc["gene1", "ct_A"], 1.0)
-    np.testing.assert_allclose(dfs_frac[0].loc["gene2", "ct_A"], 0.0)
 
 
 def test_standardize_cc_pf2_preserves_tensor():
@@ -455,29 +384,6 @@ def test_run_rise_rank_hands_bicv_the_shared_rise_settings(monkeypatch, tmp_path
     assert captured["parafac2_kwarg"] == RISE_FIT_OPTIONS | {"backend": spec.backend}
     with pytest.raises(SystemExit):
         runner.build_parser().parse_args(["--dataset", "alad", "--compress", "none"])
-
-
-def test_calculate_fms_rise():
-    n_cond = 3
-    rank = 4
-    n_genes = 8
-
-    A = np.random.rand(n_cond, rank)
-    B = np.eye(rank)
-    C = np.random.rand(n_genes, rank)
-    weights = np.ones(rank)
-
-    adata1 = anndata.AnnData(shape=(n_cond, n_genes))
-    adata1.uns["Pf2_A"] = A
-    adata1.uns["Pf2_B"] = B
-    adata1.varm["Pf2_C"] = C
-    adata1.uns["Pf2_weights"] = weights
-
-    adata2 = adata1.copy()
-
-    # Self-comparison must have perfect FMS = 1.0
-    score = calculate_fms_rise(adata1, adata2)
-    np.testing.assert_allclose(score, 1.0, atol=1e-5)
 
 
 @pytest.mark.parametrize("compress", [False, True])

@@ -48,13 +48,5 @@ files:
     sha256: dafc44bc185c4a98e872d86e40c088caa2424ec4e57ffb64af7249e5dbf71a6d
   eigenstate_celltypes_ibd.parquet:
     sha256: ef97a5353f11a17151cc982b71fff7b40abab85732e180377ff7cbbdccfc517d
-  eigenstate_energy_ibd.parquet:
-    sha256: 1dda063b2dcf2bbcb03c167f8701a3a97124cab2bef3ee1c8d1f0f32837ac5bb
   enteroendocrine_cells_ibd.parquet:
     sha256: 04a8db5f6e69103538a19272755408ceb15616abfd5f51a00e0c63b27f8d1d87
-  myeloid_program_cells_ibd.parquet:
-    sha256: f18ac6f20c68ff67524f0a7f8447b996c0afd497471fb422fd0ca149abf9cf7a
-  program_covariation_ibd.parquet:
-    sha256: 2c315e39176498ae05c0aded652a252babee26030d128223229cbe772b982277
-  program_permutation_ibd.parquet:
-    sha256: e61473508ccb7107c2a347403575e8918e9cf109d2a8300e7f6c5c2f5df019ab

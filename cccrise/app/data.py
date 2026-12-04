@@ -1,23 +1,39 @@
 """Dataset registry and cached loading for the CCC-RISE explorer app."""
 
+import copy
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, cast
 
 import anndata
+import numpy as np
 import pandas as pd
+import xarray as xr
 import yaml
 
-from cccrise.factors import (
-    ALAD_FACTORS_PATH,
-    load_factors_netcdf,
-    load_factors_to_anndata,
-)
-from cccrise.figures.common import get_alad_data
+from cccrise.app import style
+from cccrise.associations import ALAD_ASSOCIATIONS, IBD_ASSOCIATIONS
+from cccrise.ccc_rise import add_cell_embeddings
+from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
+from cccrise.import_data import import_alad
 from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
-from cccrise.runners.datasets import RANK_SELECTION_DIR
-from cccrise.runners.provenance import sidecar_path
+from cccrise.utils import correct_by_read_depth
+
+#: The app's copy of the paper results it reads (`sync_results`).
+APP_DATA_DIR = Path(__file__).parent / "data"
+#: Root of the results the app reads; `CCCRISE_RESULTS_DIR` points the app at
+#: another copy laid out the same way.
+RESULTS_DIR = Path(os.environ.get("CCCRISE_RESULTS_DIR", APP_DATA_DIR))
+#: Suffix of the provenance sidecar written beside each results file.
+PROVENANCE_SUFFIX = ".provenance.yaml"
+
+
+def sidecar_path(path: Path) -> Path:
+    """The provenance sidecar of the results file at `path`."""
+    return path.with_name(path.stem + PROVENANCE_SUFFIX)
 
 
 @dataclass(frozen=True)
@@ -26,148 +42,219 @@ class DatasetSpec:
 
     key: str
     label: str
-    factors_path: Path
+    #: Loads the single-cell data the fit was made on; only `build_cells`
+    #: needs it.
     raw_loader: Callable[[], anndata.AnnData]
     celltype_col: str
     condition_col: str
     group_col: str | None
-    #: Value of `group_col` treated as the reference class for the logistic
-    #: regression weight summary, and the name given to every other value.
-    #: None if no case/control grouping is defined for this dataset.
-    control_label: str | None = None
-    other_label: str | None = None
+    patient_col: str | None
+    #: Condition associations the Component Explorer tests (see
+    #: `cccrise.associations`).
+    associations: list[dict[str, Any]]
+    #: Results files, relative to `RESULTS_DIR`: the canonical factors and the
+    #: RISE, CPD, and CPD imputation rank-selection sweeps (None if the
+    #: dataset's CPD sweep ran no imputation).
+    factors_file: str
+    rise_rank_file: str
+    cpd_rank_file: str
+    cpd_imputation_file: str | None
+    #: Cells per condition `build_cells` keeps (None keeps them all),
+    #: bounding the app's per-cell data.
+    max_cells_per_condition: int | None = None
+
+    @property
+    def factors_path(self) -> Path:
+        return RESULTS_DIR / self.factors_file
+
+    @property
+    def cells_path(self) -> Path:
+        """`build_cells`' per-cell table: condition, cell type, RISE
+        projections, and PaCMAP coordinates (if the fit stored them), the
+        last two as float16 (errors under 3e-4, invisible in the app)."""
+        return RESULTS_DIR / "cells" / f"cells_{self.key}.parquet"
+
+    @property
+    def conditions_path(self) -> Path:
+        """`build_cells`' per-condition table: read depth and the obs columns
+        the app groups conditions by, in the factors file's condition order."""
+        return RESULTS_DIR / "cells" / f"conditions_{self.key}.parquet"
+
+    @property
+    def condition_columns(self) -> list[str]:
+        """Condition-level obs columns the app reads: its groupings, patient,
+        association, and condition strip columns."""
+        columns = [self.group_col, self.patient_col]
+        columns += [cfg["group_column"] for cfg in self.associations]
+        columns += list(style.CONDITION_STRIPS[self.key])
+        return list(dict.fromkeys(c for c in columns if c is not None))
+
+    @property
+    def result_files(self) -> list[str]:
+        """Every paper results file the app reads, each with its provenance
+        sidecar (`build_cells`' tables are the app's own)."""
+        files = [
+            self.factors_file,
+            self.rise_rank_file,
+            self.cpd_rank_file,
+            self.cpd_imputation_file,
+        ]
+        return [
+            str(f)
+            for name in files
+            if name is not None
+            for f in (name, sidecar_path(Path(name)))
+        ]
 
 
 DATASETS: dict[str, DatasetSpec] = {
     "alad": DatasetSpec(
         key="alad",
         label="ALAD Lung Transplant",
-        factors_path=ALAD_FACTORS_PATH,
-        raw_loader=lambda: get_alad_data(project_cells=True, do_embedding=False),
+        raw_loader=import_alad,
         celltype_col="broad_cell_type",
         condition_col="dsco_id",
         group_col="ALADstatus",
-        control_label="control",
-        other_label="alad",
+        patient_col="patient_id",
+        associations=ALAD_ASSOCIATIONS,
+        factors_file="factors/bal_alad_factors.nc",
+        rise_rank_file="rank_selection_results/rise_rank_alad.parquet",
+        cpd_rank_file="rank_selection_results/cpd_rank_alad.parquet",
+        cpd_imputation_file="rank_selection_results/cpd_imputation_alad.parquet",
+    ),
+    "ibd": DatasetSpec(
+        key="ibd",
+        label="IBDverse Crohn's Disease",
+        # The capped, mesenchyme-excluded cohort the canonical IBD fit used
+        raw_loader=RUNNER_DATASETS["ibd"].load,
+        celltype_col="broad_cell_type",
+        condition_col="sanger_sample_id",
+        group_col="inflammation_status",
+        patient_col=None,
+        associations=IBD_ASSOCIATIONS,
+        factors_file="factors/ibd_ti_factors.nc",
+        rise_rank_file="rank_selection_results/rise_rank_ibd.parquet",
+        cpd_rank_file="rank_selection_results/cpd_rank_ibd.parquet",
+        cpd_imputation_file=None,
+        # ~100k of the fit's ~630k cells, about twice ALAD's 51k
+        max_cells_per_condition=300,
     ),
 }
+
+#: `build_cells`' column names
+PROJECTION_PREFIX = "Projection "
+PACMAP_COLUMNS = ["PaCMAP 1", "PaCMAP 2"]
 
 
 @dataclass(frozen=True)
 class LoadedDataset:
     adata: anndata.AnnData
     spec: DatasetSpec
-    #: Per-cell sender/receiver weights (`obsm["sc_B"]`/`obsm["rc_C"]`) are
-    #: available -- recomputed from the raw data, so absent without it.
-    #: Drives the Component Explorer's per-cell views.
+    #: Per-cell projections and sender/receiver weights (`obsm["projections"]`,
+    #: `obsm["sc_B"]`/`obsm["rc_C"]`) and the condition metadata are
+    #: available -- from `build_cells`' tables, so absent without them.
+    #: Drives the Component Explorer's condition associations and per-cell
+    #: views.
     has_projections: bool
     #: 2D PaCMAP coordinates (`obsm["PaCMAP"]`) are available -- drives the
-    #: Cell Projections tab. Stored in the factors file only when the fit ran
-    #: PaCMAP, so tracked separately from `has_projections`.
+    #: Component Explorer's PaCMAPs. Stored only when the fit ran PaCMAP, so
+    #: tracked separately from `has_projections`.
     has_pacmap: bool
 
 
 @lru_cache(maxsize=4)
 def load_dataset(key: str) -> LoadedDataset:
-    """Load a dataset's factor matrices, plus per-cell projections, sender/
-    receiver weights and PaCMAP, which need the raw single-cell data
-    (`load_raw_dataset`) to recompute; without it, only the factor matrices."""
+    """A dataset's factor matrices (`uns`), plus, from `build_cells`' tables,
+    one obs row per cell with its condition's metadata, its RISE projections,
+    sender/receiver weights and PaCMAP (`obsm`), and the read-depth-corrected
+    condition loadings (`uns["A_corrected"]`); without those tables, only the
+    factor matrices."""
     spec = DATASETS[key]
-    raw = load_raw_dataset(key).adata
-    adata = raw if raw is not None else load_factors_to_anndata(spec.factors_path)
-    has_projections = "sc_B" in adata.obsm
-    has_pacmap = "PaCMAP" in adata.obsm
-    return LoadedDataset(
-        adata=adata, spec=spec, has_projections=has_projections, has_pacmap=has_pacmap
+    factors = load_factors_to_anndata(spec.factors_path)
+    if not spec.cells_path.exists():
+        return LoadedDataset(factors, spec, has_projections=False, has_pacmap=False)
+    cells = pd.read_parquet(spec.cells_path)
+    conditions = pd.read_parquet(spec.conditions_path).set_index(spec.condition_col)
+    names = factors.obs[spec.condition_col].astype(str).to_numpy()
+    assert np.array_equal(conditions.index.astype(str), names), "condition order"
+
+    obs = conditions.drop(columns="Read depth").loc[cells[spec.condition_col]]
+    obs = obs.reset_index().assign(**{spec.celltype_col: cells[spec.celltype_col]})
+    projections = cells.filter(like=PROJECTION_PREFIX).to_numpy(dtype=np.float32)
+    obsm: dict[str, Any] = {"projections": projections}
+    if has_pacmap := set(PACMAP_COLUMNS) <= set(cells.columns):
+        obsm["PaCMAP"] = cells[PACMAP_COLUMNS].to_numpy(dtype=np.float32)
+    A = factors.uns["A"]
+    corrected = correct_by_read_depth(A, conditions["Read depth"].to_numpy())
+    adata = anndata.AnnData(
+        obs=obs, obsm=obsm, uns={**factors.uns, "A_corrected": corrected}
     )
+    adata = add_cell_embeddings(adata, factors.uns["B"], factors.uns["C"])
+    return LoadedDataset(adata, spec, has_projections=True, has_pacmap=has_pacmap)
 
 
 @lru_cache(maxsize=4)
-def load_rise_factors(key: str) -> anndata.AnnData:
-    """RISE (PARAFAC2) factors in the layout `scrise.plotting` expects: one
-    obs row per condition and one var per gene."""
-    spec = DATASETS[key]
-    ds = load_factors_netcdf(spec.factors_path)
-    conditions = ds.coords["condition"].values.astype(str)
-    out = anndata.AnnData(
-        obs=pd.DataFrame({spec.condition_col: conditions}, index=conditions),
-        var=pd.DataFrame(index=ds.coords["gene"].values.astype(str)),
-    )
-    out.uns["Pf2_A"] = ds["pf2_A"].values
-    out.uns["Pf2_B"] = ds["pf2_B"].values
-    out.varm["Pf2_C"] = ds["pf2_C"].values
+def load_factors(key: str) -> xr.Dataset:
+    """A dataset's RISE (`pf2_*`) and CPD (`cp_*`) factor matrices."""
+    return load_factors_netcdf(DATASETS[key].factors_path)
+
+
+def condition_groups(ds: LoadedDataset, columns) -> pd.DataFrame | None:
+    """`columns` of `ds`'s condition-level obs, indexed by condition, or None
+    if the obs lack any (e.g. without `build_cells`' tables)."""
+    obs = cast(pd.DataFrame, ds.adata.obs)
+    if not set(columns) <= set(obs.columns):
+        return None
+    condition_col = ds.spec.condition_col
+    obs = obs.drop_duplicates(condition_col)
+    return obs.set_index(obs[condition_col].astype(str).to_numpy())[list(columns)]
+
+
+def read_depth_corrected(adata: anndata.AnnData) -> anndata.AnnData:
+    """`load_dataset`'s `adata` with its read-depth-corrected condition
+    loadings as `uns["A"]`, for the ANOVA (with `read_depth_correct=False`)."""
+    out = copy.copy(adata)
+    out.uns = {**adata.uns, "A": adata.uns["A_corrected"]}
     return out
 
 
 @dataclass(frozen=True)
-class RawDataset:
-    adata: anndata.AnnData | None
-    error: str | None = None
-
-
-@lru_cache(maxsize=4)
-def load_raw_dataset(key: str) -> RawDataset:
-    """Load raw single-cell expression for a dataset, cached for the life of
-    the process. Needed for gene-level interaction heatmaps (actual
-    expression values), the boot-time logistic regression fit (which
-    needs real per-cell counts for its read-depth correction), and the
-    per-cell projections `load_dataset` recomputes. Falls back gracefully if
-    the raw file isn't available locally.
-
-    The app's boot-time logreg fit (see `app.py`) calls this for every
-    dataset up front, so in practice it's rarely "lazy" in a running
-    server -- by the time a session opens an interaction heatmap, the raw
-    data is normally already loaded and cached from that.
-    """
-    spec = DATASETS[key]
-    try:
-        return RawDataset(adata=spec.raw_loader())
-    except (FileNotFoundError, OSError) as exc:
-        return RawDataset(
-            adata=None,
-            error=(
-                "Raw single-cell expression data for this dataset was not found "
-                f"locally, so interaction heatmaps are unavailable ({exc})."
-            ),
-        )
-
-
-@dataclass(frozen=True)
 class RankSelection:
-    """Cached rank-selection sweeps from `cccrise-riserank`/`cccrise-cpdrank`.
-    Either sweep is None if it hasn't been run for this dataset."""
+    """The paper's rank-selection sweeps (`cccrise-riserank` /
+    `cccrise-cpdrank`). Each is None if its file is missing."""
 
     rise: pd.DataFrame | None
+    #: The CPD sweep's production start (start 0), one row per rank.
     cpd: pd.DataFrame | None
+    #: Every seeded start of the CPD sweep, one row per (rank, start).
+    cpd_starts: pd.DataFrame | None
     #: The CPD sweep's imputation R2X, one row per (rank, fold split).
     cpd_imputation: pd.DataFrame | None
     #: RISE rank the CPD sweep's interaction tensor was built at.
     cpd_rise_rank: int | None
 
 
-def _read_sweep(filename: str) -> pd.DataFrame | None:
-    path = RANK_SELECTION_DIR / filename
+def _read_sweep(filename: str | None) -> pd.DataFrame | None:
+    if filename is None:
+        return None
+    path = RESULTS_DIR / filename
     return pd.read_parquet(path) if path.exists() else None
 
 
 @lru_cache(maxsize=4)
 def load_rank_selection(key: str) -> RankSelection:
-    runner_spec = RUNNER_DATASETS.get(key)
-    if runner_spec is None:
-        return RankSelection(
-            rise=None, cpd=None, cpd_imputation=None, cpd_rise_rank=None
-        )
-    cpd = _read_sweep(runner_spec.cpd_rank_filename())
-    cpd_rise_rank = None
-    if cpd is not None:
-        # One row per rank and seeded start; start 0 is the production fit
-        cpd = cpd[cpd["Start"] == 0]
-        sidecar = sidecar_path(RANK_SELECTION_DIR / runner_spec.cpd_rank_filename())
+    spec = DATASETS[key]
+    cpd_starts = _read_sweep(spec.cpd_rank_file)
+    cpd, cpd_rise_rank = None, None
+    if cpd_starts is not None:
+        cpd = cpd_starts[cpd_starts["Start"] == 0]
+        sidecar = sidecar_path(RESULTS_DIR / spec.cpd_rank_file)
         if sidecar.exists():
             cpd_rise_rank = yaml.safe_load(sidecar.read_text()).get("rise_rank")
     return RankSelection(
-        rise=_read_sweep(runner_spec.rise_rank_filename()),
+        rise=_read_sweep(spec.rise_rank_file),
         cpd=cpd,
-        cpd_imputation=_read_sweep(runner_spec.cpd_imputation_filename()),
+        cpd_starts=cpd_starts,
+        cpd_imputation=_read_sweep(spec.cpd_imputation_file),
         cpd_rise_rank=cpd_rise_rank,
     )

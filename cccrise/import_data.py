@@ -1,3 +1,23 @@
+"""Loading the inputs of a CCC-RISE fit: the LR resource, the cohorts, and
+their preparation into per-condition matrices.
+
+LR resource
+    `build_ligand_receptor_pairs` builds the human CellChatDB v1 resource at
+    `LR_PAIRS_PATH` from CellChat's tables (version in its provenance sidecar);
+    `import_ligand_receptor_pairs` loads it.
+
+Cohorts
+    `import_alad` (bronchoalveolar lavage, with `add_alad_patient_id`),
+    `import_alad_brush` (independent airway brushings) and `import_ibdverse`
+    (terminal-ileum biopsies), with their helpers `use_gene_symbols` and
+    `cap_cells_per_condition`.
+
+Preparation
+    `prepare_dataset` filters (and optionally normalizes) a cohort and indexes its
+    conditions (`add_cond_idxs`); `iter_condition_matrices` and
+    `condition_matrices` yield its mean-centered per-condition matrices.
+"""
+
 import zlib
 from collections.abc import Iterator, Sequence
 from functools import lru_cache
@@ -61,6 +81,62 @@ LR_CATEGORICAL_COLUMNS = (
     "evidence",
     "annotation",
 )
+
+#: Upstream errors in CellChatDB.human's complex table, corrected before
+#: resolving pairs: complex -> {subunit column: gene}. IL2RA_IL2RB_IL2RG lists
+#: IL20RA/IL20RB (the IL-20 receptor) as its first two subunits.
+CELLCHAT_COMPLEX_FIXES = {
+    "IL2RA_IL2RB_IL2RG": {"subunit_1": "IL2RA", "subunit_2": "IL2RB"}
+}
+#: Upstream interactions dropped: GH_GHR duplicates GH1_GHR.
+CELLCHAT_DROPPED_INTERACTIONS = ("GH_GHR",)
+#: Genes whose pairs are dropped, the partner not being at the cell surface.
+LR_EXCLUDED_GENES = {
+    "LCK": "Src-family kinase on the cytoplasmic face of the T-cell membrane; "
+    "binds CD8A's cytoplasmic tail in the same cell",
+    "HLA-DMA": "peptide-loading chaperone in late endosome/lysosome membranes; "
+    "not presented at the surface",
+    "HLA-DMB": "peptide-loading chaperone in late endosome/lysosome membranes; "
+    "not presented at the surface",
+    "HLA-DOA": "HLA-DM regulator in endosome/lysosome membranes; not presented "
+    "at the surface",
+    "HLA-DOB": "HLA-DM regulator in endosome/lysosome membranes; not presented "
+    "at the surface",
+}
+
+
+def build_ligand_receptor_pairs(
+    interaction: pd.DataFrame, complexes: pd.DataFrame
+) -> pd.DataFrame:
+    """The LR resource at `LR_PAIRS_PATH`, from CellChatDB.human's
+    `interaction` table and its `complex` table (indexed by complex name, with
+    `subunit_*` columns), at the CellChat version its provenance sidecar
+    records. Empty cells may be "" or NaN.
+
+    Corrects `CELLCHAT_COMPLEX_FIXES`, drops `CELLCHAT_DROPPED_INTERACTIONS`,
+    resolves each ligand and receptor to `ligand_symbol` / `receptor_symbol`
+    (a complex's subunits joined by "&"), drops pairs naming any of
+    `LR_EXCLUDED_GENES`, and labels each pair `ligand_symbol^receptor_symbol`
+    (`interaction_symbol`). Empty cells are NaN.
+    """
+    subunits = complexes.fillna("").astype(str)
+    for name, fix in CELLCHAT_COMPLEX_FIXES.items():
+        subunits.loc[name, list(fix)] = list(fix.values())
+    genes = {name: "&".join(g for g in row if g) for name, row in subunits.iterrows()}
+
+    df = interaction[
+        ~interaction["interaction_name"].isin(CELLCHAT_DROPPED_INTERACTIONS)
+    ].copy()
+    for side in ("ligand", "receptor"):
+        df[f"{side}_symbol"] = df[side].map(lambda name: genes.get(name, name))
+    excluded = (
+        (df["ligand_symbol"] + "&" + df["receptor_symbol"])
+        .str.split("&")
+        .map(lambda names: bool(LR_EXCLUDED_GENES.keys() & set(names)))
+    )
+    df = df[~excluded]
+    df["interaction_symbol"] = df["ligand_symbol"] + "^" + df["receptor_symbol"]
+    return df.replace("", np.nan).reset_index(drop=True)
 
 
 @lru_cache(maxsize=1)

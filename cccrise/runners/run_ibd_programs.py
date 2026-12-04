@@ -1,8 +1,7 @@
 """
-Runner: the IBD tables behind Figure 4's reading of the hormone (C3, C4) and
-inflammatory (C1, C5) programs, from the finalized fit and one load of the
-cohort's cells. Like `run_cohort`, it does not refit RISE/CPD. Writes, into
-`IBD_PROGRAMS_DIR` (one `provenance.yaml` for the folder):
+Runner: the IBD tables behind Figure 4's reading of the hormone (C3, C4)
+programs, from the finalized fit and one load of the cohort's cells. Like
+`run_cohort`, it does not refit RISE/CPD. Writes, into `IBD_PROGRAMS_DIR` (one `provenance.yaml` for the folder):
 
     enteroendocrine_cells_ibd.parquet
         every enteroendocrine (EE), enterochromaffin (EC) and tuft cell: its
@@ -10,28 +9,14 @@ cohort's cells. Like `run_cohort`, it does not refit RISE/CPD. Writes, into
         "L-hormone+ EE"), genes detected, unscaled C3/C4 sender and receiver
         weights, the EE/EC/tuft PaCMAP of its RISE projections, and the expression
         of `EE_GENES`
-    myeloid_program_cells_ibd.parquet
-        every myeloid cell's fine type, unscaled C1/C5 sender weights and the
-        expression of `MYELOID_GENES`
     cell_map_ibd.parquet
         a PaCMAP of every cell's RISE projections, keeping every EE, EC and
         tuft cell and `MAP_BACKGROUND` others drawn at `--random-state`, with
         each kept cell's fine type and lineage
-    eigenstate_energy_ibd.parquet
-        mean squared RISE projection per eigenstate of EE cells, EC cells and
-        the secretory lineage
     eigenstate_celltypes_ibd.parquet
         per eigenstate and cell category (`cell_categories`): the category's
         cells, their mean RISE projection, and their share of the eigenstate's
         squared projection over all cells
-    program_covariation_ibd.parquet
-        Figure 3D's test for `PROGRAMS`: the pairwise rank correlations of
-        each component's top LR pairs' context scores across biopsies, and of
-        `covariation.covariation_baselines`' draws
-    program_permutation_ibd.parquet
-        Figure 3F's test for `PROGRAMS`: each top pair's CD-inflamed minus
-        healthy mean depth-normalized context score, its biopsy-permutation
-        null and one-sided p
 
     uv run cccrise-ibd-programs --dataset ibd
 """
@@ -43,19 +28,8 @@ import anndata
 import numpy as np
 import pandas as pd
 from pacmap import PaCMAP
-from scipy.stats import f_oneway
 
-from ..covariation import (
-    N_TOP,
-    cccrise_tensor,
-    context_scores,
-    covariation_baselines,
-    pairwise_rank_correlations,
-    top_pairs,
-)
-from ..factors import load_factors_netcdf, load_factors_to_anndata
-from ..utils import condition_read_depths, correct_by_read_depth
-from ..validation.significance import patient_permutation_differential
+from ..factors import load_factors_to_anndata
 from ._cli import (
     dataset_metadata,
     parse_command,
@@ -99,36 +73,8 @@ EE_GENES = [
     *["GPX2", "TBX3"],
     *["NPY1R", "GLP1R"],
 ]
-#: Genes the C1/C5 high-sender dot plot shows
-MYELOID_GENES = [
-    "IL1B",
-    "SOD2",
-    "NFKBIA",
-    "TNFAIP3",
-    "ICAM1",
-    "CCL3",
-    "CCL4",
-    "CXCL8",
-    "CXCL10",
-    "WARS",
-    "KYNU",
-    "IL4I1",
-    "SERPINB9",
-    "FCGR3B",
-    "HCAR2",
-    "CSF3R",
-    "IL1R2",
-    "S100A8",
-    "G0S2",
-]
-#: The inflammatory programs given Figure 3's pair-level tests
-PROGRAMS = (1, 5)
-#: The contrast of the permutation test, as `inflammation_status` levels
-CASE, CONTROL = "CD_inflamed", "Healthy"
-N_PERMS = 10_000
 #: Cells other than EE/EC/tuft kept on the all-cell map
 MAP_BACKGROUND = 100_000
-SECRETORY = "Secretory"
 PACMAP_SEED = 42
 
 
@@ -181,14 +127,6 @@ def enteroendocrine_cells(adata: anndata.AnnData, spec: DatasetSpec) -> pd.DataF
     return cells.join(genes).rename_axis("Cell").reset_index()
 
 
-def myeloid_program_cells(adata: anndata.AnnData, spec: DatasetSpec) -> pd.DataFrame:
-    sub = adata[(adata.obs[spec.celltype_column] == "Myeloid").to_numpy()]
-    cells = cell_frame(sub, spec)
-    for k in PROGRAMS:
-        cells[f"C{k} sender weight"] = weights(sub, "sender", k)
-    return cells.join(expression(sub, MYELOID_GENES)).rename_axis("Cell").reset_index()
-
-
 def cell_map(
     adata: anndata.AnnData, spec: DatasetSpec, random_state: int
 ) -> pd.DataFrame:
@@ -210,23 +148,6 @@ def cell_map(
             "PaCMAP 1": coords[keep, 0],
             "PaCMAP 2": coords[keep, 1],
         }
-    )
-
-
-def eigenstate_energy(adata: anndata.AnnData, spec: DatasetSpec) -> pd.DataFrame:
-    projections = np.asarray(adata.obsm["projections"], dtype=float)
-    fine = adata.obs[spec.fine_celltype_column].to_numpy()
-    groups = {
-        "EE cells": fine == EE,
-        "EC cells": fine == EC,
-        "Secretory lineage": (adata.obs[spec.celltype_column] == SECRETORY).to_numpy(),
-    }
-    return pd.DataFrame(
-        [
-            {"Cells": name, "Eigenstate": j + 1, "Mean squared projection": value}
-            for name, mask in groups.items()
-            for j, value in enumerate((projections[mask] ** 2).mean(axis=0))
-        ]
     )
 
 
@@ -266,82 +187,6 @@ def eigenstate_celltypes(adata: anndata.AnnData, spec: DatasetSpec) -> pd.DataFr
     )
 
 
-def status_q(scores: np.ndarray, depth: np.ndarray, status: np.ndarray) -> np.ndarray:
-    """Benjamini-Hochberg q of each LR pair's one-way ANOVA over status, on
-    read-depth-corrected scores (as `figure3.coordinated_changes`)."""
-    from scipy.stats import false_discovery_control
-
-    corrected = correct_by_read_depth(scores, depth)
-    groups = [corrected[status == s] for s in np.unique(status)]
-    p = np.nan_to_num(f_oneway(*groups, axis=0).pvalue, nan=1.0)
-    return false_discovery_control(p)
-
-
-def program_tables(
-    tensor: np.ndarray,
-    factors,
-    depth: np.ndarray,
-    status: np.ndarray,
-    random_state: int,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    lr = factors["lr_pair"].values.astype(str)
-    covariation, permutation = [], []
-    for k in PROGRAMS:
-        B, C, D = (
-            factors[m].values[:, k - 1].astype(float) for m in ("cp_B", "cp_C", "cp_D")
-        )
-        scores = context_scores(tensor, B, C)
-        top = top_pairs(D)
-        rng_seed = random_state + k
-        covariation.append(
-            _covariation(k, scores, top, status_q(scores, depth, status), rng_seed)
-        )
-        permutation.append(
-            _permutation(k, scores / depth[:, None], top, status, lr, rng_seed)
-        )
-    return pd.concat(covariation), pd.concat(permutation)
-
-
-def _covariation(k, scores, top, q, seed) -> pd.DataFrame:
-    sets = {
-        "Top pairs": pairwise_rank_correlations(scores, top)[None]
-    } | covariation_baselines(scores, top, q < 0.05, seed=seed)
-    return pd.concat(
-        pd.DataFrame(draws)
-        .rename_axis("Draw")
-        .reset_index()
-        .melt("Draw", value_name="Rank correlation")
-        .assign(Component=k, Set=name)
-        for name, draws in sets.items()
-    ).drop(columns="variable")
-
-
-def _permutation(k, scores, top, status, lr, seed) -> pd.DataFrame:
-    keep = np.isin(status, [CASE, CONTROL])
-    case = status[keep] == CASE
-    biopsies = np.arange(keep.sum()).astype(str)  # one biopsy per donor
-    observed, null = patient_permutation_differential(
-        scores[keep][:, top], case, biopsies, N_PERMS, seed
-    )
-    p = ((null >= observed).sum(0) + 1) / (N_PERMS + 1)
-    return (
-        pd.DataFrame(null, columns=lr[top])
-        .rename_axis("Permutation")
-        .reset_index()
-        .melt("Permutation", var_name="LR pair", value_name="Null difference")
-        .assign(
-            Component=k,
-            Rank=lambda d: d["LR pair"].map(
-                {name: i + 1 for i, name in enumerate(lr[top])}
-            ),
-            Observed=lambda d: d["LR pair"].map(
-                dict(zip(lr[top], observed, strict=True))
-            ),
-            P=lambda d: d["LR pair"].map(dict(zip(lr[top], p, strict=True))),
-        )
-    )
-
-
 def write(
     spec: DatasetSpec, name: str, table: pd.DataFrame, metadata: dict, command: str
 ) -> None:
@@ -351,21 +196,8 @@ def write(
 
 def run_ibd_programs(spec: DatasetSpec, random_state: int, command: str) -> None:
     git_sha()  # pin the code version before anything runs (`provenance.git_sha`)
-    factors = load_factors_netcdf(spec.factors_path())
-    print("1. Loading the cohort and rebuilding its tensor...", flush=True)
-    raw = spec.load()
-    tensor = cccrise_tensor(spec.factors_path(), raw, spec.condition_column)
-    adata = load_factors_to_anndata(spec.factors_path(), adata=raw)
-    conditions = np.unique(adata.obs[spec.condition_column].astype(str))
-    assert np.array_equal(conditions, factors["condition"].values.astype(str))
-    status = (
-        cast(pd.DataFrame, adata.obs)
-        .groupby(spec.condition_column, observed=True)[spec.group_column]
-        .first()
-        .astype(str)
-        .reindex(conditions)
-        .to_numpy()
-    )
+    print("1. Loading the cohort...", flush=True)
+    adata = load_factors_to_anndata(spec.factors_path(), adata=spec.load())
     metadata = build_metadata(
         dataset_metadata(spec)
         | {
@@ -373,28 +205,16 @@ def run_ibd_programs(spec: DatasetSpec, random_state: int, command: str) -> None
             "factors_sha256": sha256_file(spec.factors_path()),
             "random_state": random_state,
             "pacmap_random_state": PACMAP_SEED,
-            "n_perms": N_PERMS,
-            "n_top": N_TOP,
-            "programs": list(PROGRAMS),
-            "resulting_dims": resulting_dims(spec, adata, n_lr_pairs=tensor.shape[-1]),
+            "resulting_dims": resulting_dims(spec, adata),
         }
     )
-    print("2. Program pair tests (C1, C5)...", flush=True)
-    covariation, permutation = program_tables(
-        tensor, factors, condition_read_depths(adata), status, random_state
-    )
-    del tensor
-    write(spec, "program_covariation", covariation, metadata, command)
-    write(spec, "program_permutation", permutation, metadata, command)
-    print("3. Cell tables...", flush=True)
+    print("2. Cell tables...", flush=True)
     for name, make in (
         ("enteroendocrine_cells", enteroendocrine_cells),
-        ("myeloid_program_cells", myeloid_program_cells),
-        ("eigenstate_energy", eigenstate_energy),
         ("eigenstate_celltypes", eigenstate_celltypes),
     ):
         write(spec, name, make(adata, spec), metadata, command)
-    print("4. All-cell PaCMAP...", flush=True)
+    print("3. All-cell PaCMAP...", flush=True)
     write(spec, "cell_map", cell_map(adata, spec, random_state), metadata, command)
 
 

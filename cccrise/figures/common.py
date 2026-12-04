@@ -157,25 +157,12 @@ def production_fits(sweep: pd.DataFrame) -> pd.DataFrame:
     return sweep[sweep["Start"] == 0]
 
 
-def load_cpd_ridge(dataset: str) -> pd.DataFrame:
-    """`cccrise-cpdrank`'s ridge comparison for `dataset`: one row per (rank,
-    component), with per-rank columns repeated (see `per_rank`)."""
-    return load_runner_output(
-        DATASETS[dataset].cpd_ridge_filename(), RANK_SELECTION_DIR
-    )
-
-
 def load_cpd_imputation(dataset: str) -> pd.DataFrame:
     """`cccrise-cpdrank`'s imputation R2X for `dataset`: one row per (rank,
     fold split)."""
     return load_runner_output(
         DATASETS[dataset].cpd_imputation_filename(), RANK_SELECTION_DIR
     )
-
-
-def per_rank(sweep: pd.DataFrame) -> pd.DataFrame:
-    """One row per rank of a `load_cpd_ridge` table."""
-    return sweep.drop_duplicates("Rank")
 
 
 def selected_ranks(dataset: str) -> tuple[int, int]:
@@ -1614,8 +1601,6 @@ def _anova_stats(anova_df: pd.DataFrame | None, component: int) -> str:
 # Cell type granularity: eigenstate and per-cell sender/receiver weights
 # =============================================================================
 
-STRONG_CELL_PERCENTILE = 90  # Shiny explorer's default Strength Threshold
-
 
 @functools.cache
 def get_cell_projections(dataset: str) -> anndata.AnnData:
@@ -1646,51 +1631,6 @@ def plot_component_eigenstate_loadings(
     ax.set_xticks(sorted(labeled))
     ax.set(xlabel="RISE eigen-state", ylabel="Loading")
     ax.legend(loc="upper left")
-
-
-def plot_celltype_scatter(
-    adata: anndata.AnnData,
-    dataset: str,
-    x: np.ndarray,
-    y: np.ndarray,
-    ax: plt.Axes,
-    highlight: Sequence[str] = (),
-    thresholds: bool = True,
-) -> None:
-    """Per-cell `x` vs. `y` colored by cell type, the most abundant types
-    drawn beneath, the `highlight` cell types enlarged on top, and, with
-    `thresholds`, dashed lines at each axis's `STRONG_CELL_PERCENTILE`."""
-    celltypes = adata.obs[DATASETS[dataset].celltype_column].astype(str).to_numpy()
-    colors = style.CELL_TYPE_COLORS[dataset]
-    counts = pd.Series(celltypes).value_counts()
-    order = np.argsort(-counts[celltypes].to_numpy(), kind="stable")
-    ax.scatter(
-        x[order],
-        y[order],
-        c=[colors[c] for c in celltypes[order]],
-        s=style.POINT_SIZE_CELL,
-        linewidths=0,
-        rasterized=True,
-    )
-    for celltype in highlight:
-        is_highlight = celltypes == celltype
-        ax.scatter(
-            x[is_highlight],
-            y[is_highlight],
-            c=colors[celltype],
-            s=style.POINT_SIZE_BACKGROUND,
-            linewidths=0,
-            rasterized=True,
-        )
-    if not thresholds:
-        return
-    for values, line in ((x, ax.axvline), (y, ax.axhline)):
-        line(
-            np.percentile(values, STRONG_CELL_PERCENTILE),
-            color=style.COLORS["reference"],
-            linestyle=style.LINE_STYLE_REFERENCE,
-            linewidth=style.LINE_WIDTH_THIN,
-        )
 
 
 def celltype_handles(dataset: str) -> list[Patch]:
