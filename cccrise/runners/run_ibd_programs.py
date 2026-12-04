@@ -13,9 +13,6 @@ programs, from the finalized fit and one load of the cohort's cells. Like
         a PaCMAP of every cell's RISE projections, keeping every EE, EC and
         tuft cell and `MAP_BACKGROUND` others drawn at `--random-state`, with
         each kept cell's fine type and lineage
-    eigenstate_energy_ibd.parquet
-        mean squared RISE projection per eigenstate of EE cells, EC cells and
-        the secretory lineage
     eigenstate_celltypes_ibd.parquet
         per eigenstate and cell category (`cell_categories`): the category's
         cells, their mean RISE projection, and their share of the eigenstate's
@@ -78,7 +75,6 @@ EE_GENES = [
 ]
 #: Cells other than EE/EC/tuft kept on the all-cell map
 MAP_BACKGROUND = 100_000
-SECRETORY = "Secretory"
 PACMAP_SEED = 42
 
 
@@ -155,23 +151,6 @@ def cell_map(
     )
 
 
-def eigenstate_energy(adata: anndata.AnnData, spec: DatasetSpec) -> pd.DataFrame:
-    projections = np.asarray(adata.obsm["projections"], dtype=float)
-    fine = adata.obs[spec.fine_celltype_column].to_numpy()
-    groups = {
-        "EE cells": fine == EE,
-        "EC cells": fine == EC,
-        "Secretory lineage": (adata.obs[spec.celltype_column] == SECRETORY).to_numpy(),
-    }
-    return pd.DataFrame(
-        [
-            {"Cells": name, "Eigenstate": j + 1, "Mean squared projection": value}
-            for name, mask in groups.items()
-            for j, value in enumerate((projections[mask] ** 2).mean(axis=0))
-        ]
-    )
-
-
 def cell_categories(adata: anndata.AnnData, spec: DatasetSpec) -> np.ndarray:
     """Each cell's lineage, the secretory lineage split into EE, EC, tuft and
     goblet cells."""
@@ -232,7 +211,6 @@ def run_ibd_programs(spec: DatasetSpec, random_state: int, command: str) -> None
     print("2. Cell tables...", flush=True)
     for name, make in (
         ("enteroendocrine_cells", enteroendocrine_cells),
-        ("eigenstate_energy", eigenstate_energy),
         ("eigenstate_celltypes", eigenstate_celltypes),
     ):
         write(spec, name, make(adata, spec), metadata, command)

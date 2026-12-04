@@ -48,7 +48,5 @@ files:
     sha256: dafc44bc185c4a98e872d86e40c088caa2424ec4e57ffb64af7249e5dbf71a6d
   eigenstate_celltypes_ibd.parquet:
     sha256: ef97a5353f11a17151cc982b71fff7b40abab85732e180377ff7cbbdccfc517d
-  eigenstate_energy_ibd.parquet:
-    sha256: 1dda063b2dcf2bbcb03c167f8701a3a97124cab2bef3ee1c8d1f0f32837ac5bb
   enteroendocrine_cells_ibd.parquet:
     sha256: 04a8db5f6e69103538a19272755408ceb15616abfd5f51a00e0c63b27f8d1d87
