@@ -53,10 +53,7 @@ rank_selection:
       collinear at rank 8 (worst start max |cos| 0.962) and CP 6 is the largest rank before
       it whose starts all reach one minimum (10/10; CP 7: 6/10); starts-only sweep, ranks
       1-17, 10 seeded SVD starts, GPU float32'
-generated_by: 'scratchpad/lr_clean/cp_refit.py (not in the repo): ccc_rise.fit_ccc_cp (seed
-  42, SVD start, float32, the CPD sweep''s production start) on the communication tensor rebuilt
-  from cccrise/data/Human-2020-Jin-LR-pairs.parquet and the RISE fit stored here, which it
-  keeps (RISE does not read the LR list; RISE fields above are that fit''s; the stored PaCMAP
-  embedding of the RISE projections is carried over).'
+generated_by: 'cccrise.runners.run_ccc_rise.run_pipeline: uv run cccrise-run --dataset alad
+  --rise-rank 17 --cp-rank 6'
 git_sha: 74835e950c2f4007ab0e0f000262bb9876b82465-dirty
 generated: '2026-11-19T03:03:49+00:00'
