@@ -197,29 +197,6 @@ Factorization
    :rtype: tuple[np.ndarray, pd.DataFrame]
 
 
-Analysis Functions
-~~~~~~~~~~~~~~~~~~
-
-.. py:function:: expression_product_matrix(X1: anndata.AnnData, X2: anndata.AnnData, ligand: str, receptor: str)
-   :module: cccrise.utils
-
-   Calculate the expression product matrix for a specific LR pair between cell populations.
-   
-   For each cell in X1 (senders) and each cell in X2 (receivers), this computes the product 
-   of ligand expression (in sender) and receptor expression (in receiver). This represents 
-   the potential for that specific LR interaction between each sender–receiver cell pair.
-   
-   :param X1: AnnData object containing sender cells.
-   :type X1: anndata.AnnData
-   :param X2: AnnData object containing receiver cells.
-   :type X2: anndata.AnnData
-   :param ligand: Ligand gene name (must be present in X1.var_names).
-   :type ligand: str
-   :param receptor: Receptor gene name (must be present in X2.var_names).
-   :type receptor: str
-   :returns: DataFrame with sender cells as rows and receiver cells as columns, values are expression products.
-   :rtype: pd.DataFrame
-
 Association Testing
 ~~~~~~~~~~~~~~~~~~~
 

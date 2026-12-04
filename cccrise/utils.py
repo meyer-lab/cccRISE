@@ -10,33 +10,6 @@ from .factors import compute_cell_projections, load_factors_netcdf
 from .import_data import add_cond_idxs
 
 
-def resample(
-    data: anndata.AnnData, condition_name: str, random_seed: int | None = None
-) -> anndata.AnnData:
-    """Perform stratified bootstrap sampling by resampling cells within each sample.
-
-    This maintains the same number of cells per sample in the resampled dataset.
-    """
-    # Set random seed for reproducibility if provided
-    if random_seed is not None:
-        np.random.seed(random_seed)
-
-    resampled_indices = []
-    for sample in data.obs[condition_name].unique():
-        # Get indices of cells in this sample
-        sample_cell_indices = np.where(data.obs[condition_name] == sample)[0]
-        n_cells = len(sample_cell_indices)
-
-        # Sample with replacement within this sample's cells
-        random_local_indices = np.random.randint(0, n_cells, size=n_cells)
-        resampled_indices.extend(sample_cell_indices[random_local_indices])
-
-    # Create new AnnData from resampled indices
-    resampled_data = data[resampled_indices].copy()
-    resampled_data.obs_names_make_unique()
-    return resampled_data
-
-
 def jackknife_units(data: anndata.AnnData, patient_name: str) -> np.ndarray:
     """The patients `leave_out_patient` drops one at a time, in sorted order,
     so jackknife replicate ``i`` always leaves out the same patient."""
@@ -133,21 +106,6 @@ def load_rise_reference(
     return adata
 
 
-def resample_tensor(
-    interaction_tensors: np.ndarray,
-    random_seed: int | None = None,
-    return_indices: bool = False,
-) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
-    """Bootstrap the communication tensor's ligand-receptor mode."""
-    rng = np.random.default_rng(random_seed)
-    n_lr = interaction_tensors.shape[-1]
-    indices = rng.choice(n_lr, size=n_lr, replace=True)
-    resampled = interaction_tensors[..., indices]
-    if return_indices:
-        return resampled, indices
-    return resampled
-
-
 def correct_conditions(X: anndata.AnnData) -> np.ndarray:
     """Correct the conditions factors by overall read depth."""
     return correct_by_read_depth(X.uns["A"], condition_read_depths(X))
@@ -169,78 +127,6 @@ def correct_by_read_depth(A: np.ndarray, read_depths: np.ndarray) -> np.ndarray:
     lr = LinearRegression()
     lr.fit(counts, np.linalg.norm(A, axis=1).reshape(-1, 1))
     return A / lr.predict(counts)
-
-
-def add_obs_cmp_unique_one(X: anndata.AnnData, cmp: int):
-    """Creates AnnData observation column for a single component."""
-    if X.is_view:
-        X = X.copy()
-    label_col = f"Cmp{cmp}"
-    X.obs["Label"] = np.where(X.obs[label_col], label_col, "NoLabel")
-
-    return X
-
-
-def add_obs_cmp_label(
-    X: anndata.AnnData,
-    cmp: int,
-    pos: bool = True,
-    top_perc: float = 1,
-    type: str = "receiver",
-):
-    """Adds a boolean label to X.obs for cells in the top or bottom percentage of a single component."""
-    if X.is_view:
-        X = X.copy()
-    if type == "sender":
-        factor_type = cast(np.ndarray, X.obsm["sc_B"])
-    elif type == "receiver":
-        factor_type = cast(np.ndarray, X.obsm["rc_C"])
-
-    if pos:
-        thres_value = 100 - top_perc
-        threshold = np.percentile(factor_type, thres_value, axis=0)
-        idx = factor_type[:, cmp - 1] > threshold[cmp - 1]
-    else:
-        thres_value = top_perc
-        threshold = np.percentile(factor_type, thres_value, axis=0)
-        idx = factor_type[:, cmp - 1] < threshold[cmp - 1]
-
-    X.obs[f"Cmp{cmp}"] = idx
-
-    return X
-
-
-def _gene_vector(X: anndata.AnnData, gene: str) -> np.ndarray:
-    """Extract a gene's expression as a dense 1D array, whether X.X is sparse or dense."""
-    expr: Any = X[:, gene].X
-    if hasattr(expr, "toarray"):
-        return np.ravel(expr.toarray())
-    if hasattr(expr, "to_memory"):
-        return np.ravel(expr.to_memory())
-    return np.ravel(np.asarray(expr))
-
-
-def expression_product_matrix(
-    X1: anndata.AnnData, X2: anndata.AnnData, ligand: str, receptor: str
-):
-    """
-    For each cell in X1 and each cell in X2, compute the product:
-    X1[cell_i, ligand] * X2[cell_j, receptor]
-    Returns a DataFrame with X1 cells as rows and X2 cells as columns.
-    """
-    # Ensure gene names are present
-    assert ligand in X1.var_names, f"{ligand} not in X1"
-    assert receptor in X2.var_names, f"{receptor} not in X2"
-
-    expr1 = _gene_vector(X1, ligand)
-    expr2 = _gene_vector(X2, receptor)
-
-    # Compute outer product
-    product_matrix = np.outer(expr1, expr2)
-
-    # Build DataFrame
-    df = pd.DataFrame(product_matrix, index=X1.obs_names, columns=X2.obs_names)
-    return df
 
 
 # `obsm` key holding the per-cell loadings for each `factor_type`.
@@ -282,8 +168,7 @@ def celltype_component_association(
           cells. Scale-free, so it measures how distinctly a cell type is loaded
           rather than how large the component is.
         - 'enrichment' : log2 fold enrichment of the cell type among the top
-          `top_perc` percent of cells for that component, using the same
-          top-percentile convention as `add_obs_cmp_label`. Counts are computed
+          `top_perc` percent of cells for that component. Counts are computed
           with a pseudocount of one cell so that absent cell types stay finite.
           Saturates near log2(100 / `top_perc`) once most of a cell type sits in
           the tail, so it cannot separate two strongly loaded cell types.

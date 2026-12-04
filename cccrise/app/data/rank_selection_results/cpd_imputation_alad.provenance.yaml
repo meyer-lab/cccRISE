@@ -39,7 +39,6 @@ files:
   sweep: cpd_rank_alad.parquet
   start_fms: cpd_start_fms_alad.parquet
   imputation: cpd_imputation_alad.parquet
-  ridge: cpd_ridge_alad.parquet
 interaction_tensor_shape: [47, 17, 17, 570]
 complex_sep: '&'
 communication_score: expression_product

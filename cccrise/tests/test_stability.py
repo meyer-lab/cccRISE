@@ -16,7 +16,6 @@ from cccrise.runners._cli import CP_TOL, RISE_TOL
 from cccrise.utils import (
     jackknife_units,
     leave_out_patient,
-    resample_tensor,
 )
 from cccrise.validation.stability import (
     ANOVA_COLUMNS,
@@ -609,15 +608,6 @@ def test_parafac_supports_randomized_svd():
     assert w.shape == (2,)
     assert len(f) == 4
     assert 0.0 <= r2x <= 1.0
-
-
-def test_resample_tensor():
-    rng = np.random.default_rng(0)
-    tensor = rng.random((3, 4, 4, 10))
-    resampled, indices = resample_tensor(tensor, random_seed=42, return_indices=True)
-    assert resampled.shape == tensor.shape
-    assert len(indices) == 10
-    np.testing.assert_allclose(resampled, tensor[..., indices])
 
 
 def test_metric_interval_averages_replicate_rows_before_taking_the_band():

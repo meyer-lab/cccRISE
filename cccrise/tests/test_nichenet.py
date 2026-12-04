@@ -6,7 +6,6 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from cccrise.anova import adjust_pvalues
 from cccrise.validation import nichenet
 from cccrise.validation.nichenet import (
     _receiver_population,
@@ -18,13 +17,8 @@ from cccrise.validation.nichenet import (
     receiver_celltypes,
     receiver_ranking,
     receiver_rankings,
-    score_percentiles,
-    shuffle_prior,
-    shuffled_percentiles,
     target_idf,
     top_pair_ligands,
-    weighted_percentile,
-    weighted_percentile_tests,
     weighted_score_tests,
 )
 
@@ -166,74 +160,6 @@ def test_top_pair_ligands_normalizes_to_scorable_pairs():
     assert top_pair_ligands(D, lr_pairs, 1, set()) == []
 
 
-def test_shuffle_prior_keeps_link_count_and_vocabulary():
-    # a hub target listed by every ligand loses its hub status
-    lt_df = pd.DataFrame(
-        {
-            "ligand": np.repeat([f"L{i}" for i in range(20)], 15),
-            "target": [
-                t for i in range(20) for t in ["hub", *(f"g{i}_{j}" for j in range(14))]
-            ],
-        }
-    )
-    shuffled = shuffle_prior(lt_df, seed=1)
-    assert len(shuffled) == len(lt_df) and not shuffled.duplicated().any()
-    assert set(shuffled["ligand"]) <= set(lt_df["ligand"])
-    assert set(shuffled["target"]) <= set(lt_df["target"])
-    assert (shuffled["target"] == "hub").sum() < 20
-    pd.testing.assert_frame_equal(shuffled, shuffle_prior(lt_df, seed=1))
-
-
-def _random_null(scores: pd.DataFrame, n: int, seed: int = 0) -> pd.DataFrame:
-    """Null percentiles unrelated to the weights: random score ranks."""
-    rng = np.random.default_rng(seed)
-    pct = score_percentiles(scores)[["component", "ligand"]]
-    return pd.concat(
-        [
-            pct.assign(replicate=r, score_pct=rng.random(len(pct))).assign(
-                score_pct=lambda d: d.groupby("component")["score_pct"].rank(pct=True)
-            )
-            for r in range(n)
-        ],
-        ignore_index=True,
-    )
-
-
-def test_weighted_percentile_tests_against_null():
-    # Cmp 1: heavy ligands score highest; cmp 2: unrelated; cmp 3: lowest.
-    rng = np.random.default_rng(0)
-    rows = []
-    for cmp, shift in ((1, 0.2), (2, 0.0), (3, -0.2)):
-        auroc = rng.normal(0.55, 0.02, 40)
-        auroc[:4] += shift
-        rows.append(
-            pd.DataFrame(
-                {
-                    "component": cmp,
-                    "ligand": [f"L{i}" for i in range(40)],
-                    "auroc": auroc,
-                    "weight": np.r_[np.ones(4), np.full(36, 0.01)],
-                    "is_top": np.arange(40) < 4,
-                }
-            )
-        )
-    scores = pd.concat(rows, ignore_index=True)
-    tests, null = weighted_percentile_tests(scores, _random_null(scores, 500))
-    assert tests.loc[0, "weighted_pct"] > 0.9 and tests.loc[0, "p"] < 0.01
-    assert tests.loc[2, "weighted_pct"] < 0.15 and tests.loc[2, "p"] > 0.99
-    assert abs(tests.loc[1, "null_mean"] - 0.5) < 0.05
-    assert tests.loc[0, "top_ligands"] == "L0, L1, L2, L3"
-    np.testing.assert_allclose(
-        tests["q"], adjust_pvalues(tests["p"].to_numpy(), "fdr_bh")
-    )
-    assert null.index.names == ["component", "replicate"] and len(null) == 1500
-    # the observed statistic is the weight-averaged percentile
-    pct = score_percentiles(scores)
-    assert weighted_percentile(pct).loc[1] == pytest.approx(
-        tests.loc[0, "weighted_pct"]
-    )
-
-
 def test_weighted_score_tests_against_cell_null():
     # Cmp 1's heavy ligands score above its shuffled rankings; cmp 2's don't.
     # L39 is unscored on one shuffle, so it leaves both sides of the test.
@@ -304,11 +230,6 @@ def test_component_ligand_scores_end_to_end():
     assert s.loc["LIGA", "auroc"] > 0.9
     assert s.loc["LIGA", "rel_weight"] == pytest.approx(1.0)
     assert (s.loc[["LIGB", "LIGC", "LIGD"], "auroc"] < 0.8).all()
-
-    null = shuffled_percentiles(scores, rankings, lt_df, n_shuffle=3)
-    assert set(null["replicate"]) == {0, 1, 2}
-    assert set(null["ligand"]) <= {"LIGA", "LIGB", "LIGC", "LIGD"}
-    assert null["score_pct"].between(0, 1).all()
 
 
 def test_rank_sum_statistics_match_scanpy_wilcoxon():

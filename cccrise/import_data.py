@@ -7,10 +7,9 @@ LR resource
     `import_ligand_receptor_pairs` loads it.
 
 Cohorts
-    `import_alad` (bronchoalveolar lavage, with `add_alad_patient_id`),
-    `import_alad_brush` (independent airway brushings) and `import_ibdverse`
-    (terminal-ileum biopsies), with their helpers `use_gene_symbols` and
-    `cap_cells_per_condition`.
+    `import_alad` (bronchoalveolar lavage, with `add_alad_patient_id`) and
+    `import_ibdverse` (terminal-ileum biopsies), with their helpers
+    `use_gene_symbols` and `cap_cells_per_condition`.
 
 Preparation
     `prepare_dataset` filters (and optionally normalizes) a cohort and indexes its
@@ -307,29 +306,6 @@ def import_alad(
 
     return prepare_dataset(
         data, "dsco_id", geneThreshold=gene_threshold, normalize=normalize
-    )
-
-
-def import_alad_brush(
-    filename: str | Path = "/opt/IVCSC/alad.brush.sc.h5ad",
-    gene_threshold: float = 0.01,
-    normalize: bool = True,
-) -> anndata.AnnData:
-    """Independent ALAD airway brushing dataset for validation.
-    patient ids: subj
-    """
-    print("Loading ALAD brushing data...")
-    if normalize:
-        data = vsparse.load_and_normalize(
-            filename, min_cell_counts=10.0, gene_threshold=gene_threshold
-        )
-        data = add_cond_idxs(data, "subj")
-        data.var["means"] = data.X.mean(axis=0)
-        return data
-
-    data = vsparse.load_packed(filename).to_anndata()
-    return prepare_dataset(
-        data, "subj", geneThreshold=gene_threshold, normalize=normalize
     )
 
 

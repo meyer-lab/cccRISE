@@ -108,20 +108,6 @@ def test_import_alad():
         assert "means" in adata.var.columns
 
 
-def test_import_alad_brush():
-    import os
-
-    from cccrise.import_data import import_alad_brush
-
-    if os.path.exists("/opt/IVCSC/alad.brush.sc.h5ad"):
-        adata = import_alad_brush(gene_threshold=0.01, normalize=True)
-        assert isinstance(adata, anndata.AnnData)
-        assert adata.n_obs > 0
-        assert adata.n_vars > 0
-        assert "condition_unique_idxs" in adata.obs.columns
-        assert "means" in adata.var.columns
-
-
 def _ensembl_indexed_adata() -> anndata.AnnData:
     """An AnnData shaped like IBDverse: Ensembl var_names, symbols in a column."""
     return anndata.AnnData(

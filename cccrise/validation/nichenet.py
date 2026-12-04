@@ -13,10 +13,7 @@ ligands a component weights most are better supported by downstream evidence
 than the ligands it barely uses: each component is summarized by the ligands'
 scores averaged with the ligand weights as weights, and tested against the
 same average on rankings with the high/low cell labels permuted
-(`shuffled_cell_scores`, `weighted_score_tests`). The comparator runner also
-tests the weight-averaged score percentiles against copies of the NicheNet
-prior with its ligand-target links shuffled at random
-(`shuffled_percentiles`, `weighted_percentile_tests`).
+(`shuffled_cell_scores`, `weighted_score_tests`).
 
 The ligand-target prior is the NicheNet v2 ligand-target matrix (Zenodo
 record 7074291), which is only published as an R `.rds` object; it is read
@@ -31,7 +28,6 @@ neither the network nor `pyreadr` is required afterwards.
 import multiprocessing
 import urllib.request
 from concurrent.futures import ProcessPoolExecutor
-from functools import partial
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -475,15 +471,6 @@ def component_ligand_scores(
     return pd.DataFrame(rows)
 
 
-def score_percentiles(scores: pd.DataFrame) -> pd.DataFrame:
-    """The scored ligands of `component_ligand_scores` output, with each
-    ligand's score percentile among its component's ligands ("score_pct",
-    average ranks / number of ligands)."""
-    scored = scores.dropna(subset=["auroc"]).copy()
-    scored["score_pct"] = scored.groupby("component")["auroc"].rank(pct=True)
-    return scored
-
-
 def weighted_percentile(
     percentiles: pd.DataFrame, by=("component",), value: str = "score_pct"
 ) -> pd.Series:
@@ -494,102 +481,6 @@ def weighted_percentile(
     g = percentiles.assign(wp=percentiles["weight"] * percentiles[value])
     sums = g.groupby(list(by))[["wp", "weight"]].sum()
     return sums["wp"] / sums["weight"]
-
-
-def shuffle_prior(lt_df: pd.DataFrame, seed: int = 0) -> pd.DataFrame:
-    """The long-format prior with its ligand-target links placed uniformly at
-    random on the grid of its ligands x targets (as many links, no other
-    structure kept)."""
-    rng = np.random.default_rng(seed)
-    ligands, targets = lt_df["ligand"].unique(), lt_df["target"].unique()
-    cells = rng.choice(len(ligands) * len(targets), len(lt_df), replace=False)
-    return pd.DataFrame(
-        {
-            "ligand": ligands[cells // len(targets)],
-            "target": targets[cells % len(targets)],
-        }
-    )
-
-
-def _shuffled_percentiles(rankings, lt_df, ligands, seed: int) -> pd.DataFrame:
-    shuffled = shuffle_prior(lt_df, seed)
-    return pd.concat(
-        [
-            ligand_activities(rankings[cmp][0], shuffled)
-            .reindex(ligs)
-            .dropna()
-            .rank(pct=True)
-            .rename("score_pct")
-            .rename_axis("ligand")
-            .reset_index()
-            .assign(component=cmp, replicate=seed)
-            for cmp, ligs in ligands.items()
-        ],
-        ignore_index=True,
-    )
-
-
-def shuffled_percentiles(
-    scores: pd.DataFrame,
-    rankings: dict[int, tuple[pd.Series, int, int]],
-    lt_df: pd.DataFrame,
-    n_shuffle: int = 1000,
-    n_jobs: int = 1,
-) -> pd.DataFrame:
-    """
-    The shuffled-prior null of `score_percentiles`: every scored ligand of
-    `scores` re-scored on its component's ranking (`rankings`) with each of
-    `n_shuffle` `shuffle_prior` copies of `lt_df` (seeds 0..n_shuffle-1), as
-    percentiles among the component's scored ligands.
-
-    Returns
-    -------
-    pd.DataFrame
-        ["ligand", "score_pct", "component", "replicate"].
-    """
-    scored = scores.dropna(subset=["auroc"])
-    ligands = {cmp: list(g["ligand"]) for cmp, g in scored.groupby("component")}
-    job = partial(_shuffled_percentiles, rankings, lt_df, ligands)
-    with ProcessPoolExecutor(n_jobs) as pool:
-        return pd.concat(pool.map(job, range(n_shuffle)), ignore_index=True)
-
-
-def weighted_percentile_tests(
-    scores: pd.DataFrame,
-    null_percentiles: pd.DataFrame,
-    correction: str | None = "fdr_bh",
-) -> tuple[pd.DataFrame, pd.Series]:
-    """
-    Per component, the `weighted_percentile` of `component_ligand_scores`
-    output against its value on each replicate of `null_percentiles`
-    (`shuffled_percentiles`), the ligand weights held fixed: one-sided
-    permutation p, adjusted across components (`anova.adjust_pvalues`, as in
-    the ANOVA analysis).
-
-    Returns
-    -------
-    tuple[pd.DataFrame, pd.Series]
-        One row per component: ["component", "top_ligands", "weighted_pct",
-        "null_mean", "p", "q"]; and the null's weighted percentiles, indexed
-        by (component, replicate).
-    """
-    percentiles = score_percentiles(scores)
-    observed = weighted_percentile(percentiles)
-    null = weighted_percentile(
-        null_weights(null_percentiles, scores), by=("component", "replicate")
-    )
-    out = _permutation_tests(observed, null, correction).rename(
-        columns={"observed": "weighted_pct"}
-    )
-    out.insert(
-        1,
-        "top_ligands",
-        [
-            ", ".join(c[c["is_top"]].sort_values("weight", ascending=False)["ligand"])
-            for _, c in percentiles.groupby("component")
-        ],
-    )
-    return out, null
 
 
 def _permutation_tests(
