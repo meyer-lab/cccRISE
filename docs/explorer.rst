@@ -19,6 +19,10 @@ Open http://127.0.0.1:8000 in a browser. ``--port`` serves on another port, and 
 
 The app loads a cohort's per-cell tables the first time you select it, which takes a few seconds.
 
+The app reads the paper's fitted factors and rank-selection sweeps from the paper's results directory, ``cccrise/data``. To read them from another checkout laid out the same way, set ``CCCRISE_RESULTS_DIR``::
+
+    CCCRISE_RESULTS_DIR=/path/to/paper/cccrise/data uv run shiny run cccrise/app/app.py
+
 Using the Explorer
 ------------------
 

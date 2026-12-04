@@ -22,11 +22,15 @@ from cccrise.import_data import import_alad
 from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
 from cccrise.utils import correct_by_read_depth
 
-#: The app's copy of the paper results it reads (`sync_results`).
+#: The app's own per-cell tables (`build_cells`).
 APP_DATA_DIR = Path(__file__).parent / "data"
-#: Root of the results the app reads; `CCCRISE_RESULTS_DIR` points the app at
-#: another copy laid out the same way.
-RESULTS_DIR = Path(os.environ.get("CCCRISE_RESULTS_DIR", APP_DATA_DIR))
+#: The paper's results directory the app reads factors and rank sweeps from:
+#: the paper's `cccrise/data`, here while the repositories are merged.
+#: `CCCRISE_RESULTS_DIR` points the app at a checkout of the paper repository's
+#: results laid out the same way.
+PAPER_RESULTS_DIR = Path(
+    os.environ.get("CCCRISE_RESULTS_DIR", Path(__file__).parents[1] / "data")
+)
 #: Suffix of the provenance sidecar written beside each results file.
 PROVENANCE_SUFFIX = ".provenance.yaml"
 
@@ -34,6 +38,11 @@ PROVENANCE_SUFFIX = ".provenance.yaml"
 def sidecar_path(path: Path) -> Path:
     """The provenance sidecar of the results file at `path`."""
     return path.with_name(path.stem + PROVENANCE_SUFFIX)
+
+
+def paper_result(relative: str) -> Path:
+    """Local path of the paper results file `relative` (to `PAPER_RESULTS_DIR`)."""
+    return PAPER_RESULTS_DIR / relative
 
 
 @dataclass(frozen=True)
@@ -52,7 +61,7 @@ class DatasetSpec:
     #: Condition associations the Component Explorer tests (see
     #: `cccrise.associations`).
     associations: list[dict[str, Any]]
-    #: Results files, relative to `RESULTS_DIR`: the canonical factors and the
+    #: Paper results files (`paper_result`): the canonical factors and the
     #: RISE, CPD, and CPD imputation rank-selection sweeps (None if the
     #: dataset's CPD sweep ran no imputation).
     factors_file: str
@@ -65,20 +74,20 @@ class DatasetSpec:
 
     @property
     def factors_path(self) -> Path:
-        return RESULTS_DIR / self.factors_file
+        return paper_result(self.factors_file)
 
     @property
     def cells_path(self) -> Path:
         """`build_cells`' per-cell table: condition, cell type, RISE
         projections, and PaCMAP coordinates (if the fit stored them), the
         last two as float16 (errors under 3e-4, invisible in the app)."""
-        return RESULTS_DIR / "cells" / f"cells_{self.key}.parquet"
+        return APP_DATA_DIR / "cells" / f"cells_{self.key}.parquet"
 
     @property
     def conditions_path(self) -> Path:
         """`build_cells`' per-condition table: read depth and the obs columns
         the app groups conditions by, in the factors file's condition order."""
-        return RESULTS_DIR / "cells" / f"conditions_{self.key}.parquet"
+        return APP_DATA_DIR / "cells" / f"conditions_{self.key}.parquet"
 
     @property
     def condition_columns(self) -> list[str]:
@@ -88,23 +97,6 @@ class DatasetSpec:
         columns += [cfg["group_column"] for cfg in self.associations]
         columns += list(style.CONDITION_STRIPS[self.key])
         return list(dict.fromkeys(c for c in columns if c is not None))
-
-    @property
-    def result_files(self) -> list[str]:
-        """Every paper results file the app reads, each with its provenance
-        sidecar (`build_cells`' tables are the app's own)."""
-        files = [
-            self.factors_file,
-            self.rise_rank_file,
-            self.cpd_rank_file,
-            self.cpd_imputation_file,
-        ]
-        return [
-            str(f)
-            for name in files
-            if name is not None
-            for f in (name, sidecar_path(Path(name)))
-        ]
 
 
 DATASETS: dict[str, DatasetSpec] = {
@@ -237,7 +229,7 @@ class RankSelection:
 def _read_sweep(filename: str | None) -> pd.DataFrame | None:
     if filename is None:
         return None
-    path = RESULTS_DIR / filename
+    path = paper_result(filename)
     return pd.read_parquet(path) if path.exists() else None
 
 
@@ -248,7 +240,7 @@ def load_rank_selection(key: str) -> RankSelection:
     cpd, cpd_rise_rank = None, None
     if cpd_starts is not None:
         cpd = cpd_starts[cpd_starts["Start"] == 0]
-        sidecar = sidecar_path(RESULTS_DIR / spec.cpd_rank_file)
+        sidecar = sidecar_path(paper_result(spec.cpd_rank_file))
         if sidecar.exists():
             cpd_rise_rank = yaml.safe_load(sidecar.read_text()).get("rise_rank")
     return RankSelection(
