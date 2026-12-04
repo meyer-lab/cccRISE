@@ -232,3 +232,28 @@ def test_fmax_best_seed_is_the_best_start_of_the_most_reached_minimum(tmp_path):
     r2x.to_parquet(sweep["rank"])
     fms.to_parquet(sweep["start_fms"])
     assert fmax_best_seed(sweep, 2) == 2
+
+
+@pytest.mark.parametrize("block_rows", [1, 2, 5])
+def test_blocked_fit_matches_tensorlys_masked_fit(block_rows):
+    """Building the fill-in, MTTKRPs and error a few sample rows at a time
+    changes only summation order: the masked fit is tensorly's."""
+    rng = np.random.default_rng(3)
+    tensor = rng.random((5, 4, 4, 6))
+    mask = np.ones_like(tensor)
+    mask[1, 2] = mask[3, :, 0] = 0
+    tensor *= mask
+    fit = {"n_iter_max": 50, "tol": 1e-10, "device": "cpu", "dtype": "float64"}
+    _, upstream = methods.tensor_cell2cell_fit(tensor, mask, 3, seed=7, **fit)
+    _, blocked = methods.tensor_cell2cell_fit(
+        tensor, mask, 3, seed=7, block_rows=block_rows, **fit
+    )
+    for ours, theirs in zip(blocked, upstream, strict=True):
+        np.testing.assert_allclose(ours, theirs, rtol=1e-10)
+
+
+def test_blocked_fit_needs_a_mask():
+    with pytest.raises(ValueError, match="masked"):
+        methods.tensor_cell2cell_fit(
+            np.ones((2, 2, 2, 2)), None, 1, seed=0, block_rows=1, device="cpu", **FIT
+        )

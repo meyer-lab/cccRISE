@@ -21,7 +21,10 @@ recorded in its folder's ``provenance.yaml`` (`provenance.record_output`):
   factors) and ``fits/tc2c_*``, the lowest-error start at the elbow rank,
   on the masked tensor. Its fits run with pseudobulk CPD's tolerance, device
   and precision, for at most `methods.TC2C_N_ITER_MAX` iterations, up to the
-  dataset and labelling's `methods.TC2C_UPPER_RANKS`.
+  dataset and labelling's `methods.TC2C_UPPER_RANKS`. ``--tc2c-block-rows``
+  builds each masked fit that many sample rows at a time
+  (`blocked_cp.blocked_non_negative_parafac`: tensorly's updates, up to
+  summation order), which IBD's fine tensor needs on a 24 GB GPU.
 - **stac** (STACCato): ``rank_selection/stac_shares_*`` (each mode's
   eigenvalue shares) and ``fits/stac_*`` at the 1% core.
 
@@ -31,6 +34,7 @@ Usage:
     uv run cccrise-comparators --dataset alad --methods pb --pb-rank coarse=4
     uv run cccrise-comparators --dataset alad --methods tc2c --tc2c-from-sweep
     uv run cccrise-comparators --dataset alad --methods tc2c --cp-device cpu --workers 10
+    uv run cccrise-comparators --dataset ibd --labellings fine --methods tc2c --tc2c-block-rows 8
 """
 
 import argparse
@@ -300,13 +304,15 @@ def run_comparators(
     random_state: int = 42,
     tc2c_from_sweep: bool = False,
     workers: int = 1,
+    tc2c_block_rows: int | None = None,
     command: str = "uv run cccrise-comparators",
 ) -> None:
     """Rank selection and fits of `method_names` on each of `labellings`
     (module docstring); with `pb_ranks`, only pseudobulk CPD's fit at each
     given labelling's rank; with `tc2c_from_sweep`, Tensor-cell2cell's fit
     from its saved sweep. `workers` processes share Tensor-cell2cell's elbow
-    fits. `command` is recorded as what wrote the outputs."""
+    fits, built `tc2c_block_rows` sample rows at a time when given. `command`
+    is recorded as what wrote the outputs."""
     git_sha()
     print(f"=== Comparators: {spec.label}; {', '.join(labellings)} ===")
     adata = spec.load()
@@ -317,6 +323,9 @@ def run_comparators(
         "device": cp_device,
         "dtype": cp_dtype,
     }
+    tc2c_kwargs = fit_kwargs | {"n_iter_max": methods.TC2C_N_ITER_MAX}
+    if tc2c_block_rows is not None:
+        tc2c_kwargs["block_rows"] = tc2c_block_rows
     head = dataset_metadata(spec) | cp_device_metadata(cp_device, cp_dtype)
     for labelling in labellings:
         pooled = labelled_tensors(adata, spec, labelling, lr_pairs)
@@ -342,7 +351,7 @@ def run_comparators(
                     spec,
                     labelling,
                     random_state,
-                    fit_kwargs | {"n_iter_max": methods.TC2C_N_ITER_MAX},
+                    tc2c_kwargs,
                     workers=None if tc2c_from_sweep else workers,
                 )
             metadata = head | {
@@ -391,6 +400,15 @@ def build_parser() -> argparse.ArgumentParser:
         "small tensors, best with --cp-device cpu; each worker uses the BLAS "
         "threads set in the environment.",
     )
+    parser.add_argument(
+        "--tc2c-block-rows",
+        type=int,
+        default=None,
+        metavar="ROWS",
+        help="Build Tensor-cell2cell's masked fits this many sample rows at a time "
+        "(tensorly's updates up to summation order, in memory proportional to ROWS "
+        "beyond the tensor and its mask); IBD's fine tensor needs it on a 24 GB GPU.",
+    )
     parser.add_argument("--random-state", type=int, default=42)
     return parser
 
@@ -409,6 +427,7 @@ def main(argv: list[str] | None = None) -> None:
         random_state=args.random_state,
         tc2c_from_sweep=args.tc2c_from_sweep,
         workers=args.workers,
+        tc2c_block_rows=args.tc2c_block_rows,
         command=command,
     )
 

@@ -40,6 +40,7 @@ from ..rank_selection import (
     cp_backend,
     kneedle_elbow,
 )
+from .blocked_cp import blocked_non_negative_parafac
 from .staccato import staccato
 from .tensors import PooledTensor
 
@@ -87,27 +88,42 @@ def tensor_cell2cell_fit(
     device: str | None = None,
     dtype: str = CP_DTYPE,
     init: str = "random",
+    block_rows: int | None = None,
 ) -> tuple[np.ndarray, Factors]:
     """One Tensor-cell2cell fit from the `init` start (``"random"``, seeded
     by `seed`, or ``"svd"``, the package's truncated SVD), in `dtype` on
     `device` (`rank_selection.cp_backend`): NumPy weights and factors.
 
     It is fit in Tensor-cell2cell's mode order (`TC2C_ORDER`), so the random
-    start of a seed, and with it the fit, is upstream's."""
+    start of a seed, and with it the fit, is upstream's. With `block_rows`, a
+    masked random-start fit is built that many sample rows at a time
+    (`blocked_cp.blocked_non_negative_parafac`: the same updates, in memory a
+    GPU holds for IBD's fine tensor)."""
     to_upstream = [MODES.index(m) for m in TC2C_ORDER]
     with tl.backend_context(cp_backend(device)):
-        cp = non_negative_parafac(
-            tl.tensor(np.transpose(tensor, to_upstream).astype(dtype)),
-            rank,
-            init=init,
-            svd="truncated_svd",
-            mask=None
+        data = tl.tensor(np.transpose(tensor, to_upstream).astype(dtype))
+        on_device = (
+            None
             if mask is None
-            else tl.tensor(np.transpose(mask, to_upstream).astype(dtype)),
-            tol=tol,
-            n_iter_max=n_iter_max,
-            random_state=seed,
+            else tl.tensor(np.transpose(mask, to_upstream).astype(dtype))
         )
+        if block_rows is None:
+            cp = non_negative_parafac(
+                data,
+                rank,
+                init=init,
+                svd="truncated_svd",
+                mask=on_device,
+                tol=tol,
+                n_iter_max=n_iter_max,
+                random_state=seed,
+            )
+        elif on_device is None or init != "random":
+            raise ValueError("block_rows fits only masked tensors from random starts.")
+        else:
+            cp = blocked_non_negative_parafac(
+                data, rank, on_device, block_rows, n_iter_max, tol, random_state=seed
+            )
         factors = dict(zip(TC2C_ORDER, cp.factors, strict=True))
         weights = tl.to_numpy(cp.weights).astype(np.float64)
         return weights, [tl.to_numpy(factors[m]).astype(np.float64) for m in MODES]
