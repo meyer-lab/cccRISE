@@ -295,21 +295,6 @@ One-way ANOVA tests of each CPD component's condition loadings against sample me
 
    Adjust p-values for multiple testing across components: Benjamini–Hochberg ('fdr_bh'), Benjamini–Yekutieli ('fdr_by'), Bonferroni ('bonferroni'), Holm ('holm'), or None for the raw values. NaNs for non-finite inputs are preserved.
 
-Pseudobulk Baseline
-~~~~~~~~~~~~~~~~~~~
-
-.. py:function:: run_pseudobulk_workflow(adata: anndata.AnnData, cp_rank: int = 8, lr_pairs: pd.DataFrame | None = None, condition_column: str = "sample", groupby: str = "celltype", type: str = "mean", n_iter_max: int = 1000, tol: float = 1e-11, random_state: int | None = None, complex_sep: str | None = "&")
-   :module: cccrise.tensor
-
-   Aggregate single cells into pseudobulk matrices per (condition, ``groupby``), compute the four-dimensional communication tensor, fit a CPD, and store the factors, weights and LR pairs in ``adata.uns``.
-
-   :param cp_rank: Rank of the CPD.
-   :param lr_pairs: LR pairs; loaded automatically if None.
-   :param groupby: Column in ``adata.obs`` defining the cell types.
-   :param type: Aggregation method, 'mean' or 'sum'.
-   :returns: The updated AnnData object and the R²X.
-   :rtype: tuple[anndata.AnnData, float]
-
 Utilities
 ~~~~~~~~~
 
