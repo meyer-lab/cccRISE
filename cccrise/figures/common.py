@@ -157,25 +157,12 @@ def production_fits(sweep: pd.DataFrame) -> pd.DataFrame:
     return sweep[sweep["Start"] == 0]
 
 
-def load_cpd_ridge(dataset: str) -> pd.DataFrame:
-    """`cccrise-cpdrank`'s ridge comparison for `dataset`: one row per (rank,
-    component), with per-rank columns repeated (see `per_rank`)."""
-    return load_runner_output(
-        DATASETS[dataset].cpd_ridge_filename(), RANK_SELECTION_DIR
-    )
-
-
 def load_cpd_imputation(dataset: str) -> pd.DataFrame:
     """`cccrise-cpdrank`'s imputation R2X for `dataset`: one row per (rank,
     fold split)."""
     return load_runner_output(
         DATASETS[dataset].cpd_imputation_filename(), RANK_SELECTION_DIR
     )
-
-
-def per_rank(sweep: pd.DataFrame) -> pd.DataFrame:
-    """One row per rank of a `load_cpd_ridge` table."""
-    return sweep.drop_duplicates("Rank")
 
 
 def selected_ranks(dataset: str) -> tuple[int, int]:

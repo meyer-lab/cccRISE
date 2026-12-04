@@ -24,7 +24,6 @@ from .factors import (
     load_factors_to_anndata,
     save_factors_netcdf,
 )
-from .tensor import run_pseudobulk_workflow
 
 __all__ = [
     "ALAD_FACTORS_PATH",
@@ -38,7 +37,6 @@ __all__ = [
     "prepare_group_labels",
     "run_ccc_rise_workflow",
     "run_multiple_factors_anova",
-    "run_pseudobulk_workflow",
     "run_saved_factors_anova",
     "save_factors_netcdf",
 ]

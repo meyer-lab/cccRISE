@@ -49,8 +49,6 @@ MAP_GROUPS = {
     "EC": common.style.CATEGORICAL[0],
     "Tuft": common.style.CATEGORICAL[2],
 }
-#: The inflammatory programs' colors, off the status and baseline colors
-PROGRAM_COLORS = {1: common.style.CATEGORICAL[4], 5: common.style.CATEGORICAL[5]}
 #: The hormone programs' colors in line plots
 HORMONE_COLORS = {3: common.style.COLORS["up"], 4: common.style.COLORS["emphasis"]}
 #: Per-biopsy shares are over biopsies with at least this many classified cells

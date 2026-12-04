@@ -62,9 +62,6 @@ figS_alad_cohort:
 figS_ccc_scoring:
   factor_match: [a, b]
   interpretation: [c, d]
-figS_imputation_ridge:
-  ridge_r2x: [a]
-  ridge_fms: [b]
 figS_ibd_rank_selection:
   cohort: [a]
   rise_rank_selection: [b]
@@ -87,9 +84,6 @@ figS_comparator_rank_selection:
   pb_minima_fine: [h]
   tc2c_elbow_fine: [i]
   stac_shares_fine: [j]
-figS_ibd_inflammatory_programs:
-  top_pair_permutation: [a, b]
-  high_sender_genes: [c]
 figS_ibd_associations:
   cp_associations: [a]
   status_loadings: [b, c]

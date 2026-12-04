@@ -171,52 +171,6 @@ def correct_by_read_depth(A: np.ndarray, read_depths: np.ndarray) -> np.ndarray:
     return A / lr.predict(counts)
 
 
-def pseudobulk_X(
-    X: anndata.AnnData, condition_name: str, groupby: str, type: str
-) -> list[pd.DataFrame]:
-    """
-    Calculate average gene expression for each groupby in each sample
-    """
-    # Get unique samples and cell types
-    samples = np.unique(X.obs[condition_name].unique())
-    groupby_names = np.unique(X.obs[groupby].unique())
-    gene_names = X.var_names
-
-    total_df = []
-    for sample in samples:
-        # Subset to current sample
-        sample_mask = X.obs[condition_name] == sample
-        X_sample = X[sample_mask, :]
-        results = []
-        for group_name in groupby_names:
-            # Subset to current groupby
-            group_mask = X_sample.obs[groupby] == group_name
-            adata_subset = X_sample[group_mask, :]
-            result_dict = {}
-            subset_X = cast(Any, adata_subset.X)
-            if adata_subset.n_obs > 0 and type == "mean":
-                mean_expression = np.mean(subset_X.toarray(), axis=0)
-                for i, gene in enumerate(gene_names):
-                    result_dict[gene] = mean_expression[i]
-            elif adata_subset.n_obs > 0 and type == "fraction":
-                ct_df = subset_X.toarray()
-                cell_fraction = (ct_df > 0).sum(axis=0) / ct_df.shape[0]
-                for i, gene in enumerate(gene_names):
-                    result_dict[gene] = cell_fraction[i]
-            else:
-                # Set zero expression for missing combinations
-                for gene in gene_names:
-                    result_dict[gene] = 0.0
-
-            results.append(result_dict)
-
-        # Dataframe with genes as rows and groupby as columns
-        results_df = pd.DataFrame(results, columns=gene_names, index=groupby_names)
-        total_df.append(results_df.T)
-
-    return total_df
-
-
 def add_obs_cmp_unique_one(X: anndata.AnnData, cmp: int):
     """Creates AnnData observation column for a single component."""
     if X.is_view:
@@ -376,12 +330,10 @@ def celltype_component_association(
     Quantify how strongly each cell type is associated with each CPD component, or
     with each RISE eigenstate.
 
-    The pseudobulk decomposition aggregates cells by type before factorization, so
-    its sender/receiver factors (`uns["B"]`, `uns["C"]`) are already cell type x
-    component matrices that can be plotted directly. CCC-RISE instead resolves the
-    two cell dimensions into RISE eigenstates, so cell-type associations have to be
-    recovered from the per-cell loadings `obsm["sc_B"]` / `obsm["rc_C"]`
-    (`projections @ B` and `projections @ C`) by aggregating them within cell type.
+    CCC-RISE resolves the two cell dimensions into RISE eigenstates, so cell-type
+    associations have to be recovered from the per-cell loadings `obsm["sc_B"]` /
+    `obsm["rc_C"]` (`projections @ B` and `projections @ C`) by aggregating them
+    within cell type.
 
     Parameters
     ----------
@@ -396,8 +348,7 @@ def celltype_component_association(
     stat : {"mean", "effect_size", "enrichment", "pct_top"}, default="mean"
         How the association is quantified:
 
-        - 'mean' : Mean per-cell loading within the cell type. The direct analogue
-          of a row of the pseudobulk sender/receiver factor, and on the same scale
+        - 'mean' : Mean per-cell loading within the cell type. On the same scale
           across components (so components can be compared to one another).
         - 'effect_size' : Cohen's d of the cell type's loadings against all other
           cells. Scale-free, so it measures how distinctly a cell type is loaded
