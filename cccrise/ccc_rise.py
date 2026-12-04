@@ -19,6 +19,7 @@ from .import_data import (
 )
 from .rank_selection import (
     CP_DTYPE,
+    CP_FIT_OPTIONS,
     Factors,
     calculate_r2x,
     cpd_component_collinearity,
@@ -32,12 +33,6 @@ RISE_FIT_OPTIONS: dict[str, Any] = {"normalize_slices": True, "fix_B_identity": 
 #: (`compression_kwarg`, which must be non-empty for `bicv` to compress once
 #: per fold) provably match.
 RISE_COMPRESSION_OPTIONS: dict[str, Any] = {"n_power_iter": 20}
-#: CP options every CCC-RISE fit uses, including the rank sweep in `run_cpd_rank`.
-CP_FIT_OPTIONS: dict[str, Any] = {
-    "init": "svd",
-    "svd": "randomized_svd",
-    "normalize_factors": True,
-}
 
 
 def _matrices_to_rnaseq_dataframes(
