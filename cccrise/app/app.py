@@ -84,7 +84,7 @@ app_ui = ui.page_sidebar(
 )
 
 
-def server(input, output, session):
+def server(input):
     @reactive.calc
     def dataset():
         return load_dataset(input.dataset())

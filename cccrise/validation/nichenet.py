@@ -46,6 +46,8 @@ NICHENET_LT_CACHE = DATA_DIR / "nichenet_ligand_target_matrix.parquet"
 DeMethod = Literal["logreg", "t-test", "wilcoxon", "t-test_overestim_var"]
 
 
+# Intentional one-off cache builder invoked manually to regenerate
+# `NICHENET_LT_CACHE`; has no in-repo callers.
 def fetch_ligand_target_matrix(
     ligands: list[str] | None = None,
     top_n_targets: int = 250,
