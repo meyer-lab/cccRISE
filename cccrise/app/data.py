@@ -1,10 +1,15 @@
 """Dataset registry and cached loading for the CCC-RISE explorer app."""
 
+import argparse
 import copy
 import os
+import shutil
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,9 +27,72 @@ from cccrise.import_data import import_alad
 from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
 from cccrise.utils import correct_by_read_depth
 
+#: Where downloaded results files are cached.
+CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "cccrise"
+#: Seconds a results download may stall before it is abandoned.
+DOWNLOAD_TIMEOUT = 60
+#: The repository tag matching the installed package, which pins the files
+#: downloaded for it.
+RELEASE_TAG = f"v{version('cccrise')}"
+
+
+@dataclass(frozen=True)
+class ResultsSource:
+    """A directory of results files, read from `local_dir` when present (a
+    repository checkout) and otherwise downloaded from `base_url` once and
+    cached in `cache_dir`."""
+
+    local_dir: Path
+    base_url: str
+    cache_dir: Path
+
+    def fetch(self, relative: str) -> Path | None:
+        """Local path of the file `relative`, or None if it is neither present
+        nor downloadable."""
+        local = self.local_dir / relative
+        if local.exists():
+            return local
+        cached = self.cache_dir / relative
+        if cached.exists() or download(f"{self.base_url}/{relative}", cached):
+            return cached
+        return None
+
+
+def download(url: str, dest: Path) -> bool:
+    """Download `url` to `dest` (whole or not at all); False if it fails."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = dest.with_name(dest.name + ".part")
+    try:
+        with (
+            urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response,
+            partial.open("wb") as f,
+        ):
+            shutil.copyfileobj(response, f)
+    except (urllib.error.URLError, TimeoutError):
+        partial.unlink(missing_ok=True)
+        return False
+    partial.replace(dest)
+    return True
+
+
+def prune_cache() -> None:
+    """`cccrise-prune-cache`: delete every results file the app has
+    downloaded (`CACHE_DIR`), for all releases."""
+    argparse.ArgumentParser(description=prune_cache.__doc__).parse_args()
+    shutil.rmtree(CACHE_DIR, ignore_errors=True)
+    print(f"Deleted {CACHE_DIR}")
+
+
 #: The app's own per-cell tables (`build_cells`), in the repository's
-#: `app-data/`, outside the package so they stay out of its install.
+#: `app-data/`, outside the package so they stay out of its install; an
+#: installed package downloads them from its release's tag.
 APP_DATA_DIR = Path(__file__).parents[2] / "app-data"
+APP_DATA = ResultsSource(
+    local_dir=APP_DATA_DIR,
+    base_url="https://raw.githubusercontent.com/meyer-lab/cccRISE/"
+    f"{RELEASE_TAG}/app-data",
+    cache_dir=CACHE_DIR / RELEASE_TAG / "app-data",
+)
 #: The paper's results directory the app reads factors and rank sweeps from:
 #: the paper's `cccrise/data`, here while the repositories are merged.
 #: `CCCRISE_RESULTS_DIR` points the app at a checkout of the paper repository's
@@ -78,17 +146,29 @@ class DatasetSpec:
         return paper_result(self.factors_file)
 
     @property
+    def cells_file(self) -> str:
+        """`build_cells`' per-cell table (in `APP_DATA`): condition, cell
+        type, RISE projections, and PaCMAP coordinates (if the fit stored
+        them), the last two as float16 (errors under 3e-4, invisible in the
+        app)."""
+        return f"cells_{self.key}.parquet"
+
+    @property
+    def conditions_file(self) -> str:
+        """`build_cells`' per-condition table (in `APP_DATA`): read depth and
+        the obs columns the app groups conditions by, in the factors file's
+        condition order."""
+        return f"conditions_{self.key}.parquet"
+
+    @property
     def cells_path(self) -> Path:
-        """`build_cells`' per-cell table: condition, cell type, RISE
-        projections, and PaCMAP coordinates (if the fit stored them), the
-        last two as float16 (errors under 3e-4, invisible in the app)."""
-        return APP_DATA_DIR / f"cells_{self.key}.parquet"
+        """Where `build_cells` writes `cells_file`."""
+        return APP_DATA_DIR / self.cells_file
 
     @property
     def conditions_path(self) -> Path:
-        """`build_cells`' per-condition table: read depth and the obs columns
-        the app groups conditions by, in the factors file's condition order."""
-        return APP_DATA_DIR / f"conditions_{self.key}.parquet"
+        """Where `build_cells` writes `conditions_file`."""
+        return APP_DATA_DIR / self.conditions_file
 
     @property
     def condition_columns(self) -> list[str]:
@@ -164,10 +244,12 @@ def load_dataset(key: str) -> LoadedDataset:
     factor matrices."""
     spec = DATASETS[key]
     factors = load_factors_to_anndata(spec.factors_path)
-    if not spec.cells_path.exists():
+    cells_path = APP_DATA.fetch(spec.cells_file)
+    conditions_path = APP_DATA.fetch(spec.conditions_file)
+    if cells_path is None or conditions_path is None:
         return LoadedDataset(factors, spec, has_projections=False, has_pacmap=False)
-    cells = pd.read_parquet(spec.cells_path)
-    conditions = pd.read_parquet(spec.conditions_path).set_index(spec.condition_col)
+    cells = pd.read_parquet(cells_path)
+    conditions = pd.read_parquet(conditions_path).set_index(spec.condition_col)
     names = factors.obs[spec.condition_col].astype(str).to_numpy()
     assert np.array_equal(conditions.index.astype(str), names), "condition order"
 

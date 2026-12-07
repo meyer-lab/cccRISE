@@ -151,7 +151,8 @@ assert all(
 )
 
 NO_CELLS_NOTE = (
-    "this dataset's per-cell tables were not found; build them with "
+    "this dataset's per-cell tables were neither in `app-data/` nor "
+    "downloadable; build them with "
     "`uv run python -m cccrise.app.build_cells`."
 )
 
