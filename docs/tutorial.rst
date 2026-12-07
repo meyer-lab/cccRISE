@@ -1,9 +1,9 @@
-Tutorial
-========
+CCC-RISE Tutorial
+=================
 
-This tutorial runs the full CCC-RISE workflow on single-cell RNA sequencing (scRNA-seq) data, from raw counts to the interpretation of one communication program. It uses the acute lung allograft dysfunction (ALAD) cohort from the CCC-RISE paper. Each condition is one bronchoalveolar lavage (BAL) sample from a lung transplant recipient, and each sample is annotated with its ALAD status and six-month outcome.
+This tutorial runs the full CCC-RISE workflow on single-cell RNA sequencing (scRNA-seq) data, from raw counts to the interpretation. It uses the acute lung allograft dysfunction (ALAD) cohort from the CCC-RISE publication (see :doc:`references`). Each condition is one bronchoalveolar lavage (BAL) sample from a lung transplant recipient, and each sample is annotated with its ALAD status and six-month outcome.
 
-The code blocks run in order. ``docs/generate_tutorial_figures.py`` runs them all and produces every figure on this page.
+The code blocks run in order. ``docs/generate_tutorial_figures.py`` runs each block and produces every figure on this page.
 
 Installation
 ------------
@@ -12,7 +12,7 @@ Install cccRISE from GitHub::
 
     pip install git+https://github.com/meyer-lab/cccRISE.git@main
 
-The package is all you need to run CCC-RISE on your own data. To run this tutorial, you also need a copy of the repository. It holds the tutorial's plotting code (``docs/tutorial_plotting.py`` and ``docs/tutorial_style.py``) and the ``docs/data/`` directory the data are read from. See `Running the Tutorial Code`_.
+The package is all you need to run CCC-RISE on your own data. To run this tutorial, you also need a copy of the repository. It holds the tutorial's plotting code (``docs/tutorial_plotting.py`` and ``docs/tutorial_style.py``) and the ``docs/data/`` directory. See `Running the Tutorial Code`_.
 
 Pre-processing the Dataset
 --------------------------
@@ -24,21 +24,6 @@ cccRISE takes an AnnData object with:
 
 1. **Raw counts** in a sparse matrix, in ``X`` or ``raw.X``. Remove doublets and low-quality cells first. ``prepare_dataset`` (below) filters genes and normalizes the counts.
 2. **A condition column** in ``obs`` that names the condition (e.g., the sample) of each cell. ``prepare_dataset`` converts it to the 0-indexed ``obs["condition_unique_idxs"]`` column used by RISE.
-
-Ligand–Receptor Pairs
-^^^^^^^^^^^^^^^^^^^^^^
-
-CCC-RISE scores the ligand–receptor (LR) pairs listed in a DataFrame. ``import_ligand_receptor_pairs()`` loads the human CellChat database (CellChatDB), which the paper uses. You can also pass your own DataFrame, so long as it contains these columns:
-
-- ``ligand`` and ``receptor``: gene names that match ``var_names`` in your AnnData. Join the subunits of a protein complex with ``&`` (e.g., ``ITGA4&ITGB7``).
-- ``interaction_symbol``: a unique name for each pair. CCC-RISE stores it in ``uns["lr_pairs"]``.
-
-For example::
-
-    ligand        receptor   interaction_symbol
-    GZMA          F2R        GZMA^F2R
-    CD70          CD27       CD70^CD27
-    ITGA4&ITGB7   VCAM1      ITGA4&ITGB7^VCAM1
 
 Import and Prepare the Dataset
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -57,7 +42,7 @@ It then:
 - With ``normalize=True``, scales each cell to the median total count, scales each gene by its total, and applies log₁₀(1000x + 1).
 - Adds ``obs["condition_unique_idxs"]`` and stores each gene's mean in ``var["means"]``.
 
-Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``import_alad`` reads the cohort, annotates cell types, and filters and normalizes the counts like ``prepare_dataset``::
+Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``import_alad`` reads the cohort, annotates cell types, and filters and normalizes the counts like ``prepare_dataset``. For your own data, read your raw counts and pass your condition column to ``prepare_dataset``::
 
     import anndata
     from cccrise.import_data import (
@@ -76,7 +61,20 @@ Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``impo
     X_raw = X.copy()  # the prepared cells, before any fit
     lr_pairs = import_ligand_receptor_pairs()
 
-For your own data, read your raw counts and pass your condition column to ``prepare_dataset``.
+Ligand–Receptor Pairs
+^^^^^^^^^^^^^^^^^^^^^^
+
+CCC-RISE scores interactions between the ligand–receptor (LR) pairs listed in a DataFrame. ``import_ligand_receptor_pairs()`` loads the human CellChat database (CellChatDB) used by the CCC-RISE publication (see :doc:`references`). You can also pass your own DataFrame, so long as it contains these columns:
+
+- ``ligand`` and ``receptor``: gene names that match ``var_names`` in your AnnData. Join the subunits of a protein complex with ``&`` (e.g., ``ITGA4&ITGB7``).
+- ``interaction_symbol``: a unique name for each pair. CCC-RISE stores it in ``uns["lr_pairs"]``.
+
+For example::
+
+    ligand        receptor   interaction_symbol
+    GZMA          F2R        GZMA^F2R
+    CD70          CD27       CD70^CD27
+    ITGA4&ITGB7   VCAM1      ITGA4&ITGB7^VCAM1
 
 Choosing the Rank
 ------------------
@@ -97,7 +95,7 @@ RISE (Reduction and Insight in Single-cell Exploration) is an unsupervised, tens
 
 **Evaluate RISE Ranks**
 
-Compare RISE ranks by bi-cross-validation (BiCV). Each BiCV repeat holds out half of the cells and half of the genes, fits RISE to the rest, and scores the prediction of the held-out block. The tutorial uses the paper's settings: ten repeats per rank, with each fit compressed to a subspace sized for the largest rank. The paper tested ranks 1 to 50. The tutorial stops at 25, because higher ranks take hours and lie well past the peak. Choose the rank at which the held-out R²X peaks::
+Compare RISE ranks by bi-cross-validation (BiCV). Each BiCV repeat holds out half of the cells and half of the genes, fits RISE to the rest, and scores the prediction of the held-out block. The tutorial uses the published settings: ten repeats per rank, with each fit compressed to a subspace sized for the largest rank. The tutorial stops at 25, because higher ranks take hours and lie well past the peak. Choose the rank at which the held-out R²X peaks::
 
     import matplotlib.pyplot as plt
     import numpy as np
@@ -135,19 +133,25 @@ Compare RISE ranks by bi-cross-validation (BiCV). Each BiCV repeat holds out hal
 
 **Interpretation**:
 
-- **Fit and BiCV train R²X** rise with every added eigen-state, so they cannot choose a rank on their own.
-- **BiCV test R²X** measures the prediction of held-out cells and genes. It peaks or plateaus near the rank that generalizes, then falls once added eigen-states fit noise. The dashed line marks the chosen rank.
+- **Fit and BiCV train R²X** rise with every added eigen-state, so they cannot dictate the choice of rank.
+- **BiCV test R²X** measures the prediction of held-out cells and genes. It peaks or plateaus near the rank that generalizes, then falls once additional eigen-states fit noise. The dashed line marks the chosen rank.
 
 CPD Rank Selection
 ^^^^^^^^^^^^^^^^^^
 
+**Input Data**
+
+For every condition and LR pair, CCC-RISE scores communication pairwise between all eigen-states. LR interactions are scored by the product of the sender's ligand expression and the receiver's receptor expression. These scores form the input for CPD: a four-dimensional communication tensor with modes conditions by sender eigen-states by receiver eigen-states by LR pairs.
+
 **What is CPD?**
 
-For every condition and LR pair, CCC-RISE scores communication between each sender and receiver eigen-state. The score is the product of the sender's ligand expression and the receiver's receptor expression. These scores form the communication tensor (conditions by sender eigen-states by receiver eigen-states by LR pairs). Canonical Polyadic Decomposition (CPD) splits this tensor into components, each one a communication program. The CPD rank sets the number of components.
+Canonical Polyadic Decomposition (CPD) is a dimensionality reduction technique analogous to Principal Component Analysis (PCA), but instead of decomposing matrices into principal components, CPD decomposes higher-order tensors into rank-one tensors. Each rank-one tensor is a component that represents a pattern of variation across the modes of the tensor.
+
+CCC-RISE uses CPD to decompose the 4D communication tensor into components that describe variation across conditions, sender eigen-states, receiver eigen-states, and LR pairs. Each component thus represents a single communication pattern. The CPD rank sets the number of components/communication patterns extracted from the communication tensor.
 
 **Evaluate CPD Ranks**
 
-Fit RISE at the chosen rank and build the communication tensor. Then, as in the paper, fit CPD at every rank up to the RISE rank from ten seeded starts. For each start, ``start_sweep`` records the fit R²X and the largest cosine similarity between the LR pair factors of any two components. ``distinct_minima`` then groups starts that reach the same solution, defined as a factor match score (FMS) of at least 0.95::
+Fit RISE at the chosen rank and build the communication tensor. Then, fit CPD at every rank up to the RISE rank from ten seeded starts. For each start, ``start_sweep`` records the fit R²X and the largest cosine similarity between the LR pair factors of any two components. ``distinct_minima`` groups these fits that reach the same solution, defined as a factor match score (FMS) of at least 0.95::
 
     from cccrise.ccc_rise import calculate_interaction_tensor, fit_rise
     from cccrise.rank_selection import distinct_minima, start_sweep
@@ -159,7 +163,7 @@ Fit RISE at the chosen rank and build the communication tensor. Then, as in the 
     )
     minima = distinct_minima(start_fms, cp_sweep.set_index(["Rank", "Seed"])["FitR2X"])
 
-Two conditions limit the rank. First, the LR pair factors of two components should not be collinear (\|cosine\| of 0.9 or more). Second, every start should reach the same solution. As in the paper, choose the largest rank that meets both and lies below the first collinear rank::
+Two conditions dictate the optimal rank. First, the LR pair factors of two components should not be collinear (\|cosine\| of 0.9 or more). Second, every start should reach the same solution. Choose the largest rank that meets both and lies below the first collinear rank::
 
     agree = minima.query("Order == 1").set_index("Rank")["Starts"] == 10
     collinear = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= 0.9
@@ -179,10 +183,10 @@ Two conditions limit the rank. First, the LR pair factors of two components shou
 
 **Interpretation**:
 
-- **Fit R²X** rises with every added component, so it cannot choose a rank on its own.
-- **LR pair collinearity** shows the largest \|cosine\| between the LR pair factors of two components. Near 1, two components are near-duplicates, so added components split existing programs instead of finding new ones.
-- **Agreement between starts** colors each start by whether it reaches the most common solution at its rank. Where starts disagree, the solution depends on the initialization, so its components may not reproduce.
-- **Starts reaching each solution** counts the starts that reach each distinct solution. The most common solution is blue, and the others are stacked above it in grey. The triangle marks the chosen rank.
+- **Fit R²X** (left) rises with every added component, so it cannot dictate the choice of rank.
+- **LR pair collinearity** (middle) shows the largest \|cosine\| between the LR pair factors of two components. Close to 1, two components are near-duplicates, so additional components split existing programs instead of finding new ones.
+- **Agreement between starts** (middle and right) colors each start by whether it reaches its rank's most common solution. Where starts disagree, the solution depends on the initialization, so its components are not reproducible.
+- **Starts reaching each solution** (right) counts the starts that reach each distinct solution. The most common solution is blue, and the others are stacked above it in grey. The triangle marks the chosen rank.
 
 
 Running the Factorization
@@ -215,9 +219,9 @@ With both ranks chosen, run the full workflow. ``run_ccc_rise_workflow`` fits RI
 - ``rise_rank``, ``cp_rank``: the RISE and CPD ranks. ``cp_rank`` defaults to ``rise_rank``.
 - ``lr_pairs``: the LR pairs to score.
 - ``condition_column``: the condition column in ``obs`` (default ``"sample"``).
-- ``rise_n_iter_max``, ``cp_n_iter_max``, ``rise_tol``, ``cp_tol``: the iteration limits and convergence tolerances of the two fits. These are required. The values above are the paper's.
+- ``rise_n_iter_max``, ``cp_n_iter_max``, ``rise_tol``, ``cp_tol``: the iteration limits and convergence tolerances of the two fits. These are required.
 - ``random_state``: the seed for RISE, CPD, and PaCMAP (default None).
-- ``communication_score``, ``hill_k``: the LR scoring function (default ``"expression_product"``) and the constant of the Hill score (default 0.5).
+- ``communication_score``, ``hill_k``: the LR scoring function (default ``"expression_product"``) and the constant of the Hill score (used only for ``"hill"``; default 0.5).
 - ``complex_sep``: the separator of complex subunits in ``lr_pairs`` (default ``"&"``).
 - ``doEmbedding``: compute a PaCMAP embedding of the RISE projections for plotting (default False).
 - ``backend``: the RISE backend, ``"cpu"``, ``"cupy"``, or ``"mlx"``. The default (None) detects one.
@@ -237,12 +241,12 @@ The function returns a dict with the keys ``adata``, ``tensor`` (None unless ``k
 - ``uns["r2x"]``: R²X of the CPD fit.
 - ``obsm["projections"]``: RISE projections of each cell (cells by eigen-states).
 - ``obsm["sc_B"]``, ``obsm["rc_C"]``: per-cell sender and receiver weights (cells by components).
-- ``obsm["PaCMAP"]``: PaCMAP embedding (cells by 2), with ``doEmbedding=True``.
+- ``obsm["PaCMAP"]``: PaCMAP embedding (cells by 2), None unless ``doEmbedding=True``.
 
 Saving and Loading Factor Models with NetCDF
 --------------------------------------------
 
-Instead of saving the full AnnData, which can take several gigabytes, save the RISE and CPD factors to a NetCDF file of a few megabytes. The file also records a fingerprint of the cells the fit was made on. To load it, pass the same prepared cells, and ``load_factors_to_anndata`` recomputes the RISE projections and per-cell weights::
+Instead of saving the full AnnData, which can take several gigabytes, save the RISE and CPD factors to a NetCDF file of a few megabytes. The file also records a fingerprint of the fit's cells. To load it, pass the same prepared cells, and ``load_factors_to_anndata`` recomputes the RISE projections and per-cell weights::
 
     from cccrise.factors import load_factors_to_anndata, save_ccc_rise_fit
 
@@ -255,7 +259,7 @@ Instead of saving the full AnnData, which can take several gigabytes, save the R
 Evaluating Factor Stability
 ---------------------------
 
-There are many ways to evaluate a fit's robustness, which are described in published work (see :doc:`references`). The first step is to check that the factors are stable under different initialization seeds. **Seed refits** fit the same data from another random seed, measuring how far components move under the fitting algorithm's own randomness. Each refit's components are matched to the original fit's by the factor match score (FMS): the product, over the compared factor modes, of the cosine between matched components, 1 when they are identical. Similarly, **jackknife refits** leave one patient out and refit RISE and CPD. While some patient-dependence is expected, this analysis can guide interpretation by measuring how much any one patient shapes each component. The paper refits 100 times from new seeds and leaves out every patient in turn; for the tutorial, five refits of each kind keep the run short::
+There are many ways to evaluate a fit's robustness, which are described in the publication (see :doc:`references`). The first step is to check that the factors are stable under different initialization seeds. **Seed refits** fit the same data from another random seed, measuring how far components move under the fitting algorithm's own randomness. Each refit's components are matched to the original fit's by the factor match score (FMS): the product, over the compared factor modes, of the cosine between matched components. Similarly, **jackknife refits** leave one patient out and refit RISE and CPD. While some patient-dependence is expected, this analysis can guide interpretation by measuring how much any one patient shapes each component. Each analysis leaves out certain modes that will necessarily change from fit to fit. Seed refits leave out eigen-states, and jackknife refits leave out eigen-states and conditions. The paper refits 100 times from new seeds and leaves out every patient in turn; for the tutorial, five refits of each kind keep the run short::
 
     import pandas as pd
     from cccrise.rank_selection import per_component_fms
@@ -312,27 +316,26 @@ There are many ways to evaluate a fit's robustness, which are described in publi
 
 **Interpretation**:
 
-- **Per-component FMS** (left, RISE; center, CPD) shows how well each component matches across the jackknife refits. A component near 1 does not depend on which patients are included. A component with low or spread-out FMS depends on a few patients.
-- **Aggregate FMS** (right) shows the mean FMS over components for each seed and jackknife refit. Low FMS across seed refits points to overfitting (see `CPD Rank Selection`_), and such components cannot be interpreted.
+- **Per-component FMS** (left, RISE; center, CPD) shows how well each component matches across the jackknife refits. A component near 1 does not depend on which patients are included.
+- **Aggregate FMS** (right) shows the mean FMS over components for each seed and jackknife refit. Low FMS across seed refits points to overfitting (see `CPD Rank Selection`_).
 
 Visualizing the Factors
 ------------------------
 
-CCC-RISE decomposes CCC into four factor matrices, each revealing different aspects of the communication patterns.
-
 Overview of the Four Factors
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The factorization produces four interpretable factor matrices:
+CCC-RISE decomposes CCC into four factor matrices, each revealing different aspects of each communication pattern.
 
-1. **Factor A (Condition Factor)**: Shows how each experimental condition (e.g., patient sample, time point) contributes to each component
-2. **Factor B (Sender Cell Eigen-state)**: Represents sender cell patterns in the latent RISE space
-3. **Factor C (Receiver Cell Eigen-state)**: Represents receiver cell patterns in the latent RISE space
-4. **Factor D (LR Pairs)**: Shows which LR pairs drive each communication component
+1. **Factor A (Condition)**: shows how each experimental condition (e.g., patient sample, time point) contributes to each component.
+2. **Factor B (Sender Cell Eigen-state)**: represents sender cell patterns in the latent RISE space.
+3. **Factor C (Receiver Cell Eigen-state)**: represents receiver cell patterns in the latent RISE space.
+4. **Factor D (LR Pairs)**: shows which LR pairs drive each communication pattern.
 
-**Visualize All Four Factors**
+Visualize the Factors
+^^^^^^^^^^^^^^^^^^^^^
 
-Plot each factor matrix, each component divided by its largest magnitude, keeping only the LR pairs whose largest loading exceeds ``lr_weight``::
+Plot each factor matrix with each component divided by its largest magnitude, keeping only the LR pairs whose largest loading exceeds ``lr_weight``::
 
     from tutorial_plotting import plot_cp_factor_heatmaps
 
@@ -344,7 +347,8 @@ Plot each factor matrix, each component divided by its largest magnitude, keepin
    :width: 732px
    :align: center
 
-**Understanding Each Factor**
+Interpret the Factors
+^^^^^^^^^^^^^^^^^^^^^
 
 - **Factor A (Condition)**: Rows are samples, grouped by the component they load most heavily on. High values indicate which samples are enriched in each communication pattern.
 
@@ -375,18 +379,13 @@ The RISE projections place the cells of every condition in one shared space. Emb
    :width: 496px
    :align: center
 
-**Interpretation**:
-
-- **Cell type** (left): cells with similar RISE projections lie close together, so annotated cell types form distinct regions.
-- **ALAD status** (right): each cell takes the status of its sample.
-
 Interpreting a Component
 -------------------------
 
 Associate Components with Outcome
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The condition loadings of a component describe how strongly each sample expresses the component, so the sample, not the cell, is the unit for testing associations with a phenotype. ``run_saved_factors_anova`` first corrects each loading for the read depth of its sample. It then tests each component against six-month outcome (stable, ALAD-recovered, chronic lung allograft dysfunction (CLAD), or died) by one-way ANOVA, with Benjamini–Hochberg correction across components. Outcome groups with fewer than two samples cannot be tested, so leave them out. The rest of the tutorial follows the component with the strongest association::
+The condition loadings of a component describe each sample's involvement in that communication program. These sample loadings are the unit for testing associations with a phenotype. ``run_saved_factors_anova`` first corrects each loading for the read depth of its sample. It then tests each component against six-month outcome (stable, ALAD-recovered, chronic lung allograft dysfunction (CLAD), or died) by one-way ANOVA, with Benjamini–Hochberg correction across components::
 
     from cccrise.anova import run_saved_factors_anova
 
@@ -411,7 +410,7 @@ The condition loadings of a component describe how strongly each sample expresse
 
 **Interpretation**:
 
-- **Effect sizes** (left) show η² for each component, the fraction of variance in its loadings explained by outcome. A star marks an adjusted p below 0.05. The highlighted component has the strongest association.
+- **Effect sizes** (left) show η² for each component, the fraction of variance in its loadings explained by outcome. A star marks an adjusted p below 0.05.
 - **Loadings by outcome** (right) show the loading of the highlighted component in each sample. A shift between groups means the program rises or falls with outcome.
 
 The highlighted component is used below as a model to demonstrate how a component is interpreted.
@@ -419,7 +418,7 @@ The highlighted component is used below as a model to demonstrate how a componen
 Visualize Per-Cell Weights
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Multiplying the RISE projections of a cell by the sender or receiver eigen-state factor of a component gives the per-cell sender or receiver weight. Color the PaCMAP by each weight. Then plot the two weights against each other, colored by each cell's projection onto the eigen-state with the largest sender loading::
+Multiplying the RISE projections of a cell by the sender or receiver eigen-state factor of a component gives the per-cell sender or receiver weight. Overlaying these weights onto the single-cell PaCMAP embeddings shows which cells are participating as senders or receivers. Plotting the sender and receiver weights of a component against each other quantifies the relationship between the sender and receiver cells::
 
     from tutorial_plotting import plot_value_pacmap
 
@@ -437,8 +436,8 @@ Multiplying the RISE projections of a cell by the sender or receiver eigen-state
 
 **Interpretation**:
 
-- **Sender and receiver weights** (left, center): red cells send or receive the signals of the component most strongly. If high weights fall in one region, that population carries the program.
-- **Sender against receiver weight** (right): cells along the diagonal both send and receive, which suggests signaling within one population. Cells high on only one axis mark separate sender and receiver populations. The color shows how much each cell projects onto the top eigen-state.
+- **Sender and receiver weights** (left, center): red cells send or receive the signals of the component most strongly.
+- **Sender against receiver weight** (right): cells along the diagonal both send and receive, which suggests signaling within one population. Cells high on only one axis mark separate sender and receiver populations. The model component exhibits near-perfect linear correlation between senders and receivers, suggesting that the same cells participate in both roles.
 
 Component Weights by Cell Type
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -473,9 +472,11 @@ Rank the LR pairs by their loading on the component and label the top pairs::
    :width: 269px
    :align: center
 
-**Interpretation**: the plot shows the loading of every LR pair, sorted from largest to smallest. A steep head and a long flat tail mean that a few LR pairs define the component. Together with the sender and receiver cells above, these pairs describe the communication program.
+**Interpretation**: the plot shows the loading of every LR pair, sorted from largest to smallest. A steep head and a long flat tail mean that a few LR pairs define the component.
 
-The paper gives further examples of interpretation (see :doc:`references`). These include defining sender and receiver groups by thresholding their weights, comparing the gene expression of the groups, and testing whether the top LR pairs of a component co-vary across samples.
+Taken together, the condition associations, single-cell distributions, and top LR pairs define each communication program.
+
+The published work gives further examples of interpretation (see :doc:`references`). These include defining sender and receiver groups by thresholding their weights, comparing the gene expression of the groups, and testing whether the top LR pairs of a component co-vary across samples.
 
 Running the Tutorial Code
 -------------------------
@@ -488,15 +489,14 @@ The tutorial uses the ALAD cohort of the CCC-RISE paper. It contains scRNA-seq o
     mkdir -p cccRISE/docs/data
     mv BAL-scRNAseq.raw.h5ad cccRISE/docs/data/
 
-**Subsetting the data.** By default, the tutorial runs on the full cohort, so its fit matches the paper's. However, rank selection and the stability refits are then slow. For a faster run, set ``SUBSET = True`` in `Import and Prepare the Dataset`_, or run ``python generate_tutorial_figures.py --subset``. The subset takes the first sample of each patient and keeps it if it has at least 700 cells. This leaves 25 samples (10 control, 7 ALAD-recovered, and 8 ALAD-declined). It draws 700 random cells from each sample. It keeps the 2,000 most variable genes plus every gene in CellChatDB, 2,333 genes in all. The tutorial runs much faster on the subset, but its ranks, components, and associations differ from the paper's. Build the subset once from ``docs/``::
+**Subsetting the data.** By default, the tutorial runs on the full cohort, so its fit matches the paper's. However, rank selection and the stability refits are then slow. Alternatively, the tutorial can be run using a subset of the ALAD cohort. The subset takes the first sample of each patient and keeps it if it has at least 700 cells. This leaves 25 samples (10 control, 7 ALAD-recovered, and 8 ALAD-declined). It draws 700 random cells from each sample. It keeps the 2,000 most variable genes plus every gene in CellChatDB, 2,333 genes in all. The tutorial runs much faster on the subset, but its ranks, components, and associations differ from the paper's. For a faster run, build the subset once from ``docs/`` and re-build the tutorial figures (this writes ``docs/data/alad_tutorial_subset.h5ad``, about 9 MB)::
 
     python generate_tutorial_subset.py
-
-This writes ``docs/data/alad_tutorial_subset.h5ad`` (about 9 MB).
+    python generate_tutorial_figures.py --subset
 
 **Building the tutorial.** Run the tutorial code from ``docs/``, so that Python finds ``tutorial_plotting.py`` and ``tutorial_style.py``. ``python generate_tutorial_figures.py`` runs every code block in order.
 
 Next Steps
 ----------
 
-The paper (see :doc:`references`) describes the method in detail and applies it to a second cohort, from inflammatory bowel disease. The CCC-RISE Explorer lets you browse fits interactively. See :doc:`explorer`.
+The CCC-RISE publication (see :doc:`references`) describes the method in detail and applies it to a second cohort. The CCC-RISE Explorer (see :doc:`explorer`) lets you browse fits interactively.

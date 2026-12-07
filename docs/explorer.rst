@@ -1,7 +1,7 @@
-The CCC-RISE Explorer
-=====================
+CCC-RISE Explorer
+=================
 
-The CCC-RISE Explorer is a Shiny app for browsing CCC-RISE fits. It shows the two fits from the CCC-RISE paper (see :doc:`references`): the acute lung allograft dysfunction (ALAD) cohort and the IBDverse Crohn's disease terminal ileum cohort. It can also show your own fits (see `Exploring your own results`_). The Explorer lets you change the component, cell type, comparison, and display settings of every view.
+The CCC-RISE Explorer is a Shiny app for browsing CCC-RISE fits. By default, it shows the two fits from the CCC-RISE publication (see :doc:`references`): the acute lung allograft dysfunction (ALAD) cohort and the IBDverse Crohn's disease terminal ileum cohort. It can also show your own fits (see `Exploring your own results`_). The Explorer lets you change the component, cell type, comparison, and display settings of every view.
 
 Running the Explorer
 --------------------
@@ -47,17 +47,17 @@ Exploring your own results
 
 A datasets config file describes your fit. Download the example config, :download:`explorer_datasets.yaml`, which documents every field, and edit it to describe your data. Then:
 
-1. Fit CCC-RISE as in the :doc:`tutorial`. Save the prepared cells and the fit::
+1. Fit CCC-RISE as in the :doc:`tutorial`. Save the rank selection sweeps, the prepared cells, and the fit::
+
+       save_rank_sweep("results/rise_rank.parquet", rise_sweep)
+       save_rank_sweep("results/cpd_rank.parquet", cp_sweep, rise_rank=rise_rank)
 
        adata = prepare_dataset(adata, condition_name="sample", ...)
        adata.write_h5ad("results/my_cohort.h5ad")
        fit = run_ccc_rise_workflow(adata, ..., condition_column="sample", doEmbedding=True)
        save_ccc_rise_fit("results/my_cohort_factors.nc", adata, fit, "sample")
 
-   The ``.h5ad`` must hold exactly the cells, genes, and pre-processing that the fit used. ``doEmbedding=True`` stores the PaCMAP embedding drawn by the Component Explorer tab. To show rank selection on the Rank Selection tab, save the sweeps as in the :doc:`tutorial` and name them in the config (``rise_rank_file`` and ``cpd_rank_file``)::
-
-       save_rank_sweep("results/rise_rank.parquet", rise_sweep)
-       save_rank_sweep("results/cpd_rank.parquet", cp_sweep, rise_rank=rise_rank)
+   The ``.h5ad`` must hold exactly the cells, genes, and pre-processing that the fit used. ``doEmbedding=True`` stores the PaCMAP embedding drawn by the Component Explorer tab. The rank selection sweeps must be named in the config (``rise_rank_file`` and ``cpd_rank_file``) to show them on the Rank Selection tab.
 
 2. Build the per-cell tables that the app reads. Do this once per fit. The app does not need the ``.h5ad`` afterward::
 
@@ -69,7 +69,7 @@ A datasets config file describes your fit. Download the example config, :downloa
 
 From a clone, prefix these commands with ``uv run``.
 
-**The config file.** Each top-level key names one dataset, so one file can describe several sets of results. ``--dataset`` builds only the datasets you name. Each dataset needs a ``label``, a ``factors_file``, an ``adata_file``, a ``condition_col``, and a ``celltype_col``. All other fields are optional. They set condition groups and the associations to test, color strips, cell type colors, per-cell subsampling, default selections, and rank-selection sweeps. Paths are relative to the config file. The app writes the per-cell tables to an ``app-data/`` directory next to the config, or to ``app_data_dir`` if set. A dataset with the key ``alad`` or ``ibd`` replaces the paper's dataset.
+**The config file.** Each top-level key names one dataset, so one file can describe several sets of results. Each dataset needs a ``label``, a ``factors_file``, an ``adata_file``, a ``condition_col``, and a ``celltype_col``. All other fields are optional. Paths are relative to the config file. The app writes the per-cell tables to an ``app-data/`` directory next to the config, or to ``app_data_dir`` if set. A dataset with the key ``alad`` or ``ibd`` replaces the paper's dataset.
 
 **What is optional.** The app needs only the factors file to start. It can be run without the per-cell tables, the PaCMAP embedding, or the rank-selection sweeps.
 
