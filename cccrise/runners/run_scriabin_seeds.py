@@ -27,12 +27,12 @@ Inputs (git-ignored, under ``rcheck/out/``): the R runs, one folder per seed
 holding each sample's ``<sample>.json`` (its modules and cell count) and
 ``.rds``, the seed's merged programs (``merged.json``, ``--stage merge``)
 and their significance test per sample (``significance/<sample>.json``);
-the refits, ``cccrise/<dataset>/s1/seed<seed>.npz`` (``cp_D``,
+the refits, ``cccrise/<dataset>/s1/seed<seed>.npz`` (``cpd_D``,
 ``lr_symbols``). The R runs are ``comparators/scriabin/programs.R`` on
 ``comparators/scriabin/export_inputs.py``'s inputs (that folder's README has
 the commands). The refits are cccRISE's own workflow at each seed (PR #275's
 ``rcheck/shared/cccrise_refits.py``, with compressed RISE at the reported
-ranks; IBD's last regeneration refit CP only, on its saved RISE fits).
+ranks; IBD's last regeneration refit CPD only, on its saved RISE fits).
 
     uv run cccrise-scriabin-seeds --dataset alad --stage merge  # before significance.R
     uv run cccrise-scriabin-seeds --dataset alad
@@ -200,7 +200,7 @@ def cccrise_rows(dataset: str) -> pd.DataFrame:
         fit = np.load(
             RUNS_DIR / "cccrise" / dataset / "s1" / f"seed{seed}.npz", allow_pickle=True
         )
-        D, symbols = fit["cp_D"], fit["lr_symbols"]
+        D, symbols = fit["cpd_D"], fit["lr_symbols"]
         sets[seed] = [set(symbols[carrying_pairs(D[:, c])]) for c in range(D.shape[1])]
     return pd.DataFrame(
         [

@@ -229,7 +229,7 @@ class DatasetSpec:
         return list(dict.fromkeys(c for c in columns if c is not None))
 
 
-#: Outcome associations tested against every CP component: `name` labels the
+#: Outcome associations tested against every CPD component: `name` labels the
 #: row, `group_column` is the condition-level `obs` column, and the optional
 #: `levels` / `mapping` / `control_label` / `other_label` regroup it (see
 #: `anova.prepare_group_labels`).
@@ -488,7 +488,7 @@ def load_dataset(key: str) -> LoadedDataset:
 
 @lru_cache(maxsize=4)
 def load_factors(key: str) -> xr.Dataset:
-    """Load the RISE (`pf2_*`) and CPD (`cp_*`) factor matrices of a dataset."""
+    """Load the RISE (`pf2_*`) and CPD (`cpd_*`) factor matrices of a dataset."""
     return load_factors_netcdf(DATASETS[key].factors_path)
 
 

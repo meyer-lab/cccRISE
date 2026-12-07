@@ -662,7 +662,7 @@ def figure_s1(z: Zip) -> dict:
     return (
         {"S1B": manual(condition_factor)}
         | module(
-            "figure2.figureS_alad_cohort.cp_collinearity",
+            "figure2.figureS_alad_cohort.cpd_collinearity",
             {(common, "load_cpd_rank"): lambda dataset: collinearity},
             {"S1D": None},
         )
@@ -696,7 +696,7 @@ def figure_s2(z: Zip) -> dict:
         )
         | module("figure4.figureS_ibd_rank_selection.bicv_test", runner, {"S2C": None})
         | module(
-            "figure4.figureS_ibd_rank_selection.cp_collinearity",
+            "figure4.figureS_ibd_rank_selection.cpd_collinearity",
             {
                 (common, "load_cpd_rank"): lambda dataset: lr,
                 (common, "load_minima"): lambda dataset: minima,

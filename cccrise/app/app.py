@@ -628,13 +628,13 @@ def server(input, output, session):
         xlabel = "CPD component"
 
         def draw(axes):
-            condition_panel(axes[0], factors["cp_A"].values, xlabel)
+            condition_panel(axes[0], factors["cpd_A"].values, xlabel)
             for ax, key, role in zip(
-                axes[1:3], ("cp_B", "cp_C"), ("Sender", "Receiver"), strict=True
+                axes[1:3], ("cpd_B", "cpd_C"), ("Sender", "Receiver"), strict=True
             ):
                 title = f"{role} Eigen-state Factor ({key[-1]})"
                 eigenstate_panel(ax, factors[key].values, title, xlabel)
-            D = factors["cp_D"].values
+            D = factors["cpd_D"].values
             names = factors.coords["lr_pair"].values.astype(str)
             kept = np.flatnonzero(np.abs(D).max(axis=1) > input.lr_weight())
             kept = kept[dominant_order(D[kept])]

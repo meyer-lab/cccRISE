@@ -10,7 +10,7 @@ from .. import _common as S
 #: An eigenstate is the programs' when its sender (B) or receiver (C) loading
 #: on C3 or C4 reaches this
 LOADING_MIN = 0.3
-ROLES = {"sender": "cp_B", "receiver": "cp_C"}
+ROLES = {"sender": "cpd_B", "receiver": "cpd_C"}
 #: Cell categories, epithelial first; the immune lineages are pooled in bars
 CATEGORIES = [
     "EE",

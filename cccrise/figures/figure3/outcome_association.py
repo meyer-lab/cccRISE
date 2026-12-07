@@ -31,7 +31,7 @@ def plot(axs):
 
 
 def plot_outcome_weights(ax, association: str, component: int) -> None:
-    """CP `component`'s condition loadings per level of `association`, with
+    """CPD `component`'s condition loadings per level of `association`, with
     its ANOVA statistics from `S.association_table`. Sample counts are left
     to the caption."""
     spec = S.association(association)

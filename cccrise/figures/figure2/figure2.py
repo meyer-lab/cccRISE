@@ -4,8 +4,8 @@ from .. import common, style
 from . import (
     aggregate_fms,
     celltype_composition,
-    cp_factor_matrices,
-    cp_rank_selection,
+    cpd_factor_matrices,
+    cpd_rank_selection,
     epithelial_markers,
     nichenet,
     permutation_lr_significance,
@@ -14,8 +14,8 @@ from . import (
 )
 
 LAYOUT = [
-    [rise_rank_selection, cp_rank_selection],
-    [cp_factor_matrices],
+    [rise_rank_selection, cpd_rank_selection],
+    [cpd_factor_matrices],
     [aggregate_fms, permutation_lr_significance, nichenet],
     [sender_receiver_strata, [epithelial_markers, celltype_composition]],
 ]

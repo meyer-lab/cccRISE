@@ -25,7 +25,7 @@ factors_path: cccrise/data/factors/ibd_ti_factors.nc
 factors_sha256: 516d9b6531c34347db091ee98d8be06855e08b1f6ab9a623e33117f698d5cab2
 fit_fingerprint_checked: true
 fine_celltype_key: celltype
-cp_rank: 6
+cpd_rank: 6
 resulting_dims:
   conditions: 343
   genes: 23355

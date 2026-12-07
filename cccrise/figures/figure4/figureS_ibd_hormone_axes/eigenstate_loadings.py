@@ -54,7 +54,7 @@ def plot(axs):
 
 
 def top_pair(k: int) -> str:
-    D = S.factors()["cp_D"]
+    D = S.factors()["cpd_D"]
     return str(D["lr_pair"].values[np.abs(D.values[:, k - 1]).argmax()]).replace(
         "^", "–"
     )

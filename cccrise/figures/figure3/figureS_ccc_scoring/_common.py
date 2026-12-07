@@ -4,7 +4,7 @@ panels of this figure.
 Every method, the default included, is read from
 ``VALIDATION_DIR/alt_score_methods/<method>/`` as written by
 ``uv run cccrise-altcommscore``, which shares one RISE fit across methods.
-Alternate methods' CP components are paired with the default's on the
+Alternate methods' CPD components are paired with the default's on the
 condition and LR modes, so sender/receiver (B/C) comparisons stay an
 independent check of the pairing.
 """
@@ -47,15 +47,15 @@ SCORE_SOURCES = {
 SCORE_COLORS = dict(
     zip(SCORE_LABELS, [style.CATEGORICAL[i] for i in (0, 1, 2, 4)], strict=True)
 )
-#: Modes CP components are paired across methods on: condition and LR.
+#: Modes CPD components are paired across methods on: condition and LR.
 MATCH_MODES = (0, 3)
 
 
 @cache
-def cp_factors(method: str) -> tuple[list[np.ndarray], np.ndarray]:
-    """`method`'s CP factors [A, B, C, D] and the LR-pair labels of D's rows."""
+def cpd_factors(method: str) -> tuple[list[np.ndarray], np.ndarray]:
+    """`method`'s CPD factors [A, B, C, D] and the LR-pair labels of D's rows."""
     ds = load_factors_netcdf(comparison_output_dir(method) / SPEC.factors_filename)
-    return [ds[f"cp_{mode}"].values for mode in "ABCD"], ds.coords["lr_pair"].values
+    return [ds[f"cpd_{mode}"].values for mode in "ABCD"], ds.coords["lr_pair"].values
 
 
 @cache
@@ -92,8 +92,8 @@ def celltype_loadings(method: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 def match_components(method: str) -> pd.DataFrame:
     """Per default-score component, `method`'s 'MatchedComponent' and its
     'MatchScore' (`align_to_reference_components` on `MATCH_MODES`)."""
-    ref, _ = cp_factors(DEFAULT_SCORE)
-    alt, _ = cp_factors(method)
+    ref, _ = cpd_factors(DEFAULT_SCORE)
+    alt, _ = cpd_factors(method)
     return align_to_reference_components(
         ref, alt, np.arange(1, ref[0].shape[1] + 1), MATCH_MODES
     )

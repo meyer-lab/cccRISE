@@ -124,7 +124,7 @@ def load_runner_output(
         hint = hint or (
             "    uv run cccrise-riserank --dataset <dataset> --ranks 1:51\n"
             "    uv run cccrise-cpdrank  --dataset <dataset>\n"
-            "    uv run cccrise-stability --dataset <dataset> --rise-rank <N> --cp-rank <K>"
+            "    uv run cccrise-stability --dataset <dataset> --rise-rank <N> --cpd-rank <K>"
         )
         raise FileNotFoundError(
             f"{path} not found. Produce it with the matching runner, e.g.\n{hint}"
@@ -1054,7 +1054,7 @@ def plot_cpd_fit_r2x(
     color: str = style.COLORS["fit"],
     marker: str | None = "o",
 ):
-    """Full-tensor CP fit R2X against CPD rank, from `cccrise-cpdrank`."""
+    """Full-tensor CPD fit R2X against CPD rank, from `cccrise-cpdrank`."""
     ax.plot(sweep["Rank"], sweep["FitR2X"], marker=marker, color=color, label="Fit")
     mark_rank(ax, rank)
     ax.set_xlabel("CPD rank")
@@ -1076,7 +1076,7 @@ def plot_cpd_imputation_r2x(repeats: pd.DataFrame, ax: plt.Axes):
 # Drawn from `cccrise-cpdrank`'s seeded starts: fit R2X across starts, each
 # mode's collinearity, and the distinct minima the starts reach.
 
-CP_MODES = {"A": "Condition", "B": "Sender", "C": "Receiver", "D": "LR pair"}
+CPD_MODES = {"A": "Condition", "B": "Sender", "C": "Receiver", "D": "LR pair"}
 KNEEDLE_EDGE = "#e34948"
 #: Whether a start reaches its rank's most common solution -> color, label
 SOLUTION_COLORS = {True: style.CATEGORICAL[0], False: style.COLORS["muted"]}
@@ -1108,7 +1108,7 @@ def rank_axis(ax: plt.Axes, ranks) -> None:
 
 
 def plot_r2x_starts(ax: plt.Axes, dataset: str, rank: int | None = None) -> None:
-    """`plot_r2x_sweep` of `dataset`'s CP sweep."""
+    """`plot_r2x_sweep` of `dataset`'s CPD sweep."""
     plot_r2x_sweep(ax, load_cpd_rank(dataset), rank)
 
 
@@ -1215,12 +1215,12 @@ def plot_start_boxes(
 def plot_collinearity_medians(
     ax: plt.Axes,
     dataset: str,
-    modes: Sequence[str] = tuple(CP_MODES),
+    modes: Sequence[str] = tuple(CPD_MODES),
     rank: int | None = None,
     part: int | None = None,
     key_rank: bool = True,
 ) -> None:
-    """Per CPD rank and mode in `modes` (`CP_MODES` keys), the largest |cosine|
+    """Per CPD rank and mode in `modes` (`CPD_MODES` keys), the largest |cosine|
     between two components: the median over the seeded starts in an
     interquartile-range band, keyed at the lower right with `rank`'s line if
     `key_rank`. `part` is `source_data`'s."""
@@ -1235,8 +1235,8 @@ def plot_collinearity_medians(
             median,
             by_rank.quantile(0.25),
             by_rank.quantile(0.75),
-            style.CATEGORICAL[list(CP_MODES).index(mode)],
-            CP_MODES[mode],
+            style.CATEGORICAL[list(CPD_MODES).index(mode)],
+            CPD_MODES[mode],
             marker="o",
             markersize=style.MARKER_SIZE,
         )
@@ -1251,7 +1251,7 @@ def plot_collinearity_medians(
 def _collinearity_sweep(
     dataset: str, modes: Sequence[str], part: int | None
 ) -> pd.DataFrame:
-    """`dataset`'s CP sweep from rank 2 (one component has no pair), its
+    """`dataset`'s CPD sweep from rank 2 (one component has no pair), its
     `modes`' collinearity saved as source data: the LR pair mode's apart, as
     panels drawing only it share it with those drawing every mode."""
     sweep = load_cpd_rank(dataset)
@@ -1421,7 +1421,7 @@ def plot_association_effect_sizes(
     emphasis_color: str = style.COLORS["emphasis"],
     muted_color: str = style.COLORS["muted"],
 ) -> None:
-    """Eta-squared per CP component for one association, starred where the
+    """Eta-squared per CPD component for one association, starred where the
     adjusted p is below `SIG_ALPHA`. Significant bars are emphasized, or only
     `highlight_component` when given."""
     rows = table.sort_values("Component")
@@ -1614,7 +1614,7 @@ def get_cell_projections(dataset: str) -> anndata.AnnData:
 def plot_component_eigenstate_loadings(
     adata: anndata.AnnData, component: int, ax: plt.Axes, labeled: Sequence[int]
 ) -> None:
-    """A CP component's sender (B) and receiver (C) loading on each RISE
+    """A CPD component's sender (B) and receiver (C) loading on each RISE
     eigenstate, with only the `labeled` eigenstates' ticks labeled."""
     sender, receiver = (np.asarray(adata.uns[k])[:, component - 1] for k in "BC")
     eigenstates = np.arange(1, len(sender) + 1)
@@ -1642,7 +1642,7 @@ def celltype_handles(dataset: str) -> list[Patch]:
 
 
 # =============================================================================
-# Factor matrix heatmaps (CP: Figure 2; RISE: its factor supplement)
+# Factor matrix heatmaps (CPD: Figure 2; RISE: its factor supplement)
 # =============================================================================
 
 # Row labels overlaid on a factor heatmap: below FONT_SIZE_DENSE so the names

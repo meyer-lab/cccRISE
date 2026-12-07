@@ -9,10 +9,10 @@ from tensorly.cp_tensor import CPTensor
 from tensorly.decomposition import parafac
 from tlviz.factor_tools import factor_match_score
 
-from cccrise.ccc_rise import fit_cp, run_ccc_rise_workflow
+from cccrise.ccc_rise import fit_cpd, run_ccc_rise_workflow
 from cccrise.factors import save_ccc_rise_fit
 from cccrise.rank_selection import calculate_r2x
-from cccrise.runners._cli import CP_TOL, RISE_TOL
+from cccrise.runners._cli import CPD_TOL, RISE_TOL
 from cccrise.utils import (
     jackknife_units,
     leave_out_patient,
@@ -38,7 +38,7 @@ from cccrise.validation.stability import (
 )
 
 RISE_RANK = 3
-CP_RANK = 2
+CPD_RANK = 2
 
 
 def _random_factors(dims: tuple[int, ...], rank: int, random_state: int) -> list:
@@ -55,7 +55,7 @@ def _simulate_adata(
 
     Two phenotype strata of equal size, so the stratified condition draw has
     something to stratify within, and three ligand-receptor pairs among six
-    genes so the communication tensor's LR mode is longer than `CP_RANK`.
+    genes so the communication tensor's LR mode is longer than `CPD_RANK`.
     """
     rng = np.random.default_rng(random_state)
     n_cells = n_cond * cells_per_cond
@@ -93,12 +93,12 @@ def _pipeline_kwargs(**overrides: Any) -> dict[str, Any]:
     defaults: dict[str, Any] = {
         "condition_column": "sample",
         "rise_rank": RISE_RANK,
-        "cp_rank": CP_RANK,
+        "cpd_rank": CPD_RANK,
         "group_column": "group",
         "rise_n_iter_max": 10,
-        "cp_n_iter_max": 20,
+        "cpd_n_iter_max": 20,
         "rise_tol": RISE_TOL,
-        "cp_tol": CP_TOL,
+        "cpd_tol": CPD_TOL,
     }
     return {**defaults, **overrides}
 
@@ -186,15 +186,15 @@ def test_relabel_workflow_fit_restores_the_core_numbering(tmp_path):
         _simulate_adata(),
         RISE_RANK,
         _lr_pairs(),
-        cp_rank=CP_RANK,
+        cpd_rank=CPD_RANK,
         condition_column="sample",
         random_state=0,
         keep_tensor=True,
         backend="cpu",
         rise_n_iter_max=10,
-        cp_n_iter_max=20,
+        cpd_n_iter_max=20,
         rise_tol=RISE_TOL,
-        cp_tol=CP_TOL,
+        cpd_tol=CPD_TOL,
     )
     core = tmp_path / "core.nc"
     save_ccc_rise_fit(core, fit["adata"], fit, "sample")
@@ -203,27 +203,27 @@ def test_relabel_workflow_fit_restores_the_core_numbering(tmp_path):
         "Pf2_A": adata.uns["Pf2_A"].copy(),
         "projections": np.asarray(adata.obsm["projections"]).copy(),
         "tensor": fit["tensor"].copy(),
-        "cp_factors": [f.copy() for f in fit["cp_factors"]],
+        "cpd_factors": [f.copy() for f in fit["cpd_factors"]],
     }
 
     # Scramble both stages' numbering the way a separate fit could.
-    rise_p, cp_p = np.arange(RISE_RANK)[::-1], np.arange(CP_RANK)[::-1]
+    rise_p, cpd_p = np.arange(RISE_RANK)[::-1], np.arange(CPD_RANK)[::-1]
     adata.uns["Pf2_A"] = adata.uns["Pf2_A"][:, rise_p]
     adata.uns["Pf2_B"] = adata.uns["Pf2_B"][np.ix_(rise_p, rise_p)]
     adata.uns["Pf2_weights"] = adata.uns["Pf2_weights"][rise_p]
     adata.varm["Pf2_C"] = np.asarray(adata.varm["Pf2_C"])[:, rise_p]
     adata.obsm["projections"] = np.asarray(adata.obsm["projections"])[:, rise_p]
     fit["tensor"] = fit["tensor"][:, rise_p][:, :, rise_p]
-    A, B, C, D = fit["cp_factors"]
-    fit["cp_factors"] = [f[:, cp_p] for f in (A, B[rise_p], C[rise_p], D)]
-    fit["cp_weights"] = fit["cp_weights"][cp_p]
+    A, B, C, D = fit["cpd_factors"]
+    fit["cpd_factors"] = [f[:, cpd_p] for f in (A, B[rise_p], C[rise_p], D)]
+    fit["cpd_weights"] = fit["cpd_weights"][cpd_p]
 
     relabel_workflow_fit(fit, core, "sample")
 
     np.testing.assert_allclose(adata.uns["Pf2_A"], expected["Pf2_A"])
     np.testing.assert_allclose(adata.obsm["projections"], expected["projections"])
     np.testing.assert_allclose(fit["tensor"], expected["tensor"])
-    for got, want in zip(fit["cp_factors"], expected["cp_factors"], strict=True):
+    for got, want in zip(fit["cpd_factors"], expected["cpd_factors"], strict=True):
         np.testing.assert_allclose(got, want)
 
 
@@ -291,9 +291,9 @@ def test_stability_replicates_emits_one_row_per_axis_stage_and_component():
     counts = df.groupby(["Axis", "Stage"]).size()
     # The jackknife runs one replicate per patient, whatever n_replicates says.
     assert counts[(JACKKNIFE_AXIS, STAGE_RISE)] == 6 * RISE_RANK
-    assert counts[(JACKKNIFE_AXIS, STAGE_CPD)] == 6 * CP_RANK
+    assert counts[(JACKKNIFE_AXIS, STAGE_CPD)] == 6 * CPD_RANK
     assert counts[(SEED_AXIS, STAGE_RISE)] == 2 * RISE_RANK
-    assert counts[(SEED_AXIS, STAGE_CPD)] == 2 * CP_RANK
+    assert counts[(SEED_AXIS, STAGE_CPD)] == 2 * CPD_RANK
 
     assert df["FMS"].between(0.0, 1.0 + 1e-9).all()
 
@@ -353,7 +353,7 @@ def test_stability_replicates_carries_the_per_replicate_fit_diagnostics():
     assert cpd["MaxModesCollinear"].notna().all()
     # The diagnostics are replicate-level scalars repeated on each row.
     assert cpd["MaxModesCollinear"].nunique() == 1
-    # RISE rows carry their own R2X but no CP-specific diagnostics.
+    # RISE rows carry their own R2X but no CPD-specific diagnostics.
     rise = df[df["Stage"] == STAGE_RISE]
     assert rise["R2X"].notna().all()
     assert rise["MaxModesCollinear"].isna().all()
@@ -364,15 +364,15 @@ def test_stability_replicates_carries_the_per_replicate_fit_diagnostics():
 # =============================================================================
 
 
-def test_fit_cp_reports_its_own_fit():
-    """`fit_cp` returns factors on the tensor's own modes, their R2X against
+def test_fit_cpd_reports_its_own_fit():
+    """`fit_cpd` returns factors on the tensor's own modes, their R2X against
     the tensor, and their collinearity, whatever device and precision it
     fits in."""
     rng = np.random.default_rng(21)
     tensor = np.abs(rng.random((20, 9, 9, 30)))
 
     for dtype in ("float32", "float64"):
-        weights, factors, r2x, diagnostics = fit_cp(
+        weights, factors, r2x, diagnostics = fit_cpd(
             tensor,
             rank=3,
             n_iter_max=200,
@@ -402,7 +402,7 @@ def test_fit_stability_pipeline_runs_compressed():
         adata.copy(), lr_pairs, **kwargs, random_state=0, compress=True
     )
     assert 0.0 <= fit["r2x_rise"] <= 1.0 + 1e-9
-    assert 0.0 <= fit["r2x_cp"] <= 1.0 + 1e-9
+    assert 0.0 <= fit["r2x_cpd"] <= 1.0 + 1e-9
 
 
 def test_fit_stability_pipeline_accepts_an_explicit_cpu_backend():
@@ -794,7 +794,7 @@ def test_fit_stability_pipeline_runs_the_anova_only_when_given_a_group():
     fit = fit_stability_pipeline(
         adata.copy(), lr_pairs, **_pipeline_kwargs(), random_state=0
     )
-    assert list(fit["anova"]["Component"]) == list(range(1, CP_RANK + 1))
+    assert list(fit["anova"]["Component"]) == list(range(1, CPD_RANK + 1))
     assert set(ANOVA_COLUMNS).issubset(fit["anova"].columns)
     assert fit["anova_data"].n_obs == adata.n_obs
 

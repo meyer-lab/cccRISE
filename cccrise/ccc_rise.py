@@ -19,17 +19,17 @@ from .import_data import (
     iter_condition_matrices,
 )
 from .rank_selection import (
-    CP_DTYPE,
-    CP_FIT_OPTIONS,
+    CPD_DTYPE,
+    CPD_FIT_OPTIONS,
     Factors,
     calculate_r2x,
     cpd_component_collinearity,
-    fit_cp_on_device,
+    fit_cpd_on_device,
 )
 
 #: PARAFAC2 options every CCC-RISE fit uses, including `bicv` in `run_rise_rank`.
 RISE_FIT_OPTIONS: dict[str, Any] = {"normalize_slices": True, "fix_B_identity": True}
-#: RISE compression options for runs with `compress=True` (CP is never
+#: RISE compression options for runs with `compress=True` (CPD is never
 #: compressed). parafac2's default, passed explicitly so `fit_rise` and `bicv`
 #: (`compression_kwarg`, which must be non-empty for `bicv` to compress once
 #: per fold) provably match.
@@ -194,7 +194,7 @@ def calc_communication_score(
     return interaction_tensor, filtered_lr_pairs
 
 
-def validate_cp_rank(cp_rank: int, tensor_shape: tuple[int, ...]) -> None:
+def validate_cpd_rank(cpd_rank: int, tensor_shape: tuple[int, ...]) -> None:
     """Reject a CPD rank larger than the smallest mode of the tensor.
 
     Above that rank, the SVD initialization in tensorly runs a full SVD of a
@@ -207,14 +207,14 @@ def validate_cp_rank(cp_rank: int, tensor_shape: tuple[int, ...]) -> None:
     Raises
     ------
     ValueError
-        If `cp_rank` exceeds the smallest mode of `tensor_shape`.
+        If `cpd_rank` exceeds the smallest mode of `tensor_shape`.
     """
     smallest_mode = min(tensor_shape)
-    if cp_rank > smallest_mode:
+    if cpd_rank > smallest_mode:
         raise ValueError(
-            f"cp_rank={cp_rank} exceeds the smallest mode of the communication "
+            f"cpd_rank={cpd_rank} exceeds the smallest mode of the communication "
             f"tensor (shape {tuple(tensor_shape)}, smallest mode {smallest_mode}). "
-            f"Use cp_rank <= {smallest_mode}, or raise the binding mode -- for "
+            f"Use cpd_rank <= {smallest_mode}, or raise the binding mode -- for "
             "the communication tensor that means more conditions or a larger "
             "rise_rank."
         )
@@ -224,7 +224,7 @@ def run_ccc_rise_workflow(
     adata: anndata.AnnData,
     rise_rank: int,
     lr_pairs: pd.DataFrame,
-    cp_rank: int | None = None,
+    cpd_rank: int | None = None,
     condition_column: str = "sample",
     random_state: int | None = None,
     complex_sep: str | None = "&",
@@ -232,21 +232,21 @@ def run_ccc_rise_workflow(
     hill_k: float = 0.5,
     backend: str | None = None,
     compress: bool = False,
-    cp_device: str | None = None,
-    cp_dtype: str = CP_DTYPE,
+    cpd_device: str | None = None,
+    cpd_dtype: str = CPD_DTYPE,
     doEmbedding: bool = False,
     keep_tensor: bool = False,
     *,
     rise_n_iter_max: int,
-    cp_n_iter_max: int,
+    cpd_n_iter_max: int,
     rise_tol: float,
-    cp_tol: float,
+    cpd_tol: float,
 ) -> dict[str, Any]:
     """Run CCC-RISE on prepared single-cell data.
 
     RISE projects the cells onto eigen-states (`fit_rise`). The function then
     scores LR communication between eigen-states to build the communication
-    tensor. Finally, CPD decomposes the tensor into components (`fit_ccc_cp`).
+    tensor. Finally, CPD decomposes the tensor into components (`fit_ccc_cpd`).
 
     The results are written into `adata`, so pass a copy to keep the input
     unchanged. ``uns`` gets the RISE factors, the CPD factors ``A`` to ``D``,
@@ -263,7 +263,7 @@ def run_ccc_rise_workflow(
         Number of eigen-states.
     lr_pairs : pd.DataFrame
         LR pairs to score, with ``ligand`` and ``receptor`` columns.
-    cp_rank : int, optional
+    cpd_rank : int, optional
         Number of CPD components. Defaults to `rise_rank`.
     condition_column : str, default="sample"
         Column of ``adata.obs`` that holds each cell's condition.
@@ -282,29 +282,29 @@ def run_ccc_rise_workflow(
     compress : bool, default=False
         Fit RISE in a compressed gene and cell subspace (see `fit_rise`). CPD
         is never compressed.
-    cp_device : str, optional
+    cpd_device : str, optional
         Device of the CPD fit ('gpu' or 'cpu'). If None, the GPU is used when
         there is one.
-    cp_dtype : str, default='float32'
+    cpd_dtype : str, default='float32'
         Precision of the CPD fit ('float32' or 'float64').
     doEmbedding : bool, default=False
         Fit a PaCMAP embedding of the RISE projections.
     keep_tensor : bool, default=False
         Return the communication tensor.
-    rise_n_iter_max, cp_n_iter_max : int
+    rise_n_iter_max, cpd_n_iter_max : int
         Maximum iterations of the RISE and CPD fits.
-    rise_tol, cp_tol : float
+    rise_tol, cpd_tol : float
         Convergence tolerances of the RISE and CPD fits.
 
     Returns
     -------
     dict[str, Any]
         The fit, with keys ``adata``, ``tensor`` (None unless `keep_tensor`),
-        ``filtered_lr_pairs``, ``cp_weights``, ``cp_factors``, ``r2x_rise``,
-        ``r2x_cp``, and ``diagnostics``. ``cp_factors`` lists the condition,
+        ``filtered_lr_pairs``, ``cpd_weights``, ``cpd_factors``, ``r2x_rise``,
+        ``r2x_cpd``, and ``diagnostics``. ``cpd_factors`` lists the condition,
         sender, receiver, and LR pair factors, standardized as in
         `standardize_cc_pf2`. ``diagnostics`` reports CPD component
-        collinearity (see `fit_cp`).
+        collinearity (see `fit_cpd`).
     """
     adata = add_cond_idxs(adata, condition_column)
     adata, r2x_rise = fit_rise(
@@ -316,26 +316,26 @@ def run_ccc_rise_workflow(
         backend=backend,
         compress=compress,
     )
-    fit = fit_ccc_cp(
+    fit = fit_ccc_cpd(
         adata,
         lr_pairs,
-        cp_rank if cp_rank is not None else rise_rank,
+        cpd_rank if cpd_rank is not None else rise_rank,
         complex_sep=complex_sep,
         communication_score=communication_score,
         hill_k=hill_k,
         random_state=random_state,
-        cp_device=cp_device,
-        cp_dtype=cp_dtype,
-        cp_n_iter_max=cp_n_iter_max,
-        cp_tol=cp_tol,
+        cpd_device=cpd_device,
+        cpd_dtype=cpd_dtype,
+        cpd_n_iter_max=cpd_n_iter_max,
+        cpd_tol=cpd_tol,
     )
-    cp_weights, cp_factors = fit["cp_weights"], fit["cp_factors"]
+    cpd_weights, cpd_factors = fit["cpd_weights"], fit["cpd_factors"]
     adata = save_ccc_rise_results(
-        adata, cp_factors, cp_weights, fit["filtered_lr_pairs"]
+        adata, cpd_factors, cpd_weights, fit["filtered_lr_pairs"]
     )
-    adata.uns["r2x"] = fit["r2x_cp"]
+    adata.uns["r2x"] = fit["r2x_cpd"]
     adata = add_cell_embeddings(
-        adata, cp_factors[1], cp_factors[2], doEmbedding, random_state
+        adata, cpd_factors[1], cpd_factors[2], doEmbedding, random_state
     )
     return fit | {
         "adata": adata,
@@ -344,19 +344,19 @@ def run_ccc_rise_workflow(
     }
 
 
-def fit_ccc_cp(
+def fit_ccc_cpd(
     adata: anndata.AnnData,
     lr_pairs: pd.DataFrame,
-    cp_rank: int,
+    cpd_rank: int,
     complex_sep: str | None = "&",
     communication_score: str = "expression_product",
     hill_k: float = 0.5,
     random_state: int | None = None,
-    cp_device: str | None = None,
-    cp_dtype: str = CP_DTYPE,
+    cpd_device: str | None = None,
+    cpd_dtype: str = CPD_DTYPE,
     *,
-    cp_n_iter_max: int,
-    cp_tol: float,
+    cpd_n_iter_max: int,
+    cpd_tol: float,
 ) -> dict[str, Any]:
     """Build the communication tensor from a RISE fit and decompose it by CPD.
 
@@ -367,8 +367,8 @@ def fit_ccc_cp(
     Returns
     -------
     dict[str, Any]
-        The fit, with keys ``tensor``, ``filtered_lr_pairs``, ``cp_weights``,
-        ``cp_factors``, ``r2x_cp``, and ``diagnostics`` (see `fit_cp`).
+        The fit, with keys ``tensor``, ``filtered_lr_pairs``, ``cpd_weights``,
+        ``cpd_factors``, ``r2x_cpd``, and ``diagnostics`` (see `fit_cpd`).
     """
     tensor, filtered_lr_pairs = calculate_interaction_tensor(
         adata,
@@ -377,21 +377,21 @@ def fit_ccc_cp(
         communication_score=communication_score,
         hill_k=hill_k,
     )
-    cp_weights, cp_factors, r2x_cp, diagnostics = fit_cp(
+    cpd_weights, cpd_factors, r2x_cpd, diagnostics = fit_cpd(
         tensor,
-        cp_rank,
-        n_iter_max=cp_n_iter_max,
-        tol=cp_tol,
+        cpd_rank,
+        n_iter_max=cpd_n_iter_max,
+        tol=cpd_tol,
         random_state=random_state,
-        device=cp_device,
-        dtype=cp_dtype,
+        device=cpd_device,
+        dtype=cpd_dtype,
     )
     return {
         "tensor": tensor,
         "filtered_lr_pairs": filtered_lr_pairs,
-        "cp_weights": cp_weights,
-        "cp_factors": cp_factors,
-        "r2x_cp": r2x_cp,
+        "cpd_weights": cpd_weights,
+        "cpd_factors": cpd_factors,
+        "r2x_cpd": r2x_cpd,
         "diagnostics": diagnostics,
     }
 
@@ -526,18 +526,18 @@ def calculate_interaction_tensor(
     )
 
 
-def fit_cp(
+def fit_cpd(
     tensor: np.ndarray,
     rank: int,
     n_iter_max: int,
     tol: float,
     random_state: int | None = None,
     device: str | None = None,
-    dtype: str = CP_DTYPE,
+    dtype: str = CPD_DTYPE,
 ) -> tuple[np.ndarray, Factors, float, dict[str, Any]]:
     """Decompose a communication tensor by CPD at one rank.
 
-    CPD is fit with `CP_FIT_OPTIONS`, and the factors are then standardized
+    CPD is fit with `CPD_FIT_OPTIONS`, and the factors are then standardized
     by `standardize_cc_pf2`.
 
     Parameters
@@ -546,7 +546,7 @@ def fit_cp(
         The communication tensor.
     rank : int
         Number of components. It cannot exceed the smallest mode of `tensor`
-        (see `validate_cp_rank`).
+        (see `validate_cpd_rank`).
     n_iter_max : int
         Maximum iterations.
     tol : float
@@ -572,8 +572,8 @@ def fit_cp(
         ``MaxModesCollinear`` and ``WorstPairCanceling`` (see
         `rank_selection.cpd_component_collinearity`).
     """
-    validate_cp_rank(rank, tensor.shape)
-    weights, factors = fit_cp_on_device(
+    validate_cpd_rank(rank, tensor.shape)
+    weights, factors = fit_cpd_on_device(
         tensor,
         rank,
         device,
@@ -581,7 +581,7 @@ def fit_cp(
         n_iter_max=n_iter_max,
         tol=tol,
         random_state=random_state,
-        **CP_FIT_OPTIONS,
+        **CPD_FIT_OPTIONS,
     )
     diagnostics = _cpd_diagnostics(weights, factors, rank)
     r2x = calculate_r2x(weights, factors, tensor)
@@ -592,7 +592,7 @@ def fit_cp(
 def _cpd_diagnostics(
     weights: np.ndarray, factors: Factors, rank: int
 ) -> dict[str, Any]:
-    """CP fit collinearity at the fixed rank.
+    """CPD fit collinearity at the fixed rank.
 
     Lets a wide replicate spread traceable to a degenerate fit be told apart
     from genuine component instability.

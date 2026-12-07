@@ -6,9 +6,9 @@
 # the command that writes it with this repository's code.
 
 shared:
-  cp_device: auto
-  cp_dtype: float32
-  cp_backend: cupy
+  cpd_device: auto
+  cpd_dtype: float32
+  cpd_backend: cupy
 files:
   pb_rank_alad_coarse.parquet:
     sha256: ae18a70c4e5fb286e79c61c08f8c23be1a6529ae8e5107c5377c59c46d2ffd70
@@ -41,7 +41,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7, 8]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -100,7 +100,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -150,7 +150,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -247,7 +247,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -288,7 +288,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7, 8]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -347,7 +347,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -397,7 +397,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -494,7 +494,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true

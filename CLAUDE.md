@@ -125,7 +125,7 @@ standard Python package docs.
 
 **Example**
 
-- Before: "Write a CCC-RISE fit (a RISE-fit AnnData and a `fit_ccc_cp` /
+- Before: "Write a CCC-RISE fit (a RISE-fit AnnData and a `fit_ccc_cpd` /
   `run_ccc_rise_workflow` result) as the factors file
   `load_factors_to_anndata` reads."
 - After: "Save a CCC-RISE fit to a NetCDF factors file. Pass the AnnData the

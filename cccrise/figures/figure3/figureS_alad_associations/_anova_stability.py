@@ -1,7 +1,7 @@
-"""The jackknifed CP component--outcome ANOVA this figure plots, from
+"""The jackknifed CPD component--outcome ANOVA this figure plots, from
 ``uv run cccrise-stability``.
 
-Every jackknife replicate leaves one patient out, refits RISE and CP, matches
+Every jackknife replicate leaves one patient out, refits RISE and CPD, matches
 its components back onto the full-cohort reference by the CPD factor match
 score, and records their ANOVA statistics, so every component's effect size
 comes with a leave-one-patient-out distribution. Components keep the

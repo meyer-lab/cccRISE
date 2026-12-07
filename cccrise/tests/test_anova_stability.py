@@ -461,7 +461,7 @@ def test_run_saved_factors_anova_and_multiple_associations():
         association_name="Control vs Declined",
     )
     assert isinstance(df, pd.DataFrame)
-    assert len(df) == ds.sizes["cp_component"]
+    assert len(df) == ds.sizes["cpd_component"]
     assert df["Association"].iloc[0] == "Control vs Declined"
     assert {
         "Component",
@@ -500,7 +500,7 @@ def test_run_saved_factors_anova_and_multiple_associations():
         associations=associations_config,
         global_correction=True,
     )
-    assert len(multi_df) == 2 * ds.sizes["cp_component"]
+    assert len(multi_df) == 2 * ds.sizes["cpd_component"]
     assert set(multi_df["Association"]) == {"Control vs. ALAD", "Control vs. Declined"}
 
     # Test summary heatmap

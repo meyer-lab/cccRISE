@@ -1,4 +1,4 @@
-"""tensorly's masked non-negative CP, built a block of first-mode rows at a time.
+"""tensorly's masked non-negative CPD, built a block of first-mode rows at a time.
 
 With a mask, tensorly's ``non_negative_parafac`` fills the tensor's missing
 entries before every mode update with ``T * M + cp_to_tensor(cp, mask=1 -
@@ -87,7 +87,7 @@ def _gram_product(weights, factors, mode):
 
 
 def _rows(weights, factors, rows):
-    """The CP tensor of the first-mode `rows` slice of (`weights`, `factors`)."""
+    """The CPD of the first-mode `rows` slice of (`weights`, `factors`)."""
     return weights, [factors[0][rows], *factors[1:]]
 
 

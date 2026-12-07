@@ -106,7 +106,7 @@ def run_nichenet(
         raise FileNotFoundError(
             f"{factors_path} not found. Produce it with:\n"
             f"    uv run cccrise-run --dataset {spec.key} "
-            "--rise-rank <N> --cp-rank <M>"
+            "--rise-rank <N> --cpd-rank <M>"
         )
     output_path = output_path or (VALIDATION_DIR / spec.nichenet_scores_filename())
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -168,7 +168,7 @@ def run_nichenet(
         | {
             "factors_path": relpath(factors_path),
             "factors_sha256": sha256_file(factors_path),
-            "cp_rank": len(components),
+            "cpd_rank": len(components),
             "components": components,
             "top_perc": top_perc,
             "de_method": de_method,

@@ -12,7 +12,7 @@ from ... import common, style
 from .. import _common as S
 from ._common import regrouping
 
-#: (association, CP component) pairs drawn
+#: (association, CPD component) pairs drawn
 TESTS = [
     ("CD uninflamed vs. inflamed", 3),
     ("CD uninflamed vs. inflamed", 4),
@@ -28,7 +28,7 @@ JITTER = 0.12
 
 
 def plot(axs):
-    table = S.association_table("cp_A")
+    table = S.association_table("cpd_A")
     points = loading_points()
     for ax, (name, k) in zip(axs, TESTS, strict=True):
         rows = points[(points["Association"] == name) & (points["Component"] == k)]
@@ -98,7 +98,7 @@ def levels(spec: dict) -> list[str]:
 
 def loading_points() -> pd.DataFrame:
     """Each drawn test's biopsies: loading and group."""
-    adata = S.condition_adata(S.corrected_loadings("cp_A"))
+    adata = S.condition_adata(S.corrected_loadings("cpd_A"))
     points = pd.concat(
         common.group_loadings(
             adata,

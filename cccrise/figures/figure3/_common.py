@@ -1,5 +1,5 @@
 """Data shared by Figure 3's panels: the ALAD outcome associations tested
-against every CP component and every RISE component, and the fit they are
+against every CPD component and every RISE component, and the fit they are
 tested on."""
 
 import copy
@@ -20,13 +20,13 @@ from .. import common, style
 DATASET = "alad"
 SPEC = DATASETS[DATASET]
 
-# The CP component associated with the 6-month outcome
+# The CPD component associated with the 6-month outcome
 COMPONENT = 5
-# The RISE eigen-state `COMPONENT`'s cp_B and cp_C both load on alone
+# The RISE eigen-state `COMPONENT`'s cpd_B and cpd_C both load on alone
 EIGENSTATE = 16
 OUTCOME = "6-Month Outcome (4-Way)"
 
-#: Outcome associations tested against every CP component: `name` labels the
+#: Outcome associations tested against every CPD component: `name` labels the
 #: row, `group_column` is the condition-level `obs` column, and the optional
 #: `levels` / `mapping` / `control_label` / `other_label` regroup it (see
 #: `anova.prepare_group_labels`).
@@ -127,7 +127,7 @@ def factors_adata() -> anndata.AnnData:
 
 @cache
 def association_table() -> pd.DataFrame:
-    """ANOVA of every CP component against every association, FDR-corrected
+    """ANOVA of every CPD component against every association, FDR-corrected
     across all associations and components."""
     return run_multiple_factors_anova(
         factors_adata(),
@@ -155,7 +155,7 @@ def condition_obs() -> pd.DataFrame:
 @cache
 def rise_association_table() -> pd.DataFrame:
     """ANOVA of every RISE component's condition factor (`pf2_A`) against
-    every association, as `association_table` tests the CP components,
+    every association, as `association_table` tests the CPD components,
     FDR-corrected across all associations and components."""
     pf2_A = load_factors_netcdf(SPEC.factors_path())["pf2_A"]
     # `get_sample_to_group` orders labels by `np.unique`, so pf2_A rows must too

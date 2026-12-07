@@ -14,19 +14,19 @@ celltype_key: broad_cell_type
 group_key: ALADstatus
 factors_file: bal_alad_factors.nc
 rise_rank: 17
-canonical_cp_rank: 6
-cp_ranks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+canonical_cpd_rank: 6
+cpd_ranks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
 n_starts: 10
 start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-cp_n_iter_max: 4000
-cp_tol: 1.0e-12
-cp_fit_options:
+cpd_n_iter_max: 4000
+cpd_tol: 1.0e-12
+cpd_fit_options:
   init: svd
   svd: randomized_svd
   normalize_factors: true
-cp_device: auto
-cp_backend: cupy
-cp_dtype: float32
+cpd_device: auto
+cpd_backend: cupy
+cpd_dtype: float32
 imputation_repeats: 0
 imputation_options:
   n_folds: 10

@@ -9,12 +9,12 @@ from cccrise.utils import celltype_component_association
 
 def test_celltype_component_association():
     """A cell type loaded on one component should top that component under every stat."""
-    n_per_type, cp_rank = 50, 3
+    n_per_type, cpd_rank = 50, 3
     celltypes = ["A_cells", "B_cells", "C_cells"]
     rng = np.random.default_rng(0)
 
-    sc_B = rng.uniform(0.0, 0.01, size=(n_per_type * len(celltypes), cp_rank))
-    rc_C = rng.uniform(0.0, 0.01, size=(n_per_type * len(celltypes), cp_rank))
+    sc_B = rng.uniform(0.0, 0.01, size=(n_per_type * len(celltypes), cpd_rank))
+    rc_C = rng.uniform(0.0, 0.01, size=(n_per_type * len(celltypes), cpd_rank))
     # B_cells are strong senders on component 2, C_cells strong receivers on component 3
     sc_B[n_per_type : 2 * n_per_type, 1] += 1.0
     rc_C[2 * n_per_type :, 2] += 1.0
@@ -38,7 +38,7 @@ def test_celltype_component_association():
             adata, factor_type="receiver", stat=stat, top_perc=25
         )
 
-        assert sender.shape == (len(celltypes), cp_rank)
+        assert sender.shape == (len(celltypes), cpd_rank)
         assert list(sender.index) == celltypes
         assert list(sender.columns) == [1, 2, 3]
         assert np.isfinite(sender.to_numpy()).all()

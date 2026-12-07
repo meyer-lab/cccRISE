@@ -26,6 +26,13 @@ CELL_IDS_ATTR = "cell_ids_sha256"
 #: Every factors file loaded in this process, so a figure build can record
 #: the fits its panels plot
 LOADED_PATHS: set[Path] = set()
+#: Pre-rename (``cp``) names of factors-file variables and attributes, which
+#: the committed, released, and user-saved factors files still use
+LEGACY_NAMES = {
+    **{f"cp_{n}": f"cpd_{n}" for n in ("A", "B", "C", "D", "weights", "component")},
+    "cp_rank": "cpd_rank",
+    "r2x_cp": "r2x_cpd",
+}
 
 
 def _resolve_lr_symbols(
@@ -89,7 +96,7 @@ def factors_to_xarray(
     gene_names: list[str] | np.ndarray | None = None,
     pf2_factors: list[np.ndarray] | None = None,
     pf2_weights: np.ndarray | None = None,
-    r2x_cp: float | None = None,
+    r2x_cpd: float | None = None,
     r2x_pf2: float | None = None,
     attrs: dict[str, Any] | None = None,
 ) -> xr.Dataset:
@@ -116,7 +123,7 @@ def factors_to_xarray(
         The RISE factors ``Pf2_A``, ``Pf2_B``, and ``Pf2_C``.
     pf2_weights : np.ndarray, optional
         RISE component weights.
-    r2x_cp : float, optional
+    r2x_cpd : float, optional
         R²X of the CPD fit.
     r2x_pf2 : float, optional
         R²X of the RISE fit.
@@ -133,32 +140,32 @@ def factors_to_xarray(
 
     condition_names = np.asarray(condition_names)
     rise_rank = cpd_factors[1].shape[0]
-    cp_rank = cpd_factors[0].shape[1]
+    cpd_rank = cpd_factors[0].shape[1]
 
     data_vars: dict[str, tuple[list[str], np.ndarray]] = {
-        "cp_A": (
-            ["condition", "cp_component"],
+        "cpd_A": (
+            ["condition", "cpd_component"],
             np.asarray(cpd_factors[0], dtype=np.float32),
         ),
-        "cp_B": (
-            ["rise_component", "cp_component"],
+        "cpd_B": (
+            ["rise_component", "cpd_component"],
             np.asarray(cpd_factors[1], dtype=np.float32),
         ),
-        "cp_C": (
-            ["rise_component", "cp_component"],
+        "cpd_C": (
+            ["rise_component", "cpd_component"],
             np.asarray(cpd_factors[2], dtype=np.float32),
         ),
-        "cp_D": (
-            ["lr_pair", "cp_component"],
+        "cpd_D": (
+            ["lr_pair", "cpd_component"],
             np.asarray(cpd_factors[3], dtype=np.float32),
         ),
-        "cp_weights": (["cp_component"], np.asarray(cpd_weights, dtype=np.float32)),
+        "cpd_weights": (["cpd_component"], np.asarray(cpd_weights, dtype=np.float32)),
     }
 
     coords: dict[str, Any] = {
         "condition": condition_names,
         "rise_component": np.arange(1, rise_rank + 1),
-        "cp_component": np.arange(1, cp_rank + 1),
+        "cpd_component": np.arange(1, cpd_rank + 1),
         "lr_pair": lr_symbols,
     }
 
@@ -169,10 +176,10 @@ def factors_to_xarray(
 
     ds_attrs = {
         "rise_rank": rise_rank,
-        "cp_rank": cp_rank,
+        "cpd_rank": cpd_rank,
     }
-    if r2x_cp is not None:
-        ds_attrs["r2x_cp"] = float(r2x_cp)
+    if r2x_cpd is not None:
+        ds_attrs["r2x_cpd"] = float(r2x_cpd)
     if r2x_pf2 is not None:
         ds_attrs["r2x_pf2"] = float(r2x_pf2)
     if attrs is not None:
@@ -215,13 +222,16 @@ def load_factors_netcdf(filepath: str | Path) -> xr.Dataset:
     into memory, so you can overwrite the file afterwards.
     """
     LOADED_PATHS.add(Path(filepath).resolve())
-    return xr.load_dataset(Path(filepath), engine="h5netcdf")
+    ds = xr.load_dataset(Path(filepath), engine="h5netcdf")
+    ds = ds.rename({k: v for k, v in LEGACY_NAMES.items() if k in ds.variables})
+    ds.attrs = {LEGACY_NAMES.get(k, k): v for k, v in ds.attrs.items()}
+    return ds
 
 
 def save_ccc_rise_fit(
     path: str | Path,
     adata: anndata.AnnData,
-    cp_fit: dict[str, Any],
+    cpd_fit: dict[str, Any],
     condition_column: str,
     attrs: dict[str, Any] | None = None,
 ) -> None:
@@ -242,8 +252,8 @@ def save_ccc_rise_fit(
         Destination NetCDF file.
     adata : anndata.AnnData
         The data after the fit, from `run_ccc_rise_workflow` or `fit_rise`.
-    cp_fit : dict[str, Any]
-        The dict returned by `run_ccc_rise_workflow` or `fit_ccc_cp` on
+    cpd_fit : dict[str, Any]
+        The dict returned by `run_ccc_rise_workflow` or `fit_ccc_cpd` on
         `adata`.
     condition_column : str
         Column of ``adata.obs`` that holds each cell's condition.
@@ -251,9 +261,9 @@ def save_ccc_rise_fit(
         Extra attributes to store, e.g., the dataset name or `complex_sep`.
     """
     ds = factors_to_xarray(
-        cpd_factors=cp_fit["cp_factors"],
-        cpd_weights=cp_fit["cp_weights"],
-        filtered_lr_pairs=cp_fit["filtered_lr_pairs"],
+        cpd_factors=cpd_fit["cpd_factors"],
+        cpd_weights=cpd_fit["cpd_weights"],
+        filtered_lr_pairs=cpd_fit["filtered_lr_pairs"],
         # The row order `add_cond_idxs` gave the fit's condition mode
         condition_names=np.unique(adata.obs[condition_column].unique()),
         gene_names=list(adata.var_names),
@@ -263,7 +273,7 @@ def save_ccc_rise_fit(
             np.asarray(adata.varm["Pf2_C"]),
         ],
         pf2_weights=adata.uns["Pf2_weights"],
-        r2x_cp=cp_fit["r2x_cp"],
+        r2x_cpd=cpd_fit["r2x_cpd"],
         r2x_pf2=adata.uns["r2x_pf2"],
         attrs={"condition_key": condition_column} | (attrs or {}),
     )
@@ -375,13 +385,13 @@ def compute_cell_projections(
     return projections
 
 
-def _add_cp_factors(out: anndata.AnnData, factors_ds: xr.Dataset) -> anndata.AnnData:
-    """CP factors, weights, LR-pair labels and R2X into `out.uns`."""
+def _add_cpd_factors(out: anndata.AnnData, factors_ds: xr.Dataset) -> anndata.AnnData:
+    """CPD factors, weights, LR-pair labels and R2X into `out.uns`."""
     for key in "ABCD":
-        out.uns[key] = factors_ds[f"cp_{key}"].values
-    out.uns["weights"] = factors_ds["cp_weights"].values
+        out.uns[key] = factors_ds[f"cpd_{key}"].values
+    out.uns["weights"] = factors_ds["cpd_weights"].values
     out.uns["lr_pairs"] = factors_ds.coords["lr_pair"].values
-    out.uns["r2x"] = float(factors_ds.attrs.get("r2x_cp", 0.0))
+    out.uns["r2x"] = float(factors_ds.attrs.get("r2x_cpd", 0.0))
     return out
 
 
@@ -435,9 +445,9 @@ def load_factors_to_anndata(
             obs=pd.DataFrame({cond_key: conditions}, index=conditions),
             shape=(len(conditions), 0),
         )
-        return _add_cp_factors(out, factors_ds)
+        return _add_cpd_factors(out, factors_ds)
 
-    out = add_cond_idxs(_add_cp_factors(adata.copy(), factors_ds), cond_key)
+    out = add_cond_idxs(_add_cpd_factors(adata.copy(), factors_ds), cond_key)
 
     # Subset `adata` to the fit's genes when it holds them all
     ds_genes = factors_ds.coords["gene"].values
@@ -450,8 +460,8 @@ def load_factors_to_anndata(
     has_pacmap = "cell_pacmap" in factors_ds
     out = add_cell_embeddings(
         out,
-        factors_ds["cp_B"].values,
-        factors_ds["cp_C"].values,
+        factors_ds["cpd_B"].values,
+        factors_ds["cpd_C"].values,
         do_embedding and not has_pacmap,
         random_state,
     )

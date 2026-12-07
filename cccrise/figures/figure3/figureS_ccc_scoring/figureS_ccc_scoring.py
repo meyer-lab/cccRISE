@@ -1,5 +1,5 @@
 """Supplementary figure: CCC-RISE across the four communication scores --
-how closely each alternate score's CP components match the default's, and
+how closely each alternate score's CPD components match the default's, and
 what each component represents under each score."""
 
 from string import ascii_uppercase
@@ -19,7 +19,7 @@ LAYOUT = [
     ["factor_match"],
     ["interpretation"],
 ]
-# mm per row; the interpretation grid needs ~30 mm per CP component.
+# mm per row; the interpretation grid needs ~30 mm per CPD component.
 ROW_HEIGHTS = [43, 184]
 KEY_SPACE = 6  # mm between A-B's letters and axes, for the methods' legend
 # Panels whose second axes (and those right of it) get a letter of their own

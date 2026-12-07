@@ -23,7 +23,7 @@ recorded in its folder's ``provenance.yaml`` (`provenance.record_output`):
   and precision, for at most `methods.TC2C_N_ITER_MAX` iterations, up to the
   dataset and labelling's `methods.TC2C_UPPER_RANKS`. ``--tc2c-block-rows``
   builds each masked fit that many sample rows at a time
-  (`blocked_cp.blocked_non_negative_parafac`: tensorly's updates, up to
+  (`blocked_cpd.blocked_non_negative_parafac`: tensorly's updates, up to
   summation order), which IBD's fine tensor needs on a 24 GB GPU.
 - **stac** (STACCato): ``rank_selection/stac_shares_*`` (each mode's
   eigenvalue shares) and ``fits/stac_*`` at the 1% core.
@@ -33,7 +33,7 @@ Usage:
     uv run cccrise-comparators --dataset alad
     uv run cccrise-comparators --dataset alad --methods pb --pb-rank coarse=4
     uv run cccrise-comparators --dataset alad --methods tc2c --tc2c-from-sweep
-    uv run cccrise-comparators --dataset alad --methods tc2c --cp-device cpu --workers 10
+    uv run cccrise-comparators --dataset alad --methods tc2c --cpd-device cpu --workers 10
     uv run cccrise-comparators --dataset ibd --labellings fine --methods tc2c --tc2c-block-rows 8
 """
 
@@ -44,7 +44,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from ..ccc_rise import CP_DTYPE, CP_FIT_OPTIONS
+from ..ccc_rise import CPD_DTYPE, CPD_FIT_OPTIONS
 from ..comparators import methods
 from ..comparators.tensors import (
     PooledTensor,
@@ -56,16 +56,16 @@ from ..factors import load_factors_netcdf
 from ..import_data import import_ligand_receptor_pairs
 from ..rank_selection import (
     distinct_minima,
-    fit_cp_on_device,
+    fit_cpd_on_device,
     start_agreement,
     start_sweep,
 )
 from ._cli import (
-    CP_N_ITER_MAX,
-    CP_TOL,
-    add_cp_device_arguments,
+    CPD_N_ITER_MAX,
+    CPD_TOL,
+    add_cpd_device_arguments,
     add_dataset_argument,
-    cp_device_metadata,
+    cpd_device_metadata,
     dataset_metadata,
     parse_command,
     resolve_dataset,
@@ -133,7 +133,7 @@ def run_pb(
         "settings": {
             "ranks": ranks,
             "start_seeds": seeds,
-            "cp_fit_options": CP_FIT_OPTIONS,
+            "cpd_fit_options": CPD_FIT_OPTIONS,
             **fit_kwargs,
         }
     }
@@ -144,8 +144,8 @@ def run_pb(
         return out
     out["settings"]["rank"] = rank
     out["settings"]["fit_seed"] = seed = fmax_best_seed(sweep, rank)
-    weights, factors = fit_cp_on_device(
-        pooled.values, rank, random_state=seed, **fit_kwargs, **CP_FIT_OPTIONS
+    weights, factors = fit_cpd_on_device(
+        pooled.values, rank, random_state=seed, **fit_kwargs, **CPD_FIT_OPTIONS
     )
     out["fit"] = methods.fit_dataset(pooled, factors, weights, rank=str(rank))
     return out
@@ -299,8 +299,8 @@ def run_comparators(
     labellings,
     method_names,
     pb_ranks: dict[str, int],
-    cp_device: str | None = None,
-    cp_dtype: str = CP_DTYPE,
+    cpd_device: str | None = None,
+    cpd_dtype: str = CPD_DTYPE,
     random_state: int = 42,
     tc2c_from_sweep: bool = False,
     workers: int = 1,
@@ -318,15 +318,15 @@ def run_comparators(
     adata = spec.load()
     lr_pairs = import_ligand_receptor_pairs()
     fit_kwargs = {
-        "n_iter_max": CP_N_ITER_MAX,
-        "tol": CP_TOL,
-        "device": cp_device,
-        "dtype": cp_dtype,
+        "n_iter_max": CPD_N_ITER_MAX,
+        "tol": CPD_TOL,
+        "device": cpd_device,
+        "dtype": cpd_dtype,
     }
     tc2c_kwargs = fit_kwargs | {"n_iter_max": methods.TC2C_N_ITER_MAX}
     if tc2c_block_rows is not None:
         tc2c_kwargs["block_rows"] = tc2c_block_rows
-    head = dataset_metadata(spec) | cp_device_metadata(cp_device, cp_dtype)
+    head = dataset_metadata(spec) | cpd_device_metadata(cpd_device, cpd_dtype)
     for labelling in labellings:
         pooled = labelled_tensors(adata, spec, labelling, lr_pairs)
         for method in method_names:
@@ -386,7 +386,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="LABELLING=RANK",
         help="Write pseudobulk CPD's fit at this rank (no sweeps run).",
     )
-    add_cp_device_arguments(parser)
+    add_cpd_device_arguments(parser)
     parser.add_argument(
         "--tc2c-from-sweep",
         action="store_true",
@@ -397,7 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=1,
         help="Processes sharing Tensor-cell2cell's elbow fits (default 1). Pays on "
-        "small tensors, best with --cp-device cpu; each worker uses the BLAS "
+        "small tensors, best with --cpd-device cpu; each worker uses the BLAS "
         "threads set in the environment.",
     )
     parser.add_argument(
@@ -422,8 +422,8 @@ def main(argv: list[str] | None = None) -> None:
         args.labellings or list(pb_ranks) or list(spec.labellings),
         args.methods,
         pb_ranks,
-        cp_device=args.cp_device,
-        cp_dtype=args.cp_dtype,
+        cpd_device=args.cpd_device,
+        cpd_dtype=args.cpd_dtype,
         random_state=args.random_state,
         tc2c_from_sweep=args.tc2c_from_sweep,
         workers=args.workers,

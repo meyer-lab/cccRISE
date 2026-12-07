@@ -33,7 +33,7 @@ def component_tables() -> list[dict[str, pd.DataFrame]]:
     receiver loadings, each method's column from its matched component."""
     columns = {}
     for method in S.ALL_SCORES:
-        factors, lr_pairs = S.cp_factors(method)
+        factors, lr_pairs = S.cpd_factors(method)
         sender, receiver = S.celltype_loadings(method)
         matched = [j for _, j in S.matched_pairs(method)]
         columns[method] = {

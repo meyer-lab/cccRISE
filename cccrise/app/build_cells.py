@@ -114,7 +114,7 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
 #: Smallest cosine between a refit's factor components and the fit's that
 #: `--pacmap-from` accepts
 MIN_REFIT_COSINE = 0.999
-FACTOR_MATRICES = ("pf2_A", "pf2_C", "cp_A", "cp_B", "cp_C", "cp_D")
+FACTOR_MATRICES = ("pf2_A", "pf2_C", "cpd_A", "cpd_B", "cpd_C", "cpd_D")
 
 
 def _refit_pacmap(spec: DatasetSpec, path: Path) -> tuple[np.ndarray, float]:

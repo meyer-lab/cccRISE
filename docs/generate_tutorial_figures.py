@@ -22,7 +22,7 @@ from tutorial_plotting import (
     plot_categorical_scatter,
     plot_celltype_association,
     plot_celltype_points,
-    plot_cp_factor_heatmaps,
+    plot_cpd_factor_heatmaps,
     plot_lr_rank,
     plot_value_pacmap,
 )
@@ -55,15 +55,15 @@ RISE_RANKS = list(range(1, 26))
 BICV_REPEATS = 10
 #: Seeds of the ten starts at each CPD rank, as in the paper's sweep
 #: (`cccrise-cpdrank`). The sweep covers ranks 1 to the RISE rank.
-CP_SEEDS = list(range(SEED, SEED + 10))
+CPD_SEEDS = list(range(SEED, SEED + 10))
 #: Largest |cosine| between two components' LR pair factors that still counts
 #: as distinct components.
 MAX_LR_COSINE = 0.9
 FIT_OPTIONS = {
     "rise_n_iter_max": 300,
-    "cp_n_iter_max": 4000,
+    "cpd_n_iter_max": 4000,
     "rise_tol": 1e-8,
-    "cp_tol": 1e-12,
+    "cpd_tol": 1e-12,
 }
 STATUS = "ALADstatus"
 #: Outcome the components are tested against, the paper's main association
@@ -92,7 +92,7 @@ def save(fig, name: str) -> None:
     plt.close(fig)
 
 
-def select_cp_rank(cp_sweep, minima) -> int:
+def select_cpd_rank(cpd_sweep, minima) -> int:
     """Choose the CPD rank by the paper's rule.
 
     The rule picks the largest rank whose starts all reach one solution. It
@@ -100,8 +100,8 @@ def select_cp_rank(cp_sweep, minima) -> int:
     components with collinear LR pair factors, i.e., |cosine| of at least
     `MAX_LR_COSINE`.
     """
-    agree = minima.query("Order == 1").set_index("Rank")["Starts"] == len(CP_SEEDS)
-    collinear = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= MAX_LR_COSINE
+    agree = minima.query("Order == 1").set_index("Rank")["Starts"] == len(CPD_SEEDS)
+    collinear = cpd_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= MAX_LR_COSINE
     first_collinear = collinear.index[collinear].min() if collinear.any() else np.inf
     return int(agree.index[agree & (agree.index < first_collinear)].max())
 
@@ -109,10 +109,10 @@ def select_cp_rank(cp_sweep, minima) -> int:
 def model_factors(adata: anndata.AnnData, fit: dict) -> dict[str, list]:
     """Collect the RISE and CPD factors of one CCC-RISE fit."""
     rise = [adata.uns["Pf2_A"], adata.uns["Pf2_B"], np.asarray(adata.varm["Pf2_C"])]
-    return {"RISE": rise, "CPD": fit["cp_factors"]}
+    return {"RISE": rise, "CPD": fit["cpd_factors"]}
 
 
-def stability_fms(X, fit, rise_rank, cp_rank, lr_pairs) -> pd.DataFrame:
+def stability_fms(X, fit, rise_rank, cpd_rank, lr_pairs) -> pd.DataFrame:
     """Compute the per-component FMS between `fit` and its refits.
 
     Each stability axis has `N_REPLICATES` refits. The 'seed_only' refits
@@ -132,7 +132,7 @@ def stability_fms(X, fit, rise_rank, cp_rank, lr_pairs) -> pd.DataFrame:
             refit = run_ccc_rise_workflow(
                 adata=data,
                 rise_rank=rise_rank,
-                cp_rank=cp_rank,
+                cpd_rank=cpd_rank,
                 lr_pairs=lr_pairs,
                 condition_column=CONDITION_COLUMN,
                 random_state=replicate_seed(SEED, replicate),
@@ -198,29 +198,29 @@ def main() -> None:
         random_state=SEED,
     )
     tensor, _ = calculate_interaction_tensor(X, lr_pairs)
-    cp_sweep, start_fms = start_sweep(
+    cpd_sweep, start_fms = start_sweep(
         tensor,
         list(range(1, rise_rank + 1)),
-        CP_SEEDS,
-        n_iter_max=FIT_OPTIONS["cp_n_iter_max"],
-        tol=FIT_OPTIONS["cp_tol"],
+        CPD_SEEDS,
+        n_iter_max=FIT_OPTIONS["cpd_n_iter_max"],
+        tol=FIT_OPTIONS["cpd_tol"],
     )
     print(f"CPD rank sweep done after {time.perf_counter() - began:.0f} s", flush=True)
-    minima = distinct_minima(start_fms, cp_sweep.set_index(["Rank", "Seed"])["FitR2X"])
-    cp_rank = select_cp_rank(cp_sweep, minima)
+    minima = distinct_minima(start_fms, cpd_sweep.set_index(["Rank", "Seed"])["FitR2X"])
+    cpd_rank = select_cpd_rank(cpd_sweep, minima)
     fig, ax = plotting.subplots(3, "square")
-    plotting.plot_cpd_fit_r2x(plotting.production_fits(cp_sweep), ax[0], rank=cp_rank)
+    plotting.plot_cpd_fit_r2x(plotting.production_fits(cpd_sweep), ax[0], rank=cpd_rank)
     plotting.plot_start_boxes(
-        ax[1], cp_sweep.query("Rank > 1"), "MaxCosD", minima, rank=cp_rank
+        ax[1], cpd_sweep.query("Rank > 1"), "MaxCosD", minima, rank=cpd_rank
     )
     ax[1].set_ylabel("LR pair max |cosine|")
-    plotting.plot_minima_table(ax[2], minima, rank=cp_rank)
+    plotting.plot_minima_table(ax[2], minima, rank=cpd_rank)
     save(fig, "cpd_rank")
 
     fit = run_ccc_rise_workflow(
         adata=X,
         rise_rank=rise_rank,
-        cp_rank=cp_rank,
+        cpd_rank=cpd_rank,
         lr_pairs=lr_pairs,
         condition_column=CONDITION_COLUMN,
         random_state=SEED,
@@ -229,11 +229,11 @@ def main() -> None:
     )
     X = fit["adata"]
     print(
-        f"RISE rank {rise_rank}, CPD rank {cp_rank}, CPD R²X {fit['r2x_cp']:.3f}. "
+        f"RISE rank {rise_rank}, CPD rank {cpd_rank}, CPD R²X {fit['r2x_cpd']:.3f}. "
         f"CCC-RISE fit done after {time.perf_counter() - began:.0f} s"
     )
 
-    fms = stability_fms(X, fit, rise_rank, cp_rank, lr_pairs)
+    fms = stability_fms(X, fit, rise_rank, cpd_rank, lr_pairs)
     print(
         f"Stability refits done after {time.perf_counter() - began:.0f} s", flush=True
     )
@@ -244,10 +244,10 @@ def main() -> None:
     save(fig, "factor_stability")
 
     fig, axes = plotting.subplots(4, "tall")
-    plot_cp_factor_heatmaps(X, axes, condition_col=CONDITION_COLUMN, lr_weight=0.15)
+    plot_cpd_factor_heatmaps(X, axes, condition_col=CONDITION_COLUMN, lr_weight=0.15)
     for ax, title in zip(axes, ["Condition", "Sender", "Receiver", "LR pair"]):
         ax.set_title(f"{title} factor")
-    save(fig, "cp_factors")
+    save(fig, "cpd_factors")
 
     fig, axes = plotting.subplots(2, "pacmap")
     points = np.asarray(X.obsm["PaCMAP"])

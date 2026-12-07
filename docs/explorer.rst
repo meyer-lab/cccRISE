@@ -50,7 +50,7 @@ A datasets config file describes your fit. Download the example config, :downloa
 1. Fit CCC-RISE as in the :doc:`tutorial`. Save the rank selection sweeps, the prepared cells, and the fit::
 
        save_rank_sweep("results/rise_rank.parquet", rise_sweep)
-       save_rank_sweep("results/cpd_rank.parquet", cp_sweep, rise_rank=rise_rank, start_fms=start_fms)
+       save_rank_sweep("results/cpd_rank.parquet", cpd_sweep, rise_rank=rise_rank, start_fms=start_fms)
 
        adata = prepare_dataset(adata, condition_name="sample", ...)
        adata.write_h5ad("results/my_cohort.h5ad")

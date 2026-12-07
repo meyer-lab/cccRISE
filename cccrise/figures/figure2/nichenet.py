@@ -75,7 +75,7 @@ def plot(axs):
 
 
 def draw(axs, dataset: str) -> None:
-    """`dataset`'s per-ligand target scores per CP component against their
+    """`dataset`'s per-ligand target scores per CPD component against their
     cell-shuffle null."""
     (ax,) = axs
     scores = load_scores(dataset).dropna(subset=["auroc"])

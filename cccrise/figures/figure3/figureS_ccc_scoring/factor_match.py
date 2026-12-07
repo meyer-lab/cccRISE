@@ -17,10 +17,10 @@ def similarity() -> pd.DataFrame:
     """One row per (alternate method, default component): its matched
     component, the match score, and the paired components' sender (B) and
     receiver (C) |cosine| and their mean."""
-    ref, _ = S.cp_factors(S.DEFAULT_SCORE)
+    ref, _ = S.cpd_factors(S.DEFAULT_SCORE)
     frames = []
     for method in S.ALT_SCORES:
-        alt, _ = S.cp_factors(method)
+        alt, _ = S.cpd_factors(method)
         frame = S.match_components(method)[
             ["Component", "MatchedComponent", "MatchScore"]
         ].assign(Method=S.SCORE_LABELS[method])

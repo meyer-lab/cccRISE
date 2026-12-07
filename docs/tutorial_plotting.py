@@ -655,7 +655,7 @@ def plot_ranked_loadings(
     ax.set_xlim(0, len(order) + 1)
 
 
-def plot_cp_factor_heatmaps(
+def plot_cpd_factor_heatmaps(
     adata: anndata.AnnData, axes, condition_col: str, lr_weight: float
 ) -> None:
     """Plot the condition, sender, receiver, and LR pair factors as heatmaps.
@@ -682,7 +682,7 @@ def plot_cp_factor_heatmaps(
     }
     for ax, (loadings, names, ordered) in zip(axes, rows.values(), strict=True):
         order = dominant_order(loadings) if ordered else np.arange(len(loadings))
-        image = plot_factor_heatmap(ax, loadings[order], "CP component")
+        image = plot_factor_heatmap(ax, loadings[order], "CPD component")
         names = np.arange(1, len(loadings) + 1) if names is None else names[order]
         ax.set_yticks(range(len(names)), names)
         # Shrink the labels of long factors (samples, LR pairs) so they don't collide

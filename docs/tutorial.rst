@@ -160,23 +160,23 @@ Fit RISE at the chosen rank and build the communication tensor. Then, fit CPD at
 
     X, _ = fit_rise(X, rise_rank, n_iter_max=300, tolerance=1e-8, random_state=42)
     tensor, _ = calculate_interaction_tensor(X, lr_pairs)
-    cp_sweep, start_fms = start_sweep(
+    cpd_sweep, start_fms = start_sweep(
         tensor, list(range(1, rise_rank + 1)), list(range(42, 52)), n_iter_max=4000, tol=1e-12
     )
-    minima = distinct_minima(start_fms, cp_sweep.set_index(["Rank", "Seed"])["FitR2X"])
+    minima = distinct_minima(start_fms, cpd_sweep.set_index(["Rank", "Seed"])["FitR2X"])
 
 Two conditions dictate the optimal rank. First, the LR pair factors of two components should not be collinear (\|cosine\| of 0.9 or more). Second, every start should reach the same solution. Choose the largest rank that meets both and lies below the first collinear rank::
 
     agree = minima.query("Order == 1").set_index("Rank")["Starts"] == 10
-    collinear = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= 0.9
+    collinear = cpd_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= 0.9
     first_collinear = collinear.index[collinear].min() if collinear.any() else np.inf
-    cp_rank = int(agree.index[agree & (agree.index < first_collinear)].max())
-    save_rank_sweep("cpd_rank.parquet", cp_sweep, rise_rank=rise_rank, start_fms=start_fms)
+    cpd_rank = int(agree.index[agree & (agree.index < first_collinear)].max())
+    save_rank_sweep("cpd_rank.parquet", cpd_sweep, rise_rank=rise_rank, start_fms=start_fms)
 
     fig, ax = plotting.subplots(3, "square")
-    plotting.plot_cpd_fit_r2x(plotting.production_fits(cp_sweep), ax[0], rank=cp_rank)
-    plotting.plot_start_boxes(ax[1], cp_sweep.query("Rank > 1"), "MaxCosD", minima, rank=cp_rank)
-    plotting.plot_minima_table(ax[2], minima, rank=cp_rank)
+    plotting.plot_cpd_fit_r2x(plotting.production_fits(cpd_sweep), ax[0], rank=cpd_rank)
+    plotting.plot_start_boxes(ax[1], cpd_sweep.query("Rank > 1"), "MaxCosD", minima, rank=cpd_rank)
+    plotting.plot_minima_table(ax[2], minima, rank=cpd_rank)
     plt.show()
 
 .. image:: _static/tutorial_images/cpd_rank.png
@@ -201,39 +201,39 @@ With both ranks chosen, run the full workflow. ``run_ccc_rise_workflow`` fits RI
     fit = run_ccc_rise_workflow(
         adata=X,
         rise_rank=rise_rank,
-        cp_rank=cp_rank,
+        cpd_rank=cpd_rank,
         lr_pairs=lr_pairs,
         rise_n_iter_max=300,
-        cp_n_iter_max=4000,
+        cpd_n_iter_max=4000,
         rise_tol=1e-8,
-        cp_tol=1e-12,
+        cpd_tol=1e-12,
         condition_column="dsco_id",
         random_state=42,
         doEmbedding=True,
     )
-    X, r2x = fit["adata"], fit["r2x_cp"]
+    X, r2x = fit["adata"], fit["r2x_cpd"]
 
     print(f"Variance Explained (R²X): {r2x:.4f}")
 
 **Parameters**
 
 - ``adata``: the prepared AnnData.
-- ``rise_rank``, ``cp_rank``: the RISE and CPD ranks. ``cp_rank`` defaults to ``rise_rank``.
+- ``rise_rank``, ``cpd_rank``: the RISE and CPD ranks. ``cpd_rank`` defaults to ``rise_rank``.
 - ``lr_pairs``: the LR pairs to score.
 - ``condition_column``: the condition column in ``obs`` (default ``"sample"``).
-- ``rise_n_iter_max``, ``cp_n_iter_max``, ``rise_tol``, ``cp_tol``: the iteration limits and convergence tolerances of the two fits. These are required.
+- ``rise_n_iter_max``, ``cpd_n_iter_max``, ``rise_tol``, ``cpd_tol``: the iteration limits and convergence tolerances of the two fits. These are required.
 - ``random_state``: the seed for RISE, CPD, and PaCMAP (default None).
 - ``communication_score``, ``hill_k``: the LR scoring function (default ``"expression_product"``) and the constant of the Hill score (used only for ``"hill"``; default 0.5).
 - ``complex_sep``: the separator of complex subunits in ``lr_pairs`` (default ``"&"``).
 - ``doEmbedding``: compute a PaCMAP embedding of the RISE projections for plotting (default False).
 - ``backend``: the RISE backend, ``"cpu"``, ``"cupy"``, or ``"mlx"``. The default (None) detects one.
 - ``compress``: fit RISE in a compressed subspace of genes and cells (default False). CPD is never compressed.
-- ``cp_device``, ``cp_dtype``: the device and precision of the CPD fit. The default uses the GPU if there is one, in float32.
+- ``cpd_device``, ``cpd_dtype``: the device and precision of the CPD fit. The default uses the GPU if there is one, in float32.
 - ``keep_tensor``: return the communication tensor (default False).
 
 **Outputs**
 
-The function returns a dict with the keys ``adata``, ``tensor`` (None unless ``keep_tensor``), ``filtered_lr_pairs``, ``cp_weights``, ``cp_factors``, ``r2x_rise``, ``r2x_cp``, and ``diagnostics``. The diagnostics report the collinearity of the CPD components. The AnnData stores the factors in ``uns`` and the per-cell results in ``obsm``:
+The function returns a dict with the keys ``adata``, ``tensor`` (None unless ``keep_tensor``), ``filtered_lr_pairs``, ``cpd_weights``, ``cpd_factors``, ``r2x_rise``, ``r2x_cpd``, and ``diagnostics``. The diagnostics report the collinearity of the CPD components. The AnnData stores the factors in ``uns`` and the per-cell results in ``obsm``:
 
 - ``uns["A"]``: condition factor (conditions by components).
 - ``uns["B"]``, ``uns["C"]``: sender and receiver eigen-state factors (eigen-states by components).
@@ -269,7 +269,7 @@ There are many ways to evaluate a fit's robustness, which are described in the p
 
     def model_factors(adata, fit):
         rise = [adata.uns["Pf2_A"], adata.uns["Pf2_B"], np.asarray(adata.varm["Pf2_C"])]
-        return {"RISE": rise, "CPD": fit["cp_factors"]}
+        return {"RISE": rise, "CPD": fit["cpd_factors"]}
 
     # Factor modes left out of each model's comparison on each kind of refit
     skip_modes = {
@@ -290,12 +290,12 @@ There are many ways to evaluate a fit's robustness, which are described in the p
             refit = run_ccc_rise_workflow(
                 adata=data,
                 rise_rank=rise_rank,
-                cp_rank=cp_rank,
+                cpd_rank=cpd_rank,
                 lr_pairs=lr_pairs,
                 rise_n_iter_max=300,
-                cp_n_iter_max=4000,
+                cpd_n_iter_max=4000,
                 rise_tol=1e-8,
-                cp_tol=1e-12,
+                cpd_tol=1e-12,
                 condition_column="dsco_id",
                 random_state=replicate_seed(42, replicate),
             )
@@ -339,13 +339,13 @@ Visualize the Factors
 
 Plot each factor matrix with each component divided by its largest magnitude, keeping only the LR pairs whose largest loading exceeds ``lr_weight``::
 
-    from tutorial_plotting import plot_cp_factor_heatmaps
+    from tutorial_plotting import plot_cpd_factor_heatmaps
 
     fig, axes = plotting.subplots(4, "tall")
-    plot_cp_factor_heatmaps(X, axes, condition_col="dsco_id", lr_weight=0.15)
+    plot_cpd_factor_heatmaps(X, axes, condition_col="dsco_id", lr_weight=0.15)
     plt.show()
 
-.. image:: _static/tutorial_images/cp_factors.png
+.. image:: _static/tutorial_images/cpd_factors.png
    :width: 732px
    :align: center
 

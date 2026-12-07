@@ -19,7 +19,7 @@ subtitle: "CCC-RISE resolves cellular communication across conditions at single-
 
 **{{< label alad-cohort >}}.
 CCC-RISE factor evaluation in the ALAD cohort.** ({{< panel alad-cohort cohort >}}) Schematic of the ALAD cohort data\ [@doi:10.1016/j.healun.2024.02.007].
-({{< panel alad-cohort cp-collinearity >}}) Largest absolute cosine between the condition, sender, receiver, and LR pair factors of any two CPD components across ranks, as the median and IQR over 10 seeded SVD starts per rank.
+({{< panel alad-cohort cpd-collinearity >}}) Largest absolute cosine between the condition, sender, receiver, and LR pair factors of any two CPD components across ranks, as the median and IQR over 10 seeded SVD starts per rank.
 ({{< panel alad-cohort factors genes >}}) RISE factor matrices representing component loadings of conditions and genes; each component normalized to its largest absolute loading.
 ({{< panel alad-cohort rise-fms >}}) RISE gene factor and ({{< panel alad-cohort cpd-fms >}}) CPD LR pair factor FMS of each component across leave-one-patient-out jackknife replicates (n = 45).
 Each replicate's components were matched to a reference fit on the full cohort by Hungarian matching.
@@ -40,10 +40,10 @@ LR pairs shown are the union of each score's top 3.
 CCC-RISE rank selection and RISE factor matrices in the IBD cohort.** ({{< panel ibd-rank-selection cohort >}}) Schematic of the IBD cohort data\ [@doi:10.1038/s41588-026-02634-7].
 ({{< panel ibd-rank-selection rise-rank-selection >}}) RISE R^2^X across ranks of the fit on all data and, in BiCV, of the fit on the training block (BiCV train) and its prediction of the held-out block (BiCV test); mean ± SD over 10 repeats per rank.
 ({{< panel ibd-rank-selection bicv-test >}}) BiCV test R^2^X from ({{< panel ibd-rank-selection rise-rank-selection >}}) on its own magnified axis.
-({{< panel ibd-rank-selection cp-r2x-starts >}}) CPD fit R^2^X across ranks: the median and range over 10 seeded SVD starts per rank.
-({{< panel ibd-rank-selection cp-collinearity >}}) Largest absolute cosine between the LR pair factors of any two CPD components across ranks, for each start (points), colored by whether the start reaches the solution most starts reach at its rank or another solution.
+({{< panel ibd-rank-selection cpd-r2x-starts >}}) CPD fit R^2^X across ranks: the median and range over 10 seeded SVD starts per rank.
+({{< panel ibd-rank-selection cpd-collinearity >}}) Largest absolute cosine between the LR pair factors of any two CPD components across ranks, for each start (points), colored by whether the start reaches the solution most starts reach at its rank or another solution.
 Boxes show the median and IQR and whiskers show the most extreme values within 1.5 times the IQR.
-({{< panel ibd-rank-selection cp-minima >}}) Number of the 10 starts reaching each distinct solution across ranks (starts joined at FMS ≥ 0.95): the solution most starts reach and each other solution, colored as in ({{< panel ibd-rank-selection cp-collinearity >}}).
+({{< panel ibd-rank-selection cpd-minima >}}) Number of the 10 starts reaching each distinct solution across ranks (starts joined at FMS ≥ 0.95): the solution most starts reach and each other solution, colored as in ({{< panel ibd-rank-selection cpd-collinearity >}}).
 ({{< panel ibd-rank-selection mode-collinearity >}}) Largest absolute cosine between the condition, sender, receiver, and LR pair factors of any two CPD components across ranks, as the median and IQR over the starts.
 ({{< panel ibd-rank-selection factors genes >}}) RISE factor matrices at the selected rank representing component loadings of conditions and genes.
 ({{< panel ibd-rank-selection eigenstate-heatmap >}}) RISE cell-type--eigen-state associations derived from RISE projection matrices: mean RISE projection of each cell type's cells onto each eigen-state.
@@ -51,7 +51,7 @@ Boxes show the median and IQR and whiskers show the most extreme values within 1
 ![](figures/figureS_ibd_associations/figureS_ibd_associations.svg){width="6.5in"}
 
 **{{< label ibd-associations >}}.
-Association of CPD components and covariates with IBD biopsy type.** ({{< panel ibd-associations cp-associations >}}) One-way ANOVA η^2^ of each CPD component's condition loadings against each IBD biopsy grouping.
+Association of CPD components and covariates with IBD biopsy type.** ({{< panel ibd-associations cpd-associations >}}) One-way ANOVA η^2^ of each CPD component's condition loadings against each IBD biopsy grouping.
 \*: q < 0.05, Benjamini--Hochberg (BH) corrected across all groupings and components.
 ({{< panel ibd-associations status-loadings >}}) CPD component ({{< panel ibd-associations status-loadings.1 >}}) 3 and ({{< panel ibd-associations status-loadings.2 >}}) 4 condition loadings by CD inflammation status.
 Violins show the distribution of loadings, points show individual biopsies, and ticks mark the median.

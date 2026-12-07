@@ -14,7 +14,7 @@ import pandas as pd
 from ... import common
 from ...figure2.figureS_alad_cohort._rise_factors import XLABEL, normalized_table
 from .. import _common as S
-from ..cp_factor_matrices import STRIPS
+from ..cpd_factor_matrices import STRIPS
 from ._common import component_ticks
 
 AXES = ("rect",)

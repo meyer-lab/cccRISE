@@ -41,7 +41,7 @@ def cccrise_tensor(
 ) -> np.ndarray:
     """cccRISE's raw tensor (condition x sender eigenstate x receiver
     eigenstate x LR pair, in the factors file's LR order), rebuilt from the
-    saved RISE fit with the scoring the CP was fit on, which reproduces the
+    saved RISE fit with the scoring the CPD was fit on, which reproduces the
     fit's R2X."""
     factors = load_factors_netcdf(factors_path)
     adata = load_rise_reference(factors_path, adata, condition_column)

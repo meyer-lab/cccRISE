@@ -2,10 +2,10 @@
 """
 Runner: the end-to-end cccRISE pipeline.
 
-Loads a registered dataset, runs RISE at ``--rise-rank`` followed by CP
-decomposition of the interaction tensor at ``--cp-rank``, and serializes the
-factor model to NetCDF alongside a provenance sidecar. The ``.nc`` is written in
-the format the figure modules read via `factors.load_factors_to_anndata`.
+Loads a registered dataset, runs RISE at ``--rise-rank`` followed by CPD of
+the communication tensor at ``--cpd-rank``, and serializes the factor model to
+NetCDF alongside a provenance sidecar. The ``.nc`` is written in the
+format the figure modules read via `factors.load_factors_to_anndata`.
 
 `run_significance` loads this fit (``--reference-source``,
 `utils.load_rise_reference`) instead of refitting RISE; per-cell projections
@@ -18,7 +18,7 @@ The sidecar's ``rank_selection`` block records which sweep justifies each chosen
 rank -- the sweep tables written by `run_rise_rank` / `run_cpd_rank`, plus a
 free-text rationale from ``--rise-rank-notes`` / ``--cpd-rank-notes``.
 
-    uv run cccrise-run --dataset alad --rise-rank 17 --cp-rank 5
+    uv run cccrise-run --dataset alad --rise-rank 17 --cpd-rank 5
 """
 
 import argparse
@@ -28,22 +28,22 @@ from typing import Any
 import anndata
 
 from ..ccc_rise import (
-    CP_DTYPE,
-    CP_FIT_OPTIONS,
+    CPD_DTYPE,
+    CPD_FIT_OPTIONS,
     run_ccc_rise_workflow,
-    validate_cp_rank,
+    validate_cpd_rank,
 )
 from ..factors import save_ccc_rise_fit
 from ..import_data import import_ligand_receptor_pairs
 from ._cli import (
-    CP_N_ITER_MAX,
-    CP_TOL,
+    CPD_N_ITER_MAX,
+    CPD_TOL,
     RISE_N_ITER_MAX,
     RISE_TOL,
-    add_cp_device_arguments,
+    add_cpd_device_arguments,
     add_dataset_argument,
     add_scoring_arguments,
-    cp_device_metadata,
+    cpd_device_metadata,
     dataset_metadata,
     resolve_dataset,
     resolve_output,
@@ -68,7 +68,7 @@ these ranks were chosen.
 def _rank_selection_block(
     spec: DatasetSpec,
     rise_rank: int,
-    cp_rank: int,
+    cpd_rank: int,
     rise_notes: str | None,
     cpd_notes: str | None,
 ) -> dict[str, Any]:
@@ -86,18 +86,20 @@ def _rank_selection_block(
         "rise": stage(
             rise_rank, RANK_SELECTION_DIR / spec.rise_rank_filename(), rise_notes
         ),
-        "cpd": stage(cp_rank, RANK_SELECTION_DIR / spec.cpd_rank_filename(), cpd_notes),
+        "cpd": stage(
+            cpd_rank, RANK_SELECTION_DIR / spec.cpd_rank_filename(), cpd_notes
+        ),
     }
 
 
 def run_pipeline(
     spec: DatasetSpec,
     rise_rank: int,
-    cp_rank: int,
+    cpd_rank: int,
     rise_n_iter_max: int = RISE_N_ITER_MAX,
-    cp_n_iter_max: int = CP_N_ITER_MAX,
+    cpd_n_iter_max: int = CPD_N_ITER_MAX,
     rise_tol: float = RISE_TOL,
-    cp_tol: float = CP_TOL,
+    cpd_tol: float = CPD_TOL,
     random_state: int | None = 42,
     complex_sep: str | None = "&",
     communication_score: str = "expression_product",
@@ -106,8 +108,8 @@ def run_pipeline(
     rise_rank_notes: str | None = None,
     cpd_rank_notes: str | None = None,
     do_embedding: bool = True,
-    cp_device: str | None = None,
-    cp_dtype: str = CP_DTYPE,
+    cpd_device: str | None = None,
+    cpd_dtype: str = CPD_DTYPE,
 ) -> tuple[anndata.AnnData, Path, Path]:
     """Run cccRISE end to end and serialize the factor model plus provenance.
 
@@ -117,12 +119,12 @@ def run_pipeline(
         Dataset registry entry.
     rise_rank : int
         Rank for the RISE / PARAFAC2 stage.
-    cp_rank : int
-        Rank for the CP decomposition of the interaction tensor.
-    rise_n_iter_max, cp_n_iter_max : int, default=RISE_N_ITER_MAX, CP_N_ITER_MAX
-        Maximum iterations for the RISE and CP fits.
-    rise_tol, cp_tol : float, default=RISE_TOL, CP_TOL
-        Convergence tolerances for the RISE and CP fits.
+    cpd_rank : int
+        Rank for the CPD of the interaction tensor.
+    rise_n_iter_max, cpd_n_iter_max : int, default=RISE_N_ITER_MAX, CPD_N_ITER_MAX
+        Maximum iterations for the RISE and CPD fits.
+    rise_tol, cpd_tol : float, default=RISE_TOL, CPD_TOL
+        Convergence tolerances for the RISE and CPD fits.
     random_state : int, optional, default=42
         Seed for the decompositions.
     complex_sep : str, optional, default="&"
@@ -136,8 +138,8 @@ def run_pipeline(
         (under `validation_results/alt_score_methods/`) for any other score.
     rise_rank_notes, cpd_rank_notes : str, optional
         Rationale for each chosen rank, written into the provenance file.
-    cp_device, cp_dtype
-        Device and precision of the CP fit; see `ccc_rise.fit_cp`.
+    cpd_device, cpd_dtype
+        Device and precision of the CPD fit; see `ccc_rise.fit_cpd`.
     do_embedding : bool, default=True
         Fit a PaCMAP embedding of the per-cell projections and store it with
         them, for the Shiny explorer's cell projection views.
@@ -157,41 +159,41 @@ def run_pipeline(
     git_sha()
 
     print(f"=== cccRISE pipeline: {spec.label} ===")
-    print(f"    RISE rank={rise_rank}  CPD rank={cp_rank}  seed={random_state}")
+    print(f"    RISE rank={rise_rank}  CPD rank={cpd_rank}  seed={random_state}")
 
     print("1. Loading data and ligand-receptor pairs...")
     adata = spec.load()
     lr_pairs = import_ligand_receptor_pairs()
     print(f"   AnnData shape: {adata.shape}, LR pairs: {len(lr_pairs)}")
 
-    # Fail in seconds rather than after the RISE fit. `fit_cp` re-checks
+    # Fail in seconds rather than after the RISE fit. `fit_cpd` re-checks
     # against the real tensor; this predicts its shape from what we know.
     n_conditions = int(adata.obs[spec.condition_column].nunique())
-    validate_cp_rank(cp_rank, (n_conditions, rise_rank, rise_rank))
+    validate_cpd_rank(cpd_rank, (n_conditions, rise_rank, rise_rank))
 
     print("2. Running cccRISE workflow...")
     fit = run_ccc_rise_workflow(
         adata=adata,
         rise_rank=rise_rank,
         lr_pairs=lr_pairs,
-        cp_rank=cp_rank,
+        cpd_rank=cpd_rank,
         condition_column=spec.condition_column,
         rise_n_iter_max=rise_n_iter_max,
-        cp_n_iter_max=cp_n_iter_max,
+        cpd_n_iter_max=cpd_n_iter_max,
         rise_tol=rise_tol,
-        cp_tol=cp_tol,
+        cpd_tol=cpd_tol,
         random_state=random_state,
         complex_sep=complex_sep,
         doEmbedding=do_embedding,
         backend=spec.backend,
         compress=False,
-        cp_device=cp_device,
-        cp_dtype=cp_dtype,
+        cpd_device=cpd_device,
+        cpd_dtype=cpd_dtype,
         communication_score=communication_score,
         hill_k=hill_k,
     )
-    adata, r2x_cp, r2x_pf2 = fit["adata"], fit["r2x_cp"], fit["r2x_rise"]
-    print(f"   CP R2X: {r2x_cp:.4f}")
+    adata, r2x_cpd, r2x_pf2 = fit["adata"], fit["r2x_cpd"], fit["r2x_rise"]
+    print(f"   CPD R2X: {r2x_cpd:.4f}")
 
     print(f"3. Saving factor model to {output_path}...")
     save_ccc_rise_fit(
@@ -207,21 +209,21 @@ def run_pipeline(
     )
 
     rank_selection = _rank_selection_block(
-        spec, rise_rank, cp_rank, rise_rank_notes, cpd_rank_notes
+        spec, rise_rank, cpd_rank, rise_rank_notes, cpd_rank_notes
     )
     n_lr_used = len(adata.uns["lr_pairs"])
     metadata = build_metadata(
         dataset_metadata(spec)
         | {
             "rise_n_iter_max": rise_n_iter_max,
-            "cp_n_iter_max": cp_n_iter_max,
+            "cpd_n_iter_max": cpd_n_iter_max,
             "rise_tol": rise_tol,
-            "cp_tol": cp_tol,
+            "cpd_tol": cpd_tol,
             "random_state": random_state,
             "complex_sep": complex_sep,
-            "cp_fit_options": CP_FIT_OPTIONS,
+            "cpd_fit_options": CPD_FIT_OPTIONS,
             "backend": spec.backend or "auto",
-            **cp_device_metadata(cp_device, cp_dtype),
+            **cpd_device_metadata(cpd_device, cpd_dtype),
             "communication_score": communication_score,
             "hill_k": hill_k,
             "pacmap_embedding": do_embedding,
@@ -234,7 +236,7 @@ def run_pipeline(
                 n_lr_used,
             ],
             "r2x_pf2": float(r2x_pf2),
-            "r2x_cp": float(r2x_cp),
+            "r2x_cpd": float(r2x_cpd),
             "rank_selection": rank_selection,
         },
     )
@@ -249,12 +251,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_dataset_argument(parser)
     parser.add_argument("--rise-rank", type=int, required=True, help="RISE rank.")
-    parser.add_argument("--cp-rank", type=int, required=True, help="CP (CPD) rank.")
+    parser.add_argument("--cpd-rank", type=int, required=True, help="CPD (CPD) rank.")
     parser.add_argument("--rise-n-iter-max", type=int, default=RISE_N_ITER_MAX)
-    parser.add_argument("--cp-n-iter-max", type=int, default=CP_N_ITER_MAX)
+    parser.add_argument("--cpd-n-iter-max", type=int, default=CPD_N_ITER_MAX)
     parser.add_argument("--rise-tol", type=float, default=RISE_TOL)
-    parser.add_argument("--cp-tol", type=float, default=CP_TOL)
-    add_cp_device_arguments(parser)
+    parser.add_argument("--cpd-tol", type=float, default=CPD_TOL)
+    add_cpd_device_arguments(parser)
     parser.add_argument("--random-state", type=int, default=42)
     parser.add_argument("--complex-sep", type=str, default="&")
     add_scoring_arguments(parser)
@@ -292,11 +294,11 @@ def main(argv: list[str] | None = None) -> None:
     run_pipeline(
         spec,
         rise_rank=args.rise_rank,
-        cp_rank=args.cp_rank,
+        cpd_rank=args.cpd_rank,
         rise_n_iter_max=args.rise_n_iter_max,
-        cp_n_iter_max=args.cp_n_iter_max,
+        cpd_n_iter_max=args.cpd_n_iter_max,
         rise_tol=args.rise_tol,
-        cp_tol=args.cp_tol,
+        cpd_tol=args.cpd_tol,
         random_state=args.random_state,
         complex_sep=args.complex_sep,
         communication_score=args.communication_score,
@@ -309,8 +311,8 @@ def main(argv: list[str] | None = None) -> None:
         rise_rank_notes=args.rise_rank_notes,
         cpd_rank_notes=args.cpd_rank_notes,
         do_embedding=args.do_embedding,
-        cp_device=args.cp_device,
-        cp_dtype=args.cp_dtype,
+        cpd_device=args.cpd_device,
+        cpd_dtype=args.cpd_dtype,
     )
 
 

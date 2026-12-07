@@ -58,7 +58,7 @@ Pre-processing
 Factor Storage & Reconstruction (xarray / NetCDF)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. py:function:: factors_to_xarray(cpd_factors: list[np.ndarray], cpd_weights: np.ndarray, filtered_lr_pairs: pd.DataFrame | list[str] | np.ndarray, condition_names: list[str] | np.ndarray, gene_names: list[str] | np.ndarray | None = None, pf2_factors: list[np.ndarray] | None = None, pf2_weights: np.ndarray | None = None, r2x_cp: float | None = None, r2x_pf2: float | None = None, attrs: dict | None = None)
+.. py:function:: factors_to_xarray(cpd_factors: list[np.ndarray], cpd_weights: np.ndarray, filtered_lr_pairs: pd.DataFrame | list[str] | np.ndarray, condition_names: list[str] | np.ndarray, gene_names: list[str] | np.ndarray | None = None, pf2_factors: list[np.ndarray] | None = None, pf2_weights: np.ndarray | None = None, r2x_cpd: float | None = None, r2x_pf2: float | None = None, attrs: dict | None = None)
    :module: cccrise.factors
 
    Collect the RISE and CPD factors of a fit in an xarray Dataset.
@@ -72,7 +72,7 @@ Factor Storage & Reconstruction (xarray / NetCDF)
    :param gene_names: Gene labels. The RISE gene factor is stored only when they are given.
    :param pf2_factors: The RISE factors ``Pf2_A``, ``Pf2_B``, and ``Pf2_C``.
    :param pf2_weights: RISE component weights.
-   :param r2x_cp: R²X of the CPD fit.
+   :param r2x_cpd: R²X of the CPD fit.
    :param r2x_pf2: R²X of the RISE fit.
    :param attrs: Extra attributes to store, e.g., the dataset name.
    :returns: The factors as float32 arrays, with the ranks and R²X values in ``attrs``.
@@ -83,7 +83,7 @@ Factor Storage & Reconstruction (xarray / NetCDF)
 
    Save a factors Dataset to a NetCDF file of a few MB. Float arrays are stored as float32, except float16 arrays such as the stored PaCMAP embedding.
 
-.. py:function:: save_ccc_rise_fit(path: str | Path, adata: anndata.AnnData, cp_fit: dict, condition_column: str, attrs: dict | None = None)
+.. py:function:: save_ccc_rise_fit(path: str | Path, adata: anndata.AnnData, cpd_fit: dict, condition_column: str, attrs: dict | None = None)
    :module: cccrise.factors
 
    Save a CCC-RISE fit to a NetCDF factors file. Pass the AnnData the fit was made on and the dict returned by ``run_ccc_rise_workflow``. Load the file with ``load_factors_to_anndata``.
@@ -129,7 +129,7 @@ Factor Storage & Reconstruction (xarray / NetCDF)
 Factorization
 ~~~~~~~~~~~~~
 
-.. py:function:: run_ccc_rise_workflow(adata: anndata.AnnData, rise_rank: int, lr_pairs: pd.DataFrame, cp_rank: int | None = None, condition_column: str = "sample", random_state: int | None = None, complex_sep: str | None = "&", communication_score: str = "expression_product", hill_k: float = 0.5, backend: str | None = None, compress: bool = False, cp_device: str | None = None, cp_dtype: str = "float32", doEmbedding: bool = False, keep_tensor: bool = False, *, rise_n_iter_max: int, cp_n_iter_max: int, rise_tol: float, cp_tol: float)
+.. py:function:: run_ccc_rise_workflow(adata: anndata.AnnData, rise_rank: int, lr_pairs: pd.DataFrame, cpd_rank: int | None = None, condition_column: str = "sample", random_state: int | None = None, complex_sep: str | None = "&", communication_score: str = "expression_product", hill_k: float = 0.5, backend: str | None = None, compress: bool = False, cpd_device: str | None = None, cpd_dtype: str = "float32", doEmbedding: bool = False, keep_tensor: bool = False, *, rise_n_iter_max: int, cpd_n_iter_max: int, rise_tol: float, cpd_tol: float)
    :module: cccrise.ccc_rise
 
    Run CCC-RISE on prepared single-cell data.
@@ -144,8 +144,8 @@ Factorization
    :type rise_rank: int
    :param lr_pairs: LR pairs to score, with ``ligand`` and ``receptor`` columns.
    :type lr_pairs: pd.DataFrame
-   :param cp_rank: Number of CPD components. Defaults to ``rise_rank``.
-   :type cp_rank: int, optional
+   :param cpd_rank: Number of CPD components. Defaults to ``rise_rank``.
+   :type cpd_rank: int, optional
    :param condition_column: Column of ``adata.obs`` that holds each cell's condition.
    :type condition_column: str, optional
    :param random_state: Seed for the RISE fit, the CPD fit, and PaCMAP.
@@ -160,23 +160,23 @@ Factorization
    :type backend: str, optional
    :param compress: Fit RISE in a compressed gene and cell subspace. The replicate runners compress, and the core runner does not. CPD is never compressed.
    :type compress: bool, optional
-   :param cp_device: Device of the CPD fit (``'gpu'`` or ``'cpu'``). If None, the GPU is used when there is one.
-   :type cp_device: str, optional
-   :param cp_dtype: Precision of the CPD fit (``'float32'`` or ``'float64'``).
-   :type cp_dtype: str, optional
+   :param cpd_device: Device of the CPD fit (``'gpu'`` or ``'cpu'``). If None, the GPU is used when there is one.
+   :type cpd_device: str, optional
+   :param cpd_dtype: Precision of the CPD fit (``'float32'`` or ``'float64'``).
+   :type cpd_dtype: str, optional
    :param doEmbedding: Fit a PaCMAP embedding of the RISE projections and store it in ``adata.obsm["PaCMAP"]``.
    :type doEmbedding: bool, optional
    :param keep_tensor: Return the communication tensor.
    :type keep_tensor: bool, optional
    :param rise_n_iter_max: Maximum iterations of the RISE fit.
    :type rise_n_iter_max: int
-   :param cp_n_iter_max: Maximum iterations of the CPD fit.
-   :type cp_n_iter_max: int
+   :param cpd_n_iter_max: Maximum iterations of the CPD fit.
+   :type cpd_n_iter_max: int
    :param rise_tol: Convergence tolerance of the RISE fit.
    :type rise_tol: float
-   :param cp_tol: Convergence tolerance of the CPD fit.
-   :type cp_tol: float
-   :returns: The fit, with keys ``adata``, ``tensor`` (None unless ``keep_tensor``), ``filtered_lr_pairs``, ``cp_weights``, ``cp_factors``, ``r2x_rise``, ``r2x_cp``, and ``diagnostics``. ``diagnostics`` reports CPD component collinearity.
+   :param cpd_tol: Convergence tolerance of the CPD fit.
+   :type cpd_tol: float
+   :returns: The fit, with keys ``adata``, ``tensor`` (None unless ``keep_tensor``), ``filtered_lr_pairs``, ``cpd_weights``, ``cpd_factors``, ``r2x_rise``, ``r2x_cpd``, and ``diagnostics``. ``diagnostics`` reports CPD component collinearity.
    :rtype: dict
 
 .. py:function:: calculate_interaction_tensor(adata: anndata.AnnData, lr_pairs: pd.DataFrame, complex_sep: str | None = "&", communication_score: str = "expression_product", hill_k: float = 0.5)

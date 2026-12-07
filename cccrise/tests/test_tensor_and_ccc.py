@@ -213,21 +213,21 @@ def _synthetic_adata(n_cells=30, n_cond=2, n_pairs=3, seed=42):
 
 FIT_KW: dict[str, Any] = {
     "rise_n_iter_max": 30,
-    "cp_n_iter_max": 30,
+    "cpd_n_iter_max": 30,
     "rise_tol": 1e-4,
-    "cp_tol": 1e-4,
+    "cpd_tol": 1e-4,
 }
 
 
 @pytest.mark.parametrize("communication_score", COMMUNICATION_SCORES)
 def test_full_ccc_rise_workflow_synthetic(communication_score):
-    rise_rank, cp_rank, n_cells, n_cond = 3, 2, 30, 2
+    rise_rank, cpd_rank, n_cells, n_cond = 3, 2, 30, 2
     adata, lr_pairs = _synthetic_adata(n_cells=n_cells, n_cond=n_cond, n_pairs=2)
 
     fit = run_ccc_rise_workflow(
         adata,
         rise_rank=rise_rank,
-        cp_rank=cp_rank,
+        cpd_rank=cpd_rank,
         lr_pairs=lr_pairs,
         backend="cpu",
         keep_tensor=True,
@@ -238,13 +238,13 @@ def test_full_ccc_rise_workflow_synthetic(communication_score):
         "adata",
         "tensor",
         "filtered_lr_pairs",
-        "cp_weights",
-        "cp_factors",
+        "cpd_weights",
+        "cpd_factors",
         "r2x_rise",
-        "r2x_cp",
+        "r2x_cpd",
         "diagnostics",
     }
-    out_adata, r2x = fit["adata"], fit["r2x_cp"]
+    out_adata, r2x = fit["adata"], fit["r2x_cpd"]
 
     assert isinstance(r2x, float)
     assert 0.0 <= r2x <= 1.0
@@ -256,20 +256,21 @@ def test_full_ccc_rise_workflow_synthetic(communication_score):
         "MaxModesCollinear",
         "WorstPairCanceling",
     }
-    for factor, stored in zip(fit["cp_factors"], "ABCD", strict=True):
+    for factor, stored in zip(fit["cpd_factors"], "ABCD", strict=True):
         np.testing.assert_array_equal(out_adata.uns[stored], factor)
-    assert out_adata.uns["A"].shape == (n_cond, cp_rank)
-    assert out_adata.uns["B"].shape == (rise_rank, cp_rank)
-    assert out_adata.uns["C"].shape == (rise_rank, cp_rank)
-    assert out_adata.uns["D"].shape == (len(lr_pairs), cp_rank)
+    assert out_adata.uns["A"].shape == (n_cond, cpd_rank)
+    assert out_adata.uns["B"].shape == (rise_rank, cpd_rank)
+    assert out_adata.uns["C"].shape == (rise_rank, cpd_rank)
+    assert out_adata.uns["D"].shape == (len(lr_pairs), cpd_rank)
     assert out_adata.varm["Pf2_C"].shape == (adata.n_vars, rise_rank)
     assert out_adata.obsm["projections"].shape == (n_cells, rise_rank)
-    assert out_adata.obsm["sc_B"].shape == (n_cells, cp_rank)
-    assert out_adata.obsm["rc_C"].shape == (n_cells, cp_rank)
+    assert out_adata.obsm["sc_B"].shape == (n_cells, cpd_rank)
+    assert out_adata.obsm["rc_C"].shape == (n_cells, cpd_rank)
     assert "PaCMAP" not in out_adata.obsm
 
     assert (
-        run_ccc_rise_workflow(adata, 3, lr_pairs, cp_rank=2, **FIT_KW)["tensor"] is None
+        run_ccc_rise_workflow(adata, 3, lr_pairs, cpd_rank=2, **FIT_KW)["tensor"]
+        is None
     )
 
 
@@ -336,21 +337,21 @@ def test_fit_rise_compressed_matches_exact(monkeypatch):
 
 
 def test_workflow_compressed_and_exact_agree():
-    """`compress` compresses RISE (CP is never compressed); the fits stay
+    """`compress` compresses RISE (CPD is never compressed); the fits stay
     close to the exact ones."""
     adata, lr_pairs = _synthetic_adata(n_cells=160, n_cond=4, n_pairs=30, seed=3)
     kw: dict[str, Any] = FIT_KW | {
         "rise_n_iter_max": 200,
         "rise_tol": 1e-8,
-        "cp_n_iter_max": 500,
-        "cp_tol": 1e-10,
+        "cpd_n_iter_max": 500,
+        "cpd_tol": 1e-10,
     }
     fits = {
         compress: run_ccc_rise_workflow(
             adata.copy(),
             rise_rank=3,
             lr_pairs=lr_pairs,
-            cp_rank=2,
+            cpd_rank=2,
             random_state=0,
             backend="cpu",
             compress=compress,
@@ -358,7 +359,7 @@ def test_workflow_compressed_and_exact_agree():
         )
         for compress in (True, False)
     }
-    for key in ("r2x_rise", "r2x_cp"):
+    for key in ("r2x_rise", "r2x_cpd"):
         assert fits[True][key] == pytest.approx(fits[False][key], abs=0.01), key
 
 
@@ -395,7 +396,7 @@ def test_saved_fit_recomputes_its_own_projections(tmp_path, compress):
         adata.copy(),
         rise_rank=3,
         lr_pairs=lr_pairs,
-        cp_rank=2,
+        cpd_rank=2,
         random_state=0,
         backend="cpu",
         compress=compress,
@@ -424,7 +425,7 @@ def test_projection_recompute_rejects_other_data(tmp_path):
     """The saved fingerprints catch reordered cells and changed centering."""
     adata, lr_pairs = _synthetic_adata(n_cells=60, n_cond=2, n_pairs=5)
     fit = run_ccc_rise_workflow(
-        adata.copy(), 2, lr_pairs, cp_rank=1, backend="cpu", **FIT_KW
+        adata.copy(), 2, lr_pairs, cpd_rank=1, backend="cpu", **FIT_KW
     )
     path = tmp_path / "fit.nc"
     save_ccc_rise_fit(path, fit["adata"], fit, "sample")

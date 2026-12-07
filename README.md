@@ -39,13 +39,13 @@ lr_pairs = import_ligand_receptor_pairs()  # CellChatDB LR pairs
 fit = run_ccc_rise_workflow(
     adata=adata,
     rise_rank=20,
-    cp_rank=6,
+    cpd_rank=6,
     lr_pairs=lr_pairs,
     condition_column="sample",
     rise_n_iter_max=300,
-    cp_n_iter_max=4000,
+    cpd_n_iter_max=4000,
     rise_tol=1e-8,
-    cp_tol=1e-12,
+    cpd_tol=1e-12,
     doEmbedding=True,
     random_state=42,
 )

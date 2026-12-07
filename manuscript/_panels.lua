@@ -1,4 +1,4 @@
--- Figure panel references, e.g. {{< fig 2 cp-factor-matrices.2 >}} -> "Fig. 2f".
+-- Figure panel references, e.g. {{< fig 2 cpd-factor-matrices.2 >}} -> "Fig. 2f".
 -- Args: a main figure number or supplement name, then a panel module (its i-th
 -- axes with `.i`), and optionally a second module ending a range. Hyphens
 -- stand in for module names' underscores. Letters come from _panels.yml

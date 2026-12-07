@@ -134,7 +134,7 @@ def column_profiles(
 
 
 def fit_rank_rows(fits: dict[str, xr.Dataset]) -> pd.DataFrame:
-    """The rank each CP fit was written at (a Tucker fit has a core instead)."""
+    """The rank each CPD fit was written at (a Tucker fit has a core instead)."""
     return pd.DataFrame(
         [
             {"Method": method, "Rank": int(fit.attrs["rank"])}
@@ -501,7 +501,7 @@ def _all_tables(spec: DatasetSpec, labellings) -> dict:
     factors = load_factors_netcdf(spec.factors_path())
     cccrise_context = (
         covariation.cccrise_tensor(spec.factors_path(), adata, spec.condition_column),
-        *(factors[k].to_numpy().astype(float) for k in ("cp_B", "cp_C", "cp_D")),
+        *(factors[k].to_numpy().astype(float) for k in ("cpd_B", "cpd_C", "cpd_D")),
     )
     return {
         labelling: score_labelling(spec, adata, cells, labelling, cccrise_context)

@@ -1,21 +1,21 @@
 """Supplementary figure: each sample's annotated cell type composition by
-ALAD status; association of every CP component with the ALAD outcomes;
+ALAD status; association of every CPD component with the ALAD outcomes;
 association of every RISE component with the outcomes; association of each
-patient covariate with the outcomes; and the CP component - outcome
+patient covariate with the outcomes; and the CPD component - outcome
 associations under patient jackknifing."""
 
 from ... import common, style
 from . import (
     celltype_proportions,
     covariates,
-    cp_associations,
+    cpd_associations,
     effect_size_distributions,
     rise_associations,
     significant_fraction,
 )
 
 LAYOUT = [
-    [celltype_proportions, cp_associations],
+    [celltype_proportions, cpd_associations],
     [rise_associations],
     [covariates, effect_size_distributions, significant_fraction],
 ]
