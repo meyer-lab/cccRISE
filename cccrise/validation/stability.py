@@ -82,6 +82,7 @@ from ..ccc_rise import (
     save_ccc_rise_results,
 )
 from ..factors import clean_memory, load_factors_netcdf
+from ..rank_selection import per_component_fms
 from ..utils import (
     jackknife_units,
     leave_out_patient,
@@ -144,95 +145,6 @@ def axis_skip_modes(stage: str, axis: str) -> tuple[int, ...]:
     if axis == JACKKNIFE_AXIS:
         skip += (CONDITION_MODE,)
     return tuple(sorted(skip))
-
-
-def per_component_fms(
-    factors_a: Factors,
-    factors_b: Factors,
-    skip_modes: tuple[int, ...] = (),
-) -> pd.DataFrame:
-    """Factor match score decomposed into its per-component terms.
-
-    Computes the congruence product the FMS definition uses -- the product
-    across modes of the cosine between matched component vectors -- assigns
-    components by optimal (Hungarian) matching on that product, and returns one
-    row per matched pair. The mean of the returned 'FMS' column *is* the
-    aggregate FMS, so this is a decomposition of the number the Methods already
-    define rather than a different metric.
-
-    Weights are ignored (equivalently, ``consider_weights=False``), which is
-    forced whenever a mode is skipped: dropping a mode leaves the scaling split
-    between the remaining modes indeterminate.
-
-    Matching is by congruence rather than by component index because
-    `ccc_rise.standardize_cc_pf2` orders components by ``var(A)/mean(A)``, a
-    ratio whose denominator can approach zero, so the index itself moves
-    between fits even when the components do not.
-
-    Parameters
-    ----------
-    factors_a, factors_b : list[np.ndarray]
-        Factor lists from two fits of equal rank, sharing dimensions in every
-        mode that is not skipped. `factors_a` supplies the reference numbering.
-    skip_modes : tuple[int, ...], default=()
-        Mode indices to exclude; see `RISE_SKIP_MODES` and `CPD_SKIP_MODES`.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per component of `factors_a`, with columns:
-
-        - 'Component', 'MatchedComponent': 1-based indices into `factors_a`
-          and `factors_b`.
-        - 'FMS': that component's congruence product over the compared modes.
-        - 'RunnerUpComponent', 'RunnerUpFMS': the next-best candidate in
-          `factors_b` and its score, or -1 / NaN at rank 1. A runner-up close
-          to 'FMS' means the replicate could not tell the two apart, which is
-          a different failure from the component having moved.
-        - 'SignedCosMode0'..'SignedCosMode3': the signed cosine in each
-          compared mode, NaN in skipped modes. The product's sign is not
-          recoverable from 'FMS', which is absolute, so a genuine sign
-          reversal stays visible.
-    """
-    n_modes = len(factors_a)
-    signed = {}
-    congruence = np.ones((factors_a[0].shape[1], factors_b[0].shape[1]))
-    for mode, (fa, fb) in enumerate(zip(factors_a, factors_b, strict=True)):
-        if mode in skip_modes:
-            continue
-        na = fa / np.linalg.norm(fa, axis=0, keepdims=True)
-        nb = fb / np.linalg.norm(fb, axis=0, keepdims=True)
-        signed[mode] = na.T @ nb
-        congruence = congruence * signed[mode]
-
-    congruence = np.abs(congruence)
-    row_ind, col_ind = linear_sum_assignment(-congruence)
-
-    # Best alternative for each reference component, excluding its assignment.
-    masked = congruence.copy()
-    masked[row_ind, col_ind] = -np.inf
-    if masked.shape[1] > 1:
-        runner_up_col = masked[row_ind].argmax(axis=1)
-        runner_up_fms = masked[row_ind, runner_up_col]
-        runner_up_component = runner_up_col + 1
-    else:
-        runner_up_fms = np.full(row_ind.size, np.nan)
-        runner_up_component = np.full(row_ind.size, -1)
-
-    out = pd.DataFrame(
-        {
-            "Component": row_ind + 1,
-            "MatchedComponent": col_ind + 1,
-            "FMS": congruence[row_ind, col_ind],
-            "RunnerUpComponent": runner_up_component,
-            "RunnerUpFMS": runner_up_fms,
-        }
-    )
-    for mode in range(max(n_modes, 4)):
-        out[f"SignedCosMode{mode}"] = (
-            signed[mode][row_ind, col_ind] if mode in signed else np.nan
-        )
-    return out
 
 
 def _signed_mode_cosine(a: np.ndarray, b: np.ndarray) -> np.ndarray:

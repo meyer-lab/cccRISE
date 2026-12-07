@@ -50,7 +50,12 @@ from ..comparators.tensors import (
 )
 from ..factors import load_factors_netcdf
 from ..import_data import import_ligand_receptor_pairs
-from ..rank_selection import distinct_minima, fit_cp_on_device
+from ..rank_selection import (
+    distinct_minima,
+    fit_cp_on_device,
+    start_agreement,
+    start_sweep,
+)
 from ._cli import (
     CP_N_ITER_MAX,
     CP_TOL,
@@ -68,7 +73,7 @@ from .datasets import (
     comparator_filename,
 )
 from .provenance import build_metadata, git_sha, record_output, sha256_file
-from .run_cpd_rank import N_STARTS, start_agreement, start_sweep
+from .run_cpd_rank import N_STARTS
 
 METHODS = ("pb", "tc2c", "stac")
 HEADER = """\

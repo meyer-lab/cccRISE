@@ -1,9 +1,16 @@
+"""Choose the CPD rank and compare factor models with the factor match score (FMS)."""
+
+import time
 from collections.abc import Hashable
+from itertools import combinations
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
 import tensorly as tl
 from kneed import KneeLocator
+from scipy.optimize import linear_sum_assignment
 from scipy.sparse.csgraph import connected_components
 from tensorly.cp_tensor import cp_to_tensor
 from tensorly.decomposition import parafac
@@ -22,14 +29,20 @@ MASKED_CP_DTYPE = "float64"
 #: CP fit precisions and devices callers may choose (`fit_cp_on_device`).
 CP_DTYPES = ("float32", "float64")
 CP_DEVICES = ("gpu", "cpu")
+#: CP options every CCC-RISE fit uses, including the rank sweep (`start_sweep`).
+CP_FIT_OPTIONS: dict[str, Any] = {
+    "init": "svd",
+    "svd": "randomized_svd",
+    "normalize_factors": True,
+}
 
 
 def calculate_r2x(weights: np.ndarray, factors: Factors, tensor: np.ndarray) -> float:
-    """Calculate reconstruction R2X for a CP decomposition.
+    """Compute the R²X of a CPD fit, the fraction of the tensor it explains.
 
-    Uses ``||X - Xhat||^2 = ||X||^2 - 2<X, Xhat> + ||Xhat||^2``, contracting
-    `tensor` with the factors one mode at a time, so the reconstruction (as
-    large as `tensor`) is never built.
+    The residual norm is expanded as
+    ``||X - Xhat||^2 = ||X||^2 - 2<X, Xhat> + ||Xhat||^2``. Thus the
+    reconstruction, which is as large as `tensor`, is never built.
 
     Parameters
     ----------
@@ -62,10 +75,12 @@ def calculate_r2x(weights: np.ndarray, factors: Factors, tensor: np.ndarray) -> 
 
 
 def kneedle_elbow(x, y) -> int | None:
-    """Elbow of a convex, decreasing curve by offline Kneedle (Satopaa et al.
-    2011), as Tensor-cell2cell finds its rank: `kneed.KneeLocator` with
-    sensitivity 1 and its default interpolation. None when Kneedle finds no
-    elbow."""
+    """Find the elbow of a convex, decreasing curve with Kneedle.
+
+    Tensor-cell2cell chooses its rank the same way. The function runs offline
+    Kneedle (Satopaa et al. 2011) through `kneed.KneeLocator` with
+    sensitivity 1. It returns None when Kneedle finds no elbow.
+    """
     elbow = KneeLocator(
         np.asarray(x, float),
         np.asarray(y, float),
@@ -77,8 +92,10 @@ def kneedle_elbow(x, y) -> int | None:
 
 
 def max_mode_cosines(factors: Factors) -> list[float]:
-    """Per mode, the largest |cosine| between two of the fit's components
-    (NaN for a rank-1 fit): how collinear its most collinear pair is there."""
+    """Return the largest |cosine| between two components in each factor.
+
+    The value is NaN for a rank-1 fit.
+    """
     cosines = []
     for f in factors:
         unit = f / np.linalg.norm(f, axis=0, keepdims=True)
@@ -91,19 +108,32 @@ def max_mode_cosines(factors: Factors) -> list[float]:
 def distinct_minima(
     start_fms: pd.DataFrame, r2x: pd.Series, same_minimum_fms: float = 0.95
 ) -> pd.DataFrame:
-    """The distinct minima a rank's seeded starts reach.
+    """Group the starts at each rank by the solution they reach.
 
-    Two starts reach the same minimum when their FMS is at least
-    `same_minimum_fms`; a minimum is a connected group of starts. `start_fms`
-    holds one row per pair of starts ('Rank', 'SeedA', 'SeedB', 'FMS') and
-    `r2x` each start's R2X, indexed by ('Rank', 'Seed').
+    Two starts reach the same solution when their FMS is at least
+    `same_minimum_fms`. A solution is a connected group of such starts.
 
-    Returns one row per minimum: its 'Rank', the 'Starts' reaching it, its
-    best 'R2X', the 'FMS' of its best start to the best start of the minimum
-    most starts reach (f_max), and its 'Order' within the rank (1 = most
-    starts; ties: higher R2X). 'Tied' marks ranks whose two most-reached
-    minima tie, which have no f_max; their FMS is to the tied minimum with
-    the higher R2X. 'Seeds' lists the seeds of the starts reaching it.
+    Parameters
+    ----------
+    start_fms : pd.DataFrame
+        One row per pair of starts, with columns ``Rank``, ``SeedA``,
+        ``SeedB``, and ``FMS``. This is the second table `start_sweep`
+        returns.
+    r2x : pd.Series
+        The R²X of each start, indexed by ``Rank`` and ``Seed``.
+    same_minimum_fms : float, default=0.95
+        Minimum FMS between two starts that reach the same solution.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per solution. ``Starts`` counts the starts that reach it, and
+        ``Seeds`` lists their seeds. ``R2X`` is the R²X of its best start.
+        ``Order`` ranks the solutions within a rank, with 1 for the solution
+        most starts reach and ties broken by higher R²X. ``FMS`` compares its
+        best start with the best start of solution 1. ``Tied`` marks ranks
+        where the two most common solutions are reached by equally many
+        starts.
     """
     frames = [
         _rank_minima(rank, pairs, r2x.loc[rank], same_minimum_fms)
@@ -147,17 +177,28 @@ def cpd_component_collinearity(
     factors_by_rank: dict[int, tuple[np.ndarray, Factors]],
     threshold: float = 0.9,
 ) -> pd.DataFrame:
-    """Screen CPD factor models across ranks for degenerate ("canceling") pairs.
+    """Find the most collinear pair of components in CPD fits at each rank.
 
-    Two rank-1 terms that are nearly identical in most modes but flip sign in
-    one nearly cancel in the sum, despite each carrying substantial weight.
-    A pair collinear across modes with no sign flip is a near-duplicate rather
-    than a canceling pair, so the sign is reported separately from the count.
+    Two components that are nearly identical in most factors but flip sign in
+    one nearly cancel each other, though each carries a large weight. Such a
+    pair marks a degenerate fit. A collinear pair with no sign flip is a
+    near-duplicate instead, so the sign is reported apart from the count.
 
-    Returns one row per rank:
-    ``MaxModesCollinear``, ``WorstPairCanceling``, and
-    ``WorstPairI`` / ``WorstPairJ`` (1-based component indices, -1 when
-    rank < 2).
+    Parameters
+    ----------
+    factors_by_rank : dict[int, tuple[np.ndarray, list[np.ndarray]]]
+        The weights and factors of one fit at each rank.
+    threshold : float, default=0.9
+        Minimum |cosine| at which two components count as collinear in a
+        factor.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per rank. ``MaxModesCollinear`` counts the factors in which
+        the worst pair is collinear. ``WorstPairCanceling`` is True when the
+        signs of those factors cancel. ``WorstPairI`` and ``WorstPairJ``
+        number the pair from 1, or are -1 below rank 2.
     """
     rows = []
     for rank in sorted(factors_by_rank):
@@ -223,8 +264,11 @@ def _worst_collinear_pair(
 
 
 def cp_backend(device: str | None = None) -> str:
-    """The tensorly backend a CP fit on `device` runs on: 'cupy' for 'gpu',
-    'numpy' for 'cpu', and for None the GPU whenever CuPy can see one."""
+    """Return the tensorly backend of a CPD fit on `device`.
+
+    The backend is 'cupy' for 'gpu' and 'numpy' for 'cpu'. For None, it is
+    'cupy' when CuPy can see a GPU.
+    """
     if device not in (None, *CP_DEVICES):
         raise ValueError(f"device must be one of {CP_DEVICES} or None; got {device!r}.")
     if device == "cpu" or (device is None and not _gpu_available()):
@@ -270,11 +314,12 @@ def fit_cp_on_device(
     mask: np.ndarray | None = None,
     **parafac_kwargs,
 ) -> tuple[np.ndarray, Factors]:
-    """`parafac` on `device` (see `cp_backend`; None: the GPU when there is
-    one) in `dtype`, returning float64 NumPy weights and factors.
+    """Fit CPD with tensorly's `parafac` on a chosen device and precision.
 
-    `tensor` is cast on the host before it is moved, so the device never
-    holds a float64 copy of a tensor fit in float32.
+    If `device` is None, the fit runs on the GPU when there is one (see
+    `cp_backend`). `tensor` is cast to `dtype` before it moves to the device,
+    so the device never holds a float64 copy of a float32 fit. The weights
+    and factors are returned as float64 NumPy arrays.
     """
     with tl.backend_context(cp_backend(device)):
         cp = parafac(
@@ -297,12 +342,12 @@ def masked_cp_reconstruction(
     dtype: str = MASKED_CP_DTYPE,
     **parafac_kwargs,
 ) -> np.ndarray:
-    """CP reconstruction fit to the `observed` entries only, on `device` in
-    `dtype` (see `fit_cp_on_device`).
+    """Reconstruct a tensor from a CPD fit to its `observed` entries only.
 
-    tensorly's masked ALS imputes unobserved entries with the current model
-    each iteration (EM). They are zeroed first because its SVD init and first
-    ALS sweep read them.
+    The masked fit in tensorly fills the unobserved entries from the current
+    model at each iteration. They are set to zero first, because the SVD
+    start and the first iteration read them. See `fit_cp_on_device` for
+    `device` and `dtype`.
     """
     return cp_to_tensor(
         fit_cp_on_device(
@@ -325,14 +370,13 @@ def cp_imputation_r2x(
     dtype: str = MASKED_CP_DTYPE,
     **parafac_kwargs,
 ) -> float:
-    """K-fold entry-masked imputation R2X of a rank-`rank` CP model.
+    """Compute the imputation R²X of a CPD model by k-fold entry masking.
 
-    Entries are split into `n_folds` random folds; each fold is predicted by a
-    CP fit to the others (`masked_cp_reconstruction`), and R2X pools every
-    entry's prediction against the whole tensor, as in `calculate_r2x`.
-    Pooling scores every entry exactly once, so the result doesn't hinge on
-    which of a heavy-tailed tensor's few dominant entries a single random hold
-    out happens to draw.
+    The entries are split into `n_folds` random folds. A CPD fit to the other
+    folds predicts each fold (see `masked_cp_reconstruction`). R²X then
+    compares all the predictions with the whole tensor at once. So every
+    entry is scored exactly once, and the result does not depend on which few
+    dominant entries a single random hold-out happens to draw.
     """
     rng = np.random.default_rng(random_state)
     fold = (rng.permutation(tensor.size) % n_folds).reshape(tensor.shape)
@@ -361,10 +405,11 @@ def cp_imputation_sweep(
     dtype: str = MASKED_CP_DTYPE,
     **parafac_kwargs,
 ) -> pd.DataFrame:
-    """`cp_imputation_r2x` at every rank, once per fold split.
+    """Compute `cp_imputation_r2x` at every rank for several fold splits.
 
-    Repeat `r` uses the same split (seeded `random_state + r`) at every rank.
-    Columns: 'Rank', 'Repeat', 'Seed', 'ImputationR2X'.
+    Repeat ``r`` uses the same split at every rank, seeded with
+    ``random_state + r``. The returned table has the columns ``Rank``,
+    ``Repeat``, ``Seed``, and ``ImputationR2X``.
     """
     return pd.DataFrame(
         {
@@ -384,3 +429,205 @@ def cp_imputation_sweep(
         for r in range(n_repeats)
         for rank in ranks
     )
+
+
+#: Factor modes, in the sweep table's per-mode column names.
+MODES = "ABCD"
+
+
+def start_sweep(
+    tensor: np.ndarray, ranks: list[int], seeds: list[int], **fit_kwargs
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Fit CPD at every rank from several seeded starts.
+
+    Each start is a CPD fit with `CP_FIT_OPTIONS` and one seed from `seeds`.
+    Pass `n_iter_max`, `tol`, `device`, and `dtype` through `fit_kwargs` (see
+    `fit_cp_on_device`).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per fit, with columns ``Rank``, ``Start``, ``Seed``,
+        ``FitR2X``, ``MaxCosA`` to ``MaxCosD``, and ``Seconds``. ``MaxCosA``
+        to ``MaxCosD`` hold the largest |cosine| between two components in
+        the condition, sender, receiver, and LR pair factors. Start 0 uses the
+        first seed.
+    pd.DataFrame
+        One row per pair of starts at a rank, with columns ``Rank``,
+        ``SeedA``, ``SeedB``, and ``FMS``. Pass it to `distinct_minima`.
+    """
+    from .factors import clean_memory  # factors imports this module
+
+    fits, agreement = [], []
+    for rank in ranks:
+        factors_by_seed: dict[int, Factors] = {}
+        for start, seed in enumerate(seeds):
+            began = time.perf_counter()
+            weights, factors = fit_cp_on_device(
+                tensor, rank, random_state=seed, **fit_kwargs, **CP_FIT_OPTIONS
+            )
+            factors_by_seed[seed] = factors
+            # Each fit moves its own copy of the tensor to the device; without
+            # releasing the pool, IBD's 6 GB copies fragment it past 24 GB.
+            clean_memory()
+            fits.append(
+                {
+                    "Rank": rank,
+                    "Start": start,
+                    "Seed": seed,
+                    "FitR2X": calculate_r2x(weights, factors, tensor),
+                    **dict(
+                        zip(
+                            [f"MaxCos{m}" for m in MODES],
+                            max_mode_cosines(factors),
+                            strict=True,
+                        )
+                    ),
+                    "Seconds": time.perf_counter() - began,
+                }
+            )
+        agreement += start_agreement(rank, factors_by_seed)
+        r2x = [f["FitR2X"] for f in fits[-len(seeds) :]]
+        print(
+            f"   rank {rank}: R2X {min(r2x):.4f}-{max(r2x):.4f} over {len(seeds)} starts"
+        )
+    return pd.DataFrame(fits), pd.DataFrame(agreement)
+
+
+def start_agreement(rank: int, factors_by_seed: dict[int, Factors]) -> list[dict]:
+    """Compute the FMS between every pair of starts at one rank."""
+    return [
+        {
+            "Rank": rank,
+            "SeedA": a,
+            "SeedB": b,
+            "FMS": per_component_fms(factors_by_seed[a], factors_by_seed[b])[
+                "FMS"
+            ].mean(),
+        }
+        for a, b in combinations(sorted(factors_by_seed), 2)
+    ]
+
+
+#: Suffix of the start FMS file `save_rank_sweep` writes beside a CPD sweep
+START_FMS_SUFFIX = "_start_fms.parquet"
+
+
+def save_rank_sweep(
+    path: str | Path,
+    sweep: pd.DataFrame,
+    rise_rank: int | None = None,
+    start_fms: pd.DataFrame | None = None,
+    attrs: dict[str, Any] | None = None,
+) -> None:
+    """Save a rank-selection sweep to the parquet file read by the Explorer.
+
+    Parameters
+    ----------
+    path : str or Path
+        Destination parquet file.
+    sweep : pd.DataFrame
+        A RISE sweep from `scrise.rank_selection.bicv`, or a CPD sweep, i.e.,
+        the first table `start_sweep` returns.
+    rise_rank : int, optional
+        For a CPD sweep, the RISE rank of the communication tensor.
+    start_fms : pd.DataFrame, optional
+        For a CPD sweep, the FMS between its starts, i.e., the second table
+        `start_sweep` returns. It is saved beside `path` as
+        ``<name>_start_fms.parquet``, and its file name is stored as the
+        ``start_fms`` attribute.
+    attrs : dict, optional
+        Extra JSON-serializable attributes to store. Read them back with
+        ``pd.read_parquet(path).attrs``.
+    """
+    path = Path(path)
+    out = sweep.copy()
+    if rise_rank is not None:
+        out.attrs["rise_rank"] = rise_rank
+    if start_fms is not None:
+        out.attrs["start_fms"] = f"{path.stem}{START_FMS_SUFFIX}"
+        start_fms.to_parquet(path.with_name(out.attrs["start_fms"]), index=False)
+    out.attrs.update(attrs or {})
+    out.to_parquet(path, index=False)
+
+
+def per_component_fms(
+    factors_a: Factors,
+    factors_b: Factors,
+    skip_modes: tuple[int, ...] = (),
+) -> pd.DataFrame:
+    """Compute the factor match score (FMS) of each component between two fits.
+
+    The FMS of a matched pair of components is the product, over the compared
+    factors, of the cosine between them. Components are matched by optimal
+    (Hungarian) assignment on that score, not by index, because the order
+    from `ccc_rise.standardize_cc_pf2` can change between fits. The mean of
+    the ``FMS`` column is the overall FMS of the two fits.
+
+    Weights are ignored (equivalently, ``consider_weights=False``), which is
+    forced whenever a mode is skipped: dropping a mode leaves the scaling split
+    between the remaining modes indeterminate.
+
+    Parameters
+    ----------
+    factors_a, factors_b : list[np.ndarray]
+        Factor lists from two fits of equal rank, sharing dimensions in every
+        mode that is not skipped. `factors_a` supplies the reference numbering.
+    skip_modes : tuple[int, ...], default=()
+        Indices of the factors to leave out of the comparison. See
+        `validation.stability.RISE_SKIP_MODES` and `CPD_SKIP_MODES`.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per component of `factors_a`, with columns:
+
+        - ``Component`` and ``MatchedComponent``: the matched components of
+          `factors_a` and `factors_b`, numbered from 1.
+        - ``FMS``: the absolute FMS of the pair.
+        - ``RunnerUpComponent`` and ``RunnerUpFMS``: the next-best match in
+          `factors_b` and its FMS, or -1 and NaN at rank 1. A runner-up close
+          to ``FMS`` means the second fit could not tell the two apart.
+        - ``SignedCosMode0`` to ``SignedCosMode3``: the signed cosine in each
+          factor, NaN in skipped factors. They show sign reversals, which the
+          absolute ``FMS`` hides.
+    """
+    n_modes = len(factors_a)
+    signed = {}
+    congruence = np.ones((factors_a[0].shape[1], factors_b[0].shape[1]))
+    for mode, (fa, fb) in enumerate(zip(factors_a, factors_b, strict=True)):
+        if mode in skip_modes:
+            continue
+        na = fa / np.linalg.norm(fa, axis=0, keepdims=True)
+        nb = fb / np.linalg.norm(fb, axis=0, keepdims=True)
+        signed[mode] = na.T @ nb
+        congruence = congruence * signed[mode]
+
+    congruence = np.abs(congruence)
+    row_ind, col_ind = linear_sum_assignment(-congruence)
+
+    # Best alternative for each reference component, excluding its assignment.
+    masked = congruence.copy()
+    masked[row_ind, col_ind] = -np.inf
+    if masked.shape[1] > 1:
+        runner_up_col = masked[row_ind].argmax(axis=1)
+        runner_up_fms = masked[row_ind, runner_up_col]
+        runner_up_component = runner_up_col + 1
+    else:
+        runner_up_fms = np.full(row_ind.size, np.nan)
+        runner_up_component = np.full(row_ind.size, -1)
+
+    out = pd.DataFrame(
+        {
+            "Component": row_ind + 1,
+            "MatchedComponent": col_ind + 1,
+            "FMS": congruence[row_ind, col_ind],
+            "RunnerUpComponent": runner_up_component,
+            "RunnerUpFMS": runner_up_fms,
+        }
+    )
+    for mode in range(max(n_modes, 4)):
+        out[f"SignedCosMode{mode}"] = (
+            signed[mode][row_ind, col_ind] if mode in signed else np.nan
+        )
+    return out

@@ -29,8 +29,6 @@ canonical core fit (`cpd_ridge_<dataset>.parquet`).
 """
 
 import argparse
-import time
-from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -43,18 +41,17 @@ from ..ccc_rise import (
     calculate_interaction_tensor,
     validate_cp_rank,
 )
-from ..factors import clean_memory, load_factors_netcdf
+from ..factors import load_factors_netcdf
 from ..import_data import import_ligand_receptor_pairs
 from ..rank_selection import (
     MASKED_CP_DTYPE,
-    Factors,
     calculate_r2x,
     cp_imputation_sweep,
     fit_cp_on_device,
-    max_mode_cosines,
+    per_component_fms,
+    start_sweep,
 )
 from ..utils import load_rise_reference
-from ..validation.stability import per_component_fms
 from ._cli import (
     CP_N_ITER_MAX,
     CP_TOL,
@@ -76,8 +73,6 @@ MAX_DEFAULT_RANK = 25
 #: Seeded starts of the production initialization fit at every rank.
 N_STARTS = 10
 
-#: Factor modes, in the sweep table's per-mode column names.
-MODES = "ABCD"
 
 #: Masked fits extrapolate to held-out entries, where nothing anchors a
 #: component's scale: a component confined to one condition-sender-receiver
@@ -117,66 +112,6 @@ def canonical_tensor(
         hill_k=provenance["hill_k"],
     )
     return np.asarray(tensor), pd.Index(lr_pairs["interaction_symbol"].astype(str))
-
-
-def start_sweep(
-    tensor: np.ndarray, ranks: list[int], seeds: list[int], **fit_kwargs
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Fit CP at every rank from each seeded start in `seeds`.
-
-    Returns one row per fit ('Rank', 'Start', 'Seed', 'FitR2X', 'MaxCosA' to
-    'MaxCosD', 'Seconds'; start 0 is the production fit), and one row per pair
-    of a rank's starts ('Rank', 'SeedA', 'SeedB', 'FMS').
-    """
-    fits, agreement = [], []
-    for rank in ranks:
-        factors_by_seed: dict[int, Factors] = {}
-        for start, seed in enumerate(seeds):
-            began = time.perf_counter()
-            weights, factors = fit_cp_on_device(
-                tensor, rank, random_state=seed, **fit_kwargs, **CP_FIT_OPTIONS
-            )
-            factors_by_seed[seed] = factors
-            # Each fit moves its own copy of the tensor to the device; without
-            # releasing the pool, IBD's 6 GB copies fragment it past 24 GB.
-            clean_memory()
-            fits.append(
-                {
-                    "Rank": rank,
-                    "Start": start,
-                    "Seed": seed,
-                    "FitR2X": calculate_r2x(weights, factors, tensor),
-                    **dict(
-                        zip(
-                            [f"MaxCos{m}" for m in MODES],
-                            max_mode_cosines(factors),
-                            strict=True,
-                        )
-                    ),
-                    "Seconds": time.perf_counter() - began,
-                }
-            )
-        agreement += start_agreement(rank, factors_by_seed)
-        r2x = [f["FitR2X"] for f in fits[-len(seeds) :]]
-        print(
-            f"   rank {rank}: R2X {min(r2x):.4f}-{max(r2x):.4f} over {len(seeds)} starts"
-        )
-    return pd.DataFrame(fits), pd.DataFrame(agreement)
-
-
-def start_agreement(rank: int, factors_by_seed: dict[int, Factors]) -> list[dict]:
-    """FMS between every pair of one rank's starts."""
-    return [
-        {
-            "Rank": rank,
-            "SeedA": a,
-            "SeedB": b,
-            "FMS": per_component_fms(factors_by_seed[a], factors_by_seed[b])[
-                "FMS"
-            ].mean(),
-        }
-        for a, b in combinations(sorted(factors_by_seed), 2)
-    ]
 
 
 def ridge_comparison(

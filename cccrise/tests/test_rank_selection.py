@@ -24,6 +24,7 @@ from cccrise.rank_selection import (
     fit_cp_on_device,
     masked_cp_reconstruction,
     max_mode_cosines,
+    save_rank_sweep,
 )
 
 IMPUTATION_FIT: dict[str, Any] = {**CP_FIT_OPTIONS, "n_iter_max": 500, "tol": 1e-10}
@@ -361,3 +362,16 @@ def test_runner_ridge_comparison_adds_one_row_per_component(tmp_path):
     core_rows = ridge[list(CORE_COMPARISON)].notna().all(axis=1)
     assert set(ridge.loc[core_rows, "Rank"]) == {2}
     assert "compare_ridge: true" in sidecar.read_text()
+
+
+def test_saved_sweep_keeps_its_rise_rank_start_fms_and_attrs(tmp_path):
+    sweep = pd.DataFrame({"Rank": [1, 2], "Start": [0, 0], "FitR2X": [0.5, 0.7]})
+    start_fms = _start_fms(2, {(0, 1): 0.99})
+    path = tmp_path / "cpd_rank.parquet"
+    save_rank_sweep(path, sweep, rise_rank=4, start_fms=start_fms, attrs={"note": "x"})
+    loaded = pd.read_parquet(path)
+    pd.testing.assert_frame_equal(loaded, sweep)
+    fms_file = "cpd_rank_start_fms.parquet"
+    assert loaded.attrs == {"rise_rank": 4, "start_fms": fms_file, "note": "x"}
+    pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / fms_file), start_fms)
+    assert sweep.attrs == {}

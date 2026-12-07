@@ -1,3 +1,5 @@
+"""Fit a CCC-RISE model."""
+
 from typing import Any
 
 import anndata
@@ -19,6 +21,7 @@ from .import_data import (
 )
 from .rank_selection import (
     CP_DTYPE,
+    CP_FIT_OPTIONS,
     Factors,
     calculate_r2x,
     cpd_component_collinearity,
@@ -32,12 +35,6 @@ RISE_FIT_OPTIONS: dict[str, Any] = {"normalize_slices": True, "fix_B_identity": 
 #: (`compression_kwarg`, which must be non-empty for `bicv` to compress once
 #: per fold) provably match.
 RISE_COMPRESSION_OPTIONS: dict[str, Any] = {"n_power_iter": 20}
-#: CP options every CCC-RISE fit uses, including the rank sweep in `run_cpd_rank`.
-CP_FIT_OPTIONS: dict[str, Any] = {
-    "init": "svd",
-    "svd": "randomized_svd",
-    "normalize_factors": True,
-}
 
 
 def _matrices_to_rnaseq_dataframes(
@@ -105,51 +102,48 @@ def calc_communication_score(
     hill_k: float = 0.5,
     verbose: bool = False,
 ) -> tuple[np.ndarray, pd.DataFrame]:
-    """
-    Calculate cell-cell communication scores using build_context_ccc_tensor
-    from Tensor Cell2Cell for all conditions at once.
+    """Score ligand–receptor (LR) communication between eigen-states using Tensor-cell2cell's `build_context_ccc_tensor`.
 
-    Parameters:
-    -----------
+    Parameters
+    ----------
     projected_matrices : list[np.ndarray]
-        List of matrices of shape (rank, genes) representing projected cell expressions
-        across different conditions
+        One eigen-state by gene expression matrix per condition.
     gene_names : list[str], optional
-        List of gene names corresponding to columns in the matrices
+        Gene names of the matrix columns. Defaults to placeholder names.
     lr_pairs : pd.DataFrame, optional
-        DataFrame with 'ligand' and 'receptor' columns
+        LR pairs with ``ligand`` and ``receptor`` columns. Defaults to
+        `import_ligand_receptor_pairs`.
+    complex_sep : str, optional
+        Separator between the subunits of a complex. If None, complexes are
+        not scored from their subunits.
+    complex_agg_method : str, default='min'
+        How subunit expression combines into complex expression ('min',
+        'mean', or 'gmean').
     gene_means : np.ndarray, optional
-        Per-gene mean expression over the full dataset, i.e. the same vector
-        that was subtracted from every condition slice before fitting
-        RISE/PARAFAC2 (`adata.var["means"]`). `projected_matrices` holds
-        eigen-state loadings relative to that mean, so entries can be
-        negative even though real expression cannot. When `gene_means` is
-        given, it is added back to each matrix before scoring, turning
-        `prot_a_exp`/`prot_b_exp` into an approximation of actual
-        non-negative expression rather than a mean-centered loading: this is
-        the fix for the communication-score sign ambiguity in issue #139 (a
-        product of two centered loadings collapses to only the interaction
-        term of `(mean + deviation) x (mean + deviation)`, which lets two
-        negative deviations produce a spurious positive score with no
-        relationship to actual signaling strength). Small negative residuals
-        left by the linear reconstruction are clipped to 0. If None
-        (default), matrices are used unchanged, preserving prior behavior.
+        Gene means subtracted from the data before the RISE fit. If given,
+        they are added back to each matrix and negative values are clipped to
+        0, so scores use non-negative expression. If None, the matrices are scored as-is.
     communication_score : str, default='expression_product'
-        Scoring function combining each ligand/receptor pair's eigen-state
-        expression into a communication score; see
-        `cccrise.ccc.combine_communication_score` for the
-        available options ('expression_product', 'expression_mean',
-        'expression_gmean', 'expression_hill').
+        How ligand and receptor expression combine into a score
+        ('expression_product', 'expression_mean', 'expression_gmean', or
+        'expression_hill'). See `cccrise.ccc.combine_communication_score`.
     hill_k : float, default=0.5
-        Half-saturation constant, used only when
-        `communication_score='expression_hill'`.
+        Half-saturation constant of the 'expression_hill' score.
+    verbose : bool, default=False
+        Print progress.
 
-    Returns:
-    --------
+    Returns
+    -------
     np.ndarray
-        4D interaction tensor of shape (conditions, rank, rank, n_lr_pairs)
+        The condition by sender eigen-state by receiver eigen-state by LR pair
+        communication tensor.
     pd.DataFrame
-        The filtered ligand-receptor pairs that correspond to the tensor's last dimension.
+        The rows of `lr_pairs` kept along the tensor's last mode.
+
+    Raises
+    ------
+    ValueError
+        If no LR pair matches the gene names.
     """
     if lr_pairs is None:
         lr_pairs = import_ligand_receptor_pairs()
@@ -188,7 +182,7 @@ def calc_communication_score(
 
     if not ppi_names:
         raise ValueError(
-            "No ligand-receptor pair matched the expression data, so the "
+            "No ligand–receptor pair matched the expression data, so the "
             "interaction tensor would have a zero-length LR mode. "
             f"First few gene names seen: {list(rnaseq_matrices[0].index[:5])}"
         )
@@ -202,17 +196,14 @@ def calc_communication_score(
 
 
 def validate_cp_rank(cp_rank: int, tensor_shape: tuple[int, ...]) -> None:
-    """Reject a CPD rank larger than the tensor's smallest mode.
+    """Reject a CPD rank larger than the smallest mode of the tensor.
 
-    Above that, tensorly's SVD initialization falls back to a full SVD of a
-    mode unfolding -- an allocation quadratic in the unfolding's long axis, so
-    hundreds of GiB for a realistic communication tensor -- and pads the excess
-    components with uniform random columns, starting them from noise rather
-    than from the data.
-
-    The communication tensor's modes are ``(n_conditions, rise_rank,
-    rise_rank, n_lr_pairs)``, so in practice the constraint is
-    ``min(n_conditions, rise_rank)``.
+    Above that rank, the SVD initialization in tensorly runs a full SVD of a
+    mode unfolding. For a realistic communication tensor that needs hundreds
+    of GiB. It also starts the extra components from random noise rather than
+    from the data. Because the communication tensor is condition by eigen-state
+    by eigen-state by LR pair, the limit is in practice the smaller of the
+    number of conditions and the RISE rank.
 
     Raises
     ------
@@ -252,50 +243,69 @@ def run_ccc_rise_workflow(
     rise_tol: float,
     cp_tol: float,
 ) -> dict[str, Any]:
-    """The CCC-RISE pipeline: RISE (`fit_rise`) -> communication tensor -> CP
-    (`fit_ccc_cp`).
+    """Run CCC-RISE on prepared single-cell data.
 
-    Writes into `adata` (callers wanting it pristine pass a copy): the RISE
-    factors via `fit_rise`, the standardized CP factors via
-    `save_ccc_rise_results` (`uns` A-D, 'weights', 'lr_pairs'), `uns["r2x"]`
-    (CP R2X), and per-cell `obsm` 'sc_B' / 'rc_C' (+ 'PaCMAP' if
-    `doEmbedding`) via `add_cell_embeddings`.
+    RISE projects the cells onto eigen-states (`fit_rise`). The function then
+    scores LR communication between eigen-states to build the communication
+    tensor. Finally, CPD decomposes the tensor into components (`fit_ccc_cp`).
+
+    The results are written into `adata`, so pass a copy to keep the input
+    unchanged. ``uns`` gets the RISE factors, the CPD factors ``A`` to ``D``,
+    the component ``weights``, the ``lr_pairs`` labels, and the CPD R²X as
+    ``r2x``. ``obsm`` gets the RISE projections, the per-cell sender and
+    receiver weights (``sc_B`` and ``rc_C``), and the PaCMAP embedding when
+    `doEmbedding` is True.
 
     Parameters
     ----------
     adata : anndata.AnnData
-        Expression data with condition annotations in `obs`.
+        Prepared single-cell data, e.g., from `prepare_dataset`.
     rise_rank : int
-        Rank of the RISE decomposition.
+        Number of eigen-states.
     lr_pairs : pd.DataFrame
-        Ligand-receptor pairs to score.
+        LR pairs to score, with ``ligand`` and ``receptor`` columns.
     cp_rank : int, optional
-        Rank of the CP decomposition; defaults to `rise_rank`.
+        Number of CPD components. Defaults to `rise_rank`.
     condition_column : str, default="sample"
-        Column in `adata.obs` defining the conditions.
+        Column of ``adata.obs`` that holds each cell's condition.
     random_state : int, optional
-        Seed for the RISE fit, the CP fit and PaCMAP.
-    complex_sep, communication_score, hill_k
-        Communication-tensor options; see `calculate_interaction_tensor`.
+        Seed for the RISE fit, the CPD fit, and PaCMAP.
+    complex_sep : str, optional, default="&"
+        Separator between the subunits of a complex.
+    communication_score : str, default='expression_product'
+        How ligand and receptor expression combine into a score. See
+        `calculate_interaction_tensor`.
+    hill_k : float, default=0.5
+        Half-saturation constant of the 'expression_hill' score.
     backend : str, optional
-        RISE backend ('cpu', 'cupy', 'mlx', or None to auto-detect).
+        RISE backend ('cpu', 'cupy', or 'mlx'). If None, it is chosen
+        automatically.
     compress : bool, default=False
-        Fit RISE compressed (see `fit_rise`). CP is never compressed.
-    cp_device, cp_dtype
-        Device and precision of the CP fit; see `fit_cp`.
+        Fit RISE in a compressed gene and cell subspace (see `fit_rise`). CPD
+        is never compressed.
+    cp_device : str, optional
+        Device of the CPD fit ('gpu' or 'cpu'). If None, the GPU is used when
+        there is one.
+    cp_dtype : str, default='float32'
+        Precision of the CPD fit ('float32' or 'float64').
     doEmbedding : bool, default=False
-        Fit a PaCMAP embedding of the per-cell projections.
+        Fit a PaCMAP embedding of the RISE projections.
     keep_tensor : bool, default=False
         Return the communication tensor.
-    rise_n_iter_max, cp_n_iter_max, rise_tol, cp_tol
-        Iteration caps and convergence tolerances for the RISE and CP fits.
+    rise_n_iter_max, cp_n_iter_max : int
+        Maximum iterations of the RISE and CPD fits.
+    rise_tol, cp_tol : float
+        Convergence tolerances of the RISE and CPD fits.
 
     Returns
     -------
     dict[str, Any]
-        'adata', 'tensor' (None unless `keep_tensor`), 'filtered_lr_pairs',
-        'cp_weights', 'cp_factors' (standardized), 'r2x_rise', 'r2x_cp',
-        'diagnostics' (see `fit_cp`).
+        The fit, with keys ``adata``, ``tensor`` (None unless `keep_tensor`),
+        ``filtered_lr_pairs``, ``cp_weights``, ``cp_factors``, ``r2x_rise``,
+        ``r2x_cp``, and ``diagnostics``. ``cp_factors`` lists the condition,
+        sender, receiver, and LR pair factors, standardized as in
+        `standardize_cc_pf2`. ``diagnostics`` reports CPD component
+        collinearity (see `fit_cp`).
     """
     adata = add_cond_idxs(adata, condition_column)
     adata, r2x_rise = fit_rise(
@@ -349,17 +359,17 @@ def fit_ccc_cp(
     cp_n_iter_max: int,
     cp_tol: float,
 ) -> dict[str, Any]:
-    """The post-RISE half of `run_ccc_rise_workflow`: communication tensor ->
-    CP, on an AnnData already fit by `fit_rise`.
+    """Build the communication tensor from a RISE fit and decompose it by CPD.
 
-    `adata` is only read, so one RISE fit can back several CP fits (e.g. one
-    per communication score).
+    This is the second half of `run_ccc_rise_workflow`. It only reads
+    `adata`, so one RISE fit can back several CPD fits, e.g., one per
+    communication score. The parameters match `run_ccc_rise_workflow`.
 
     Returns
     -------
     dict[str, Any]
-        'tensor', 'filtered_lr_pairs', 'cp_weights', 'cp_factors'
-        (standardized), 'r2x_cp', 'diagnostics' (see `fit_cp`).
+        The fit, with keys ``tensor``, ``filtered_lr_pairs``, ``cp_weights``,
+        ``cp_factors``, ``r2x_cp``, and ``diagnostics`` (see `fit_cp`).
     """
     tensor, filtered_lr_pairs = calculate_interaction_tensor(
         adata,
@@ -396,14 +406,40 @@ def fit_rise(
     backend: str | None = None,
     compress: bool = False,
 ):
-    """Fit RISE with `RISE_FIT_OPTIONS` and store it on `X` via `store_pf2`
-    (`uns` Pf2_A/Pf2_B/Pf2_weights, `varm["Pf2_C"]`, `obsm["projections"]`)
-    plus `uns["r2x_pf2"]`.
+    """Fit RISE to prepared single-cell data and store the fit on it.
 
-    `backend` is 'cpu', 'cupy', 'mlx', or None to auto-detect. `compress`
-    fits in a compressed gene/cell subspace sized from `rank`, with
-    `RISE_COMPRESSION_OPTIONS` -- the compression `bicv` applies in
-    `run_rise_rank` (parafac2 ignores those options when `compress` is off).
+    RISE is fit with `RISE_FIT_OPTIONS`. The fit is written into `X`. ``uns``
+    gets ``Pf2_A``, ``Pf2_B``, ``Pf2_weights``, and the R²X as ``r2x_pf2``.
+    ``varm`` gets ``Pf2_C``, and ``obsm`` gets the RISE projections as
+    ``projections``.
+
+    Parameters
+    ----------
+    X : anndata.AnnData
+        Prepared single-cell data with ``obs["condition_unique_idxs"]`` (see
+        `add_cond_idxs`).
+    rank : int
+        Number of eigen-states.
+    n_iter_max : int
+        Maximum iterations.
+    tolerance : float
+        Convergence tolerance.
+    random_state : int, optional
+        Seed of the fit.
+    backend : str, optional
+        RISE backend ('cpu', 'cupy', or 'mlx'). If None, it is chosen
+        automatically.
+    compress : bool, default=False
+        Fit in a compressed gene and cell subspace sized from `rank`, with
+        `RISE_COMPRESSION_OPTIONS`. BiCV in `run_rise_rank` compresses the
+        same way.
+
+    Returns
+    -------
+    anndata.AnnData
+        `X`, with the fit stored on it.
+    float
+        R²X of the fit.
     """
     pf2_out, r2x = parafac2_nd(
         X,
@@ -422,7 +458,7 @@ def fit_rise(
 
 
 def condition_projections(adata: anndata.AnnData) -> list[np.ndarray]:
-    """Per-condition RISE projections P_k, sliced from `obsm["projections"]`."""
+    """Split the RISE projections in ``obsm["projections"]`` by condition."""
     cond_idx = adata.obs["condition_unique_idxs"].to_numpy().astype(int)
     return [adata.obsm["projections"][cond_idx == i] for i in range(cond_idx.max() + 1)]
 
@@ -434,35 +470,37 @@ def calculate_interaction_tensor(
     communication_score: str = "expression_product",
     hill_k: float = 0.5,
 ) -> tuple[np.ndarray, pd.DataFrame]:
-    """Communication tensor from an AnnData already fit by `fit_rise`.
+    """Build the communication tensor from data fit by `fit_rise`.
 
-    Projects each mean-centered condition matrix onto its RISE projections
-    (``P_k^T X_k``) and scores ligand-receptor communication between the
-    resulting eigen-states. Only one condition is dense at a time: the whole
-    IBD cohort dense is hundreds of GB.
+    The RISE projections of each condition map its centered expression
+    matrix to eigen-state expression (``P_k^T X_k``). The function adds the
+    gene means back and scores ligand–receptor (LR) communication between
+    every pair of sender and receiver eigen-states. Only one condition is
+    dense in memory at a time.
 
     Parameters
     ----------
     adata : anndata.AnnData
-        Expression data with `obsm["projections"]` and
-        `obs["condition_unique_idxs"]`.
+        Data fit by `fit_rise`, with ``obsm["projections"]`` and
+        ``obs["condition_unique_idxs"]``.
     lr_pairs : pd.DataFrame
-        Ligand-receptor pairs to score.
+        LR pairs to score, with ``ligand`` and ``receptor`` columns.
     complex_sep : str, optional, default="&"
-        Separator for multimeric complexes.
+        Separator between the subunits of a complex.
     communication_score : str, default='expression_product'
-        Scoring function; see `cccrise.ccc.combine_communication_score`
-        ('expression_product', 'expression_mean', 'expression_gmean',
-        'expression_hill').
+        How ligand and receptor expression combine into a score
+        ('expression_product', 'expression_mean', 'expression_gmean', or
+        'expression_hill'). See `cccrise.ccc.combine_communication_score`.
     hill_k : float, default=0.5
-        Half-saturation constant, used only when
-        `communication_score='expression_hill'`.
+        Half-saturation constant of the 'expression_hill' score.
 
     Returns
     -------
-    tuple[np.ndarray, pd.DataFrame]
-        The (n_conditions, rise_rank, rise_rank, n_lr_pairs) tensor, and the
-        ligand-receptor pairs retained along its last mode.
+    np.ndarray
+        The condition by sender eigen-state by receiver eigen-state by LR pair
+        communication tensor.
+    pd.DataFrame
+        The rows of `lr_pairs` kept along the tensor's last mode.
     """
     assert "projections" in adata.obsm, "Fit RISE first (`fit_rise`)."
     projected_matrices = [
@@ -498,15 +536,42 @@ def fit_cp(
     device: str | None = None,
     dtype: str = CP_DTYPE,
 ) -> tuple[np.ndarray, Factors, float, dict[str, Any]]:
-    """Fit CP at a fixed rank with `CP_FIT_OPTIONS` and standardize the factors
-    (`standardize_cc_pf2`).
+    """Decompose a communication tensor by CPD at one rank.
 
-    The fit runs on `device` ('gpu', 'cpu', or None for the GPU when there is
-    one) in `dtype` (`rank_selection.fit_cp_on_device`); those are its only
-    speed options.
+    CPD is fit with `CP_FIT_OPTIONS`, and the factors are then standardized
+    by `standardize_cc_pf2`.
 
-    Returns weights, factors, R2X against `tensor`, and the
-    `_cpd_diagnostics` dict.
+    Parameters
+    ----------
+    tensor : np.ndarray
+        The communication tensor.
+    rank : int
+        Number of components. It cannot exceed the smallest mode of `tensor`
+        (see `validate_cp_rank`).
+    n_iter_max : int
+        Maximum iterations.
+    tol : float
+        Convergence tolerance.
+    random_state : int, optional
+        Seed of the fit.
+    device : str, optional
+        Device of the fit ('gpu' or 'cpu'). If None, the GPU is used when
+        there is one.
+    dtype : str, default='float32'
+        Precision of the fit ('float32' or 'float64').
+
+    Returns
+    -------
+    np.ndarray
+        Component weights.
+    list[np.ndarray]
+        The condition, sender, receiver, and LR pair factors.
+    float
+        R²X of the fit.
+    dict[str, Any]
+        Collinearity of the most collinear component pair, as
+        ``MaxModesCollinear`` and ``WorstPairCanceling`` (see
+        `rank_selection.cpd_component_collinearity`).
     """
     validate_cp_rank(rank, tensor.shape)
     weights, factors = fit_cp_on_device(
@@ -547,9 +612,13 @@ def add_cell_embeddings(
     do_embedding: bool = False,
     random_state: int | None = None,
 ) -> anndata.AnnData:
-    """Per-cell sender (`obsm["sc_B"]`) and receiver (`obsm["rc_C"]`) loadings
-    from `obsm["projections"]` and the CP B / C factors, plus an optional
-    PaCMAP embedding of the projections (`obsm["PaCMAP"]`)."""
+    """Compute the per-cell sender and receiver weights of each component.
+
+    The RISE projections times the sender factor `B` give the sender weights
+    in ``obsm["sc_B"]``. The projections times the receiver factor `C` give
+    the receiver weights in ``obsm["rc_C"]``. If `do_embedding` is True, a
+    PaCMAP embedding of the projections is stored in ``obsm["PaCMAP"]``.
+    """
     projections = np.asarray(adata.obsm["projections"])
     adata.obsm["sc_B"] = projections @ B
     adata.obsm["rc_C"] = projections @ C
@@ -562,21 +631,25 @@ def add_cell_embeddings(
 def standardize_cc_pf2(
     weights: np.ndarray, factors: list[np.ndarray]
 ) -> tuple[np.ndarray, list[np.ndarray]]:
-    """
-    Standardize CP factors for better interpretability.
-    This function expects all inputs to be NumPy arrays on the CPU.
+    """Put CPD components in a standard order, scale, and sign.
+
+    Components are sorted by the variance-to-mean ratio of their condition
+    loadings, from lowest to highest. Each factor column is scaled to unit
+    norm, and the weights absorb the scale. Finally, signs are flipped so that
+    every factor except the sender factor has a positive mean loading and
+    every weight is positive. The sender factor absorbs the sign changes.
 
     Parameters
     ----------
+    weights : np.ndarray
+        Component weights. If None, they start as ones.
     factors : list[np.ndarray]
-        CP factors from the decomposition.
-    weights : np.ndarray, optional
-        Component weights from the CP decomposition. If None, they are initialized to ones.
+        CPD factors, as NumPy arrays.
 
     Returns
     -------
-    tuple
-        (weights, factors) after standardization.
+    tuple[np.ndarray, list[np.ndarray]]
+        The standardized weights and factors.
     """
     # Order components by condition variance
     gini = np.var(factors[0], axis=0) / np.mean(factors[0], axis=0)
@@ -598,10 +671,10 @@ def calc_communication_score_pseudobulk(
     complex_agg_method: str = "min",
     verbose: bool = False,
 ) -> tuple[np.ndarray, pd.DataFrame]:
-    """
-    Calculate cell-cell communication scores for pseudobulk
-    Parameters:
-    -----------
+    """Score ligand–receptor communication between pseudobulk cell groups.
+
+    Parameters
+    ----------
     pseudobulk_matrices_df : list[pd.DataFrame]
         List of dataframes of shape (genes, groupby)
     gene_names : list[str], optional
@@ -614,12 +687,13 @@ def calc_communication_score_pseudobulk(
         Method to aggregate expression values for complexes
     verbose : bool, default=False
         Print verbose output
-    Returns:
-    --------
+
+    Returns
+    -------
     np.ndarray
         4D interaction tensor of shape (conditions, sender, receiver, n_lr_pairs)
     pd.DataFrame
-        The filtered ligand-receptor pairs that correspond to the tensor's last dimension.
+        The filtered ligand–receptor pairs that correspond to the tensor's last dimension.
     """
     if lr_pairs is None:
         lr_pairs = import_ligand_receptor_pairs()
@@ -688,8 +762,8 @@ def pseudobulk_cp_decomposition(
     tol: float | None = None,
     random_state: int | None = None,
 ) -> tuple[np.ndarray, list[np.ndarray], float]:
-    """
-    Perform non-negative CP decomposition on the pseudobulk interaction tensors.
+    """Decompose a pseudobulk communication tensor by CPD.
+
     Parameters
     ----------
     interaction_tensors : np.ndarray
@@ -731,7 +805,12 @@ def save_ccc_rise_results(
     weights: np.ndarray,
     lr_pairs: pd.DataFrame,
 ):
-    """Save CPD results in an AnnData object."""
+    """Store CPD factors, weights, and LR pair labels in ``X.uns``.
+
+    The condition, sender, receiver, and LR pair factors go to ``A``, ``B``,
+    ``C``, and ``D``. The weights go to ``weights``, and the
+    ``interaction_symbol`` column of `lr_pairs` goes to ``lr_pairs``.
+    """
     X.uns["A"] = cpd_factors[0]  # Condition factor
     X.uns["B"] = cpd_factors[1]  # Sender cell types factor
     X.uns["C"] = cpd_factors[2]  # Receiver cell types factor
@@ -743,10 +822,10 @@ def save_ccc_rise_results(
 
 
 def add_complexes_to_expression(rnaseq_data, complexes, agg_method="min"):
-    """
-    Adds multimeric complexes into the gene expression matrix.
-    Their gene expressions are the minimum expression value
-    among the respective subunits composing them.
+    """Add a row for each multimeric complex to a gene expression matrix.
+
+    A complex's expression combines its subunits by `agg_method`. A complex
+    with any subunit missing from the matrix gets zero expression.
 
     Parameters
     ----------
@@ -769,10 +848,7 @@ def add_complexes_to_expression(rnaseq_data, complexes, agg_method="min"):
     Returns
     -------
     tmp_rna : pandas.DataFrame
-        Gene expression data for RNA-seq experiment containing multimeric
-        complex names. Their gene expressions are the minimum expression value
-        among the respective subunits composing them. Columns are
-        cell-types/tissues/samples and rows are genes.
+        A copy of `rnaseq_data` with one added row per complex.
     """
     tmp_rna = rnaseq_data.copy()
     for k, v in complexes.items():

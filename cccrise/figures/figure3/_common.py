@@ -1,9 +1,6 @@
 """Data shared by Figure 3's panels: the ALAD outcome associations tested
 against every CP component and every RISE component, and the fit they are
-tested on.
-
-`ASSOCIATIONS` is also the Shiny app's list of ALAD comparisons.
-"""
+tested on."""
 
 import copy
 from functools import cache

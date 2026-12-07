@@ -1,6 +1,8 @@
-"""
-Module for saving, loading, and projecting cell-cell communication factors
-using xarray NetCDF objects.
+"""Save and load CCC-RISE fits as NetCDF factors files.
+
+A factors file holds the RISE and CPD factors of one fit in a few MB. It does
+not hold the single-cell data, so `load_factors_to_anndata` recomputes the
+RISE projections from the data the fit was made on.
 """
 
 import hashlib
@@ -30,7 +32,7 @@ LOADED_PATHS: set[Path] = set()
 def _resolve_lr_symbols(
     filtered_lr_pairs: pd.DataFrame | list[str] | np.ndarray,
 ) -> np.ndarray:
-    """Derive ligand-receptor pair label strings from any of the supported input forms."""
+    """Derive ligand–receptor pair label strings from any of the supported input forms."""
     if not isinstance(filtered_lr_pairs, pd.DataFrame):
         return np.asarray(filtered_lr_pairs)
 
@@ -92,36 +94,41 @@ def factors_to_xarray(
     r2x_pf2: float | None = None,
     attrs: dict[str, Any] | None = None,
 ) -> xr.Dataset:
-    """
-    Convert PARAFAC2 and CP decomposition factor matrices to a structured xarray Dataset.
+    """Collect the RISE and CPD factors of a fit in an xarray Dataset.
+
+    Each factor is labeled by its conditions, eigen-states, components, LR
+    pairs, and genes.
 
     Parameters
     ----------
     cpd_factors : list[np.ndarray]
-        List of 4 CP factor matrices: [A (condition), B (sender), C (receiver), D (LR)].
+        The condition, sender, receiver, and LR pair factors of the CPD fit.
     cpd_weights : np.ndarray
-        Component scaling weights for CP decomposition.
+        CPD component weights.
     filtered_lr_pairs : pd.DataFrame or list[str] or np.ndarray
-        Ligand-receptor pair symbols matching dimension 3 of the communication tensor.
+        Labels of the LR pairs, in the order of the LR pair factor. From a
+        DataFrame, the labels come from ``interaction_symbol``, or else from
+        ``ligand`` and ``receptor``.
     condition_names : list[str] or np.ndarray
-        Labels for conditions / samples matching dimension 0.
+        Labels of the conditions, in the order of the condition factor.
     gene_names : list[str] or np.ndarray, optional
-        List of gene identifiers.
+        Gene labels. The RISE gene factor is stored only when they are given.
     pf2_factors : list[np.ndarray], optional
-        List of PARAFAC2 factor matrices [A_pf2, B_pf2, C_pf2].
+        The RISE factors ``Pf2_A``, ``Pf2_B``, and ``Pf2_C``.
     pf2_weights : np.ndarray, optional
-        PARAFAC2 component weights.
+        RISE component weights.
     r2x_cp : float, optional
-        Variance explained by CP decomposition.
+        R²X of the CPD fit.
     r2x_pf2 : float, optional
-        Variance explained by PARAFAC2 decomposition.
+        R²X of the RISE fit.
     attrs : dict, optional
-        Additional metadata dictionary for reproducibility.
+        Extra attributes to store, e.g., the dataset name.
 
     Returns
     -------
     xr.Dataset
-        A fully-annotated xarray Dataset holding the factor matrices and coordinates.
+        The factors as float32 arrays, with the ranks and R²X values in
+        ``attrs``.
     """
     lr_symbols = _resolve_lr_symbols(filtered_lr_pairs)
 
@@ -176,14 +183,12 @@ def factors_to_xarray(
 
 
 def save_factors_netcdf(ds: xr.Dataset, filepath: str | Path) -> None:
-    """Save an xarray Dataset of factors to a NetCDF file, ensuring float
-    arrays are float32, except for float16 ones (the PaCMAP coordinates
-    `save_ccc_rise_fit` stores).
+    """Save a factors Dataset to a NetCDF file.
 
-    float16 isn't part of the classic netCDF-4 data model, so if any
-    variable was quantized to float16 the file is written via the
-    `h5netcdf` engine (HDF5-native, supports float16) instead of the
-    default `netcdf4` engine.
+    Float arrays are stored as float32, except float16 arrays such as the
+    PaCMAP coordinates from `save_ccc_rise_fit`. Because netCDF-4 has no
+    float16 type, a file with float16 arrays is written with the ``h5netcdf``
+    engine. Missing parent directories are created.
     """
     path = Path(filepath)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -203,17 +208,12 @@ def save_factors_netcdf(ds: xr.Dataset, filepath: str | Path) -> None:
 
 
 def load_factors_netcdf(filepath: str | Path) -> xr.Dataset:
-    """Load an xarray Dataset of factors from a NetCDF file.
+    """Load a factors Dataset from a NetCDF file.
 
-    Always uses the `h5netcdf` engine: it reads both plain netCDF-4 files
-    and ones written with float16 arrays (see
-    `save_factors_netcdf`). The default `netcdf4` engine can't represent
-    float16 and, worse, doesn't fail cleanly when asked to open such a
-    file, so it's avoided entirely here rather than used as a fallback.
-
-    Loads eagerly (`load_dataset`, not `open_dataset`) so the returned
-    Dataset stays usable after the underlying file is closed -- needed to
-    read a file and then overwrite it in the same process.
+    The file is read with the ``h5netcdf`` engine, which also reads the
+    float16 arrays that `save_factors_netcdf` can write. The default
+    ``netcdf4`` engine does not fail cleanly on them. The whole file is loaded
+    into memory, so you can overwrite the file afterwards.
     """
     LOADED_PATHS.add(Path(filepath).resolve())
     return xr.load_dataset(Path(filepath), engine="h5netcdf")
@@ -226,27 +226,30 @@ def save_ccc_rise_fit(
     condition_column: str,
     attrs: dict[str, Any] | None = None,
 ) -> None:
-    """Write a CCC-RISE fit as a factors file -- the file
-    `load_factors_to_anndata` reads.
+    """Save a CCC-RISE fit to a NetCDF factors file.
 
-    Per-cell projections are not stored: `compute_cell_projections`
-    recomputes them from the RISE factors and the raw data, which the file
-    fingerprints (`CELL_IDS_ATTR`, `gene_means`) so a later recompute can
-    confirm it has the fit's data. PaCMAP coordinates, which cannot be
-    recomputed reproducibly, are stored (float16) when `adata` has them.
+    Pass the AnnData the fit was made on and the dict returned by
+    `run_ccc_rise_workflow`. Load the file with `load_factors_to_anndata`.
+
+    The file does not store the RISE projections. Instead, it records a
+    fingerprint of the cells and gene means of the fit (see
+    `add_fit_fingerprint`), and `compute_cell_projections` recomputes the
+    projections from the same data. The PaCMAP embedding cannot be recomputed
+    exactly, so it is stored in float16 when `adata` has one.
 
     Parameters
     ----------
-    path : str | Path
-        NetCDF destination.
+    path : str or Path
+        Destination NetCDF file.
     adata : anndata.AnnData
-        The RISE-fit AnnData (`ccc_rise.fit_rise` / `run_ccc_rise_workflow`).
+        The data after the fit, from `run_ccc_rise_workflow` or `fit_rise`.
     cp_fit : dict[str, Any]
-        A `ccc_rise.fit_ccc_cp` / `run_ccc_rise_workflow` result on `adata`.
+        The dict returned by `run_ccc_rise_workflow` or `fit_ccc_cp` on
+        `adata`.
     condition_column : str
-        Column in `adata.obs` defining the conditions.
+        Column of ``adata.obs`` that holds each cell's condition.
     attrs : dict, optional
-        Extra file attributes (e.g. dataset name, `complex_sep`).
+        Extra attributes to store, e.g., the dataset name or `complex_sep`.
     """
     ds = factors_to_xarray(
         cpd_factors=cp_fit["cp_factors"],
@@ -275,9 +278,18 @@ def save_ccc_rise_fit(
 
 
 def add_fit_fingerprint(ds: xr.Dataset, adata: anndata.AnnData) -> xr.Dataset:
-    """Record in a factors Dataset which data its RISE fit was made on: a
-    hash of `adata`'s cell IDs (`CELL_IDS_ATTR`) and its per-gene centering
-    (`gene_means`), which `compute_cell_projections` checks."""
+    """Record which data a RISE fit was made on in its factors Dataset.
+
+    The fingerprint is a hash of the cell IDs, stored as the
+    `CELL_IDS_ATTR` attribute, and the gene means, stored as ``gene_means``.
+    `compute_cell_projections` requires both and checks them against its
+    input.
+
+    Returns
+    -------
+    xr.Dataset
+        A copy of `ds` with the fingerprint.
+    """
     ds = ds.copy()
     ds.attrs[CELL_IDS_ATTR] = _cell_ids_digest(adata)
     ds["gene_means"] = (["gene"], _gene_means(adata))
@@ -318,26 +330,33 @@ def _check_fit_inputs(factors_ds: xr.Dataset, adata: anndata.AnnData) -> None:
 def compute_cell_projections(
     factors_ds: xr.Dataset, adata: anndata.AnnData
 ) -> np.ndarray:
-    """Per-cell RISE projections of `adata` under the fit stored in
-    `factors_ds`.
+    """Recompute the RISE projections of each cell from a stored RISE fit.
 
-    For each condition k this is the projection step `parafac2` ends a fit
-    with: the polar factor (`parafac2.utils.polar_factor`) of the centered
-    X_k @ C diag(w * A_k) B^T, so it reproduces the fit's own projections. Works on sparse `adata.X` without
-    densifying it (the centering is applied to the rank-sized product).
+    For each condition k, the projections are the polar factor of the
+    centered ``X_k @ C diag(w * A_k) B^T``. RISE ends its fit with the same
+    step, so the result reproduces the projections of the fit. A sparse
+    ``adata.X`` is never made dense.
 
     Parameters
     ----------
     factors_ds : xr.Dataset
-        A factors file holding `pf2_A`/`pf2_B`/`pf2_C`/`pf2_weights`.
+        A factors Dataset with ``pf2_A``, ``pf2_B``, ``pf2_C``, and
+        ``pf2_weights``.
     adata : anndata.AnnData
-        The data the fit was made on, with `obs["condition_unique_idxs"]`
-        (`add_cond_idxs`); checked against the file's fingerprints.
+        The data the fit was made on, with ``obs["condition_unique_idxs"]``
+        (see `add_cond_idxs`).
 
     Returns
     -------
     np.ndarray
-        (n_cells, rise_rank) float32 projections, in `adata`'s cell order.
+        The cell by eigen-state projections in float32, in the cell order of
+        `adata`.
+
+    Raises
+    ------
+    ValueError
+        If the genes, cell IDs, or gene means of `adata` differ from the
+        fingerprint in `factors_ds` (see `add_fit_fingerprint`).
     """
     _check_fit_inputs(factors_ds, adata)
     A, B, C, weights = (
@@ -374,35 +393,37 @@ def load_factors_to_anndata(
     do_embedding: bool = False,
     random_state: int | None = 42,
 ) -> anndata.AnnData:
-    """
-    Populate or construct an AnnData object with decomposition factors from an xarray Dataset.
+    """Load a CCC-RISE fit into an AnnData.
 
-    If `adata` is provided (the single-cell data the fit was made on),
-    per-cell RISE projections (`obsm["projections"]`, recomputed by
-    `compute_cell_projections`), sender loadings (`obsm["sc_B"]`), receiver
-    loadings (`obsm["rc_C"]`), and 2D PaCMAP coordinates (stored, or fit when
-    `do_embedding`) are added.
-
-    If `adata` is None, creates a lightweight AnnData holding factor matrices
-    in `.uns` and condition annotations in `.obs`.
+    The CPD factors go to ``uns`` as ``A`` to ``D``, with ``weights``,
+    ``lr_pairs``, and the CPD R²X as ``r2x``. If you pass the single-cell
+    data the fit was made on, the function copies it and adds the RISE
+    projections and the per-cell sender and receiver weights to ``obsm``.
+    If you pass no data, it returns a small AnnData with one row per
+    condition, which holds only the factors.
 
     Parameters
     ----------
     factors_ds : xr.Dataset or str or Path
-        Factor dataset or path to NetCDF file.
+        A factors Dataset, or the path of a factors file.
     adata : anndata.AnnData, optional
-        Single-cell AnnData to project onto.
+        The data the fit was made on, prepared the same way. It is subset to
+        the genes of the fit when it holds them all.
     condition_column : str, optional
-        Condition/sample column in `adata.obs`. If None, uses `factors_ds.attrs.get("condition_key")`.
+        Column of ``adata.obs`` that holds each cell's condition. If None, the
+        column recorded in the file is used.
     do_embedding : bool, default=False
-        Whether to fit a PaCMAP 2D embedding when the file stores none.
-    random_state : int, optional
-        Random seed for PaCMAP.
+        Fit a PaCMAP embedding of the RISE projections when the file stores
+        none. A stored embedding is always loaded.
+    random_state : int, optional, default=42
+        Seed of the PaCMAP embedding.
 
     Returns
     -------
     anndata.AnnData
-        AnnData object populated with factors and single-cell projections.
+        The factors, with ``obsm["projections"]``, ``obsm["sc_B"]``,
+        ``obsm["rc_C"]``, and, when available, ``obsm["PaCMAP"]`` if `adata`
+        was given.
     """
     if isinstance(factors_ds, (str, Path)):
         factors_ds = load_factors_netcdf(factors_ds)
@@ -443,7 +464,7 @@ def load_factors_to_anndata(
 
 
 def clean_memory() -> None:
-    """Explicitly garbage collect and release CuPy device and pinned host memory pools."""
+    """Run garbage collection and free the CuPy GPU and pinned memory pools."""
     import gc
     import importlib
 
