@@ -1,7 +1,7 @@
 The CCC-RISE Explorer
 =====================
 
-The CCC-RISE Explorer is a Shiny app for interactively browsing CCC-RISE fits: your own (see `Exploring your own results`_) and those published in the CCC-RISE paper (see :doc:`references`): the acute lung allograft dysfunction (ALAD) cohort and the IBDverse Crohn's disease terminal ileum cohort. Where the :doc:`tutorial` fits a model and shows one view of each step, the Explorer lets you change the component, cell type, comparison, and display settings of every view on the paper's own fits.
+The CCC-RISE Explorer is a Shiny app for interactively browsing CCC-RISE fits: your own (see `Exploring your own results`_) and those published in the CCC-RISE paper (see :doc:`references`): the acute lung allograft dysfunction (ALAD) cohort and the IBDverse Crohn's disease terminal ileum cohort. Where the :doc:`tutorial` fits a model and shows one view of each step, the Explorer lets you change the component, cell type, comparison, and display settings of every view on any of these fits.
 
 Running the Explorer
 --------------------
@@ -11,7 +11,7 @@ Install cccRISE (``shiny`` is among its dependencies) and launch the app::
     pip install cccrise
     cccrise-explorer
 
-Open http://127.0.0.1:8000 in a browser (``--port`` serves on another port). The app loads a cohort's per-cell tables the first time you select it, which takes a few seconds; an installed package downloads the paper's tables once and caches them (``cccrise-prune-cache`` deletes the cache).
+Open http://127.0.0.1:8000 in a browser. ``--port`` serves on another port, and ``--host 0.0.0.0`` serves to other machines on your network. The app loads a dataset's per-cell tables the first time you select it, which takes a few seconds.
 
 From a clone of the repository, run the same command through ``uv``, or run the app with ``shiny`` directly, whose ``--reload`` restarts it whenever its code changes::
 
@@ -21,14 +21,27 @@ From a clone of the repository, run the same command through ``uv``, or run the 
     uv run cccrise-explorer
     uv run shiny run --reload --port 8050 cccrise/app/app.py
 
-The app reads the paper's fitted factors and rank-selection sweeps from the paper's results directory, ``cccrise/data``. To read them from another checkout laid out the same way, set ``CCCRISE_RESULTS_DIR``::
+The paper's results
+-------------------
 
-    CCCRISE_RESULTS_DIR=/path/to/paper/cccrise/data uv run cccrise-explorer
+The paper's fitted factors and rank-selection sweeps ship with the package, in ``cccrise/data``. To read them from another checkout laid out the same way, set ``CCCRISE_RESULTS_DIR``::
+
+    CCCRISE_RESULTS_DIR=/path/to/paper/cccrise/data cccrise-explorer
+
+The paper's per-cell tables (each cell's condition, cell type, RISE projections, and PaCMAP coordinates) are kept out of the package to keep it small. A clone reads them from the repository's ``app-data/`` directory. An installed package downloads them from the repository the first time a dataset is selected, at the release matching the installed version, and caches them in ``~/.cache/cccrise/`` (``$XDG_CACHE_HOME/cccrise/`` if set), one subdirectory per release; later sessions read the cache. If a download fails (for example, offline), the app shows that dataset's factor matrices only, with a notice in the sidebar.
+
+To delete every downloaded table, for all releases, run::
+
+    cccrise-prune-cache
+
+The tables are downloaded again the next time they are needed. Pruning never touches a clone's ``app-data/`` or the tables of your own datasets.
+
+From a clone with the paper's single-cell data, ``uv run cccrise-explorer-build`` rebuilds the paper's tables in ``app-data/`` (``--dataset alad`` or ``--dataset ibd`` rebuilds one).
 
 Exploring your own results
 --------------------------
 
-The Explorer shows any CCC-RISE fit beside the paper's, described in a datasets config file. Download the example config, :download:`explorer_datasets.yaml`, and edit it to describe your data. Then:
+The Explorer shows any CCC-RISE fit beside the paper's, described in a datasets config file. Download the example config, :download:`explorer_datasets.yaml`, which documents every field, and edit it to describe your data. Then:
 
 1. Fit CCC-RISE as in the :doc:`tutorial`, saving the prepared cells it is fit on and the fit::
 
@@ -50,12 +63,16 @@ The Explorer shows any CCC-RISE fit beside the paper's, described in a datasets 
 
        cccrise-explorer --config explorer_datasets.yaml
 
-From a clone, prefix the commands with ``uv run``, or set ``CCCRISE_EXPLORER_DATASETS=explorer_datasets.yaml`` before ``shiny run``. Only the factors file and the two per-cell tables are required; the Rank Selection tab shows sweeps only if the config names them.
+From a clone, prefix the commands with ``uv run``, or set ``CCCRISE_EXPLORER_DATASETS=explorer_datasets.yaml`` before ``shiny run``.
+
+**The config file.** Each top-level key names one dataset, so one file can describe several; ``--dataset`` builds only the named ones. A dataset needs a ``label``, its ``factors_file`` and ``adata_file``, and its ``condition_col`` and ``celltype_col``; the rest (condition groupings and associations to test, color strips, cell type colors, per-cell subsampling, default selections, rank-selection sweeps) are optional. Relative paths are relative to the config file, and the per-cell tables are written to an ``app-data/`` directory beside it (``app_data_dir`` changes it). Your tables are only ever read from there, never downloaded. A dataset keyed ``alad`` or ``ibd`` replaces the paper's.
+
+**What is optional.** The factors file and the two per-cell tables are all the app requires. Without the tables, it shows the factor matrices only; without a PaCMAP embedding, the Component Explorer leaves out its PaCMAP views; without sweeps, the Rank Selection tab says so. If the CPD sweep was run on a tensor built at a different RISE rank than the fit's, the tab warns. After refitting, re-run ``cccrise-explorer-build``.
 
 Using the Explorer
 ------------------
 
-The sidebar chooses the **Dataset** (the ALAD or IBD cohort) and the **CPD Component** that every per-component view shows. The tabs follow the workflow of the tutorial:
+The sidebar chooses the **Dataset** (the paper's ALAD and IBD cohorts, and any from your config) and the **CPD Component** that every per-component view shows. The tabs follow the workflow of the tutorial:
 
 - **Rank Selection**: the RISE BiCV and CPD rank sweeps.
 - **RISE Factors**: the RISE condition, eigen-state, and gene factor matrices.
