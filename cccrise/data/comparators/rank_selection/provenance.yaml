@@ -897,7 +897,8 @@ files:
     generated: '2026-11-19T10:45:25+00:00'
   tc2c_elbow_ibd_fine.parquet:
     sha256: e81b272749877685536f88517e7631816e95cd8b481eff31a9602ab5d4f0aa46
-    command: uv run cccrise-comparators
+    command: uv run cccrise-comparators --dataset ibd --labellings fine --methods tc2c --tc2c-block-rows
+      8
     dataset: ibd
     dataset_label: IBDverse Crohn's Disease Terminal Ileum (<= 2000 cells per condition, seed
       0)
@@ -992,10 +993,7 @@ files:
       tol: 1.0e-12
       device: null
       dtype: float32
-      scratch_workaround: 'masked fits by scratchpad/comparators_ibd/lean_masked_tc2c.py:
-        tensorly''s non_negative_parafac with its fill-in, MTTKRP and error built in sample-row
-        blocks (same values; different summation order), because tensorly''s own does not
-        fit in 24 GB on this tensor'
+      block_rows: 8
     git_sha: 9c938632496251cd077bc8032f480d2164461584
     generated: '2026-11-19T21:34:39+00:00'
   tc2c_start_fms_alad_coarse.parquet:
@@ -1156,7 +1154,8 @@ files:
     generated: '2026-11-19T10:45:25+00:00'
   tc2c_start_fms_ibd_fine.parquet:
     sha256: 97627be82a39a17e723ddb85527e8d66ff9e594439b36f40a71c2c0f1e40731f
-    command: uv run cccrise-comparators
+    command: uv run cccrise-comparators --dataset ibd --labellings fine --methods tc2c --tc2c-block-rows
+      8
     dataset: ibd
     dataset_label: IBDverse Crohn's Disease Terminal Ileum (<= 2000 cells per condition, seed
       0)
@@ -1251,10 +1250,7 @@ files:
       tol: 1.0e-12
       device: null
       dtype: float32
-      scratch_workaround: 'masked fits by scratchpad/comparators_ibd/lean_masked_tc2c.py:
-        tensorly''s non_negative_parafac with its fill-in, MTTKRP and error built in sample-row
-        blocks (same values; different summation order), because tensorly''s own does not
-        fit in 24 GB on this tensor'
+      block_rows: 8
     git_sha: 9c938632496251cd077bc8032f480d2164461584
     generated: '2026-11-19T21:34:39+00:00'
   tc2c_starts_alad_coarse.nc:
@@ -1415,7 +1411,8 @@ files:
     generated: '2026-11-19T10:45:25+00:00'
   tc2c_starts_ibd_fine.nc:
     sha256: 73d022b855001cb79caa68424cf284b72c65715f699021bb9f0aa939c5ec8a3c
-    command: uv run cccrise-comparators
+    command: uv run cccrise-comparators --dataset ibd --labellings fine --methods tc2c --tc2c-block-rows
+      8
     dataset: ibd
     dataset_label: IBDverse Crohn's Disease Terminal Ileum (<= 2000 cells per condition, seed
       0)
@@ -1510,9 +1507,6 @@ files:
       tol: 1.0e-12
       device: null
       dtype: float32
-      scratch_workaround: 'masked fits by scratchpad/comparators_ibd/lean_masked_tc2c.py:
-        tensorly''s non_negative_parafac with its fill-in, MTTKRP and error built in sample-row
-        blocks (same values; different summation order), because tensorly''s own does not
-        fit in 24 GB on this tensor'
+      block_rows: 8
     git_sha: 9c938632496251cd077bc8032f480d2164461584
     generated: '2026-11-19T21:34:39+00:00'
