@@ -22,8 +22,9 @@ from cccrise.import_data import import_alad
 from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
 from cccrise.utils import correct_by_read_depth
 
-#: The app's own per-cell tables (`build_cells`).
-APP_DATA_DIR = Path(__file__).parent / "data"
+#: The app's own per-cell tables (`build_cells`), in the repository's
+#: `app-data/`, outside the package so they stay out of its install.
+APP_DATA_DIR = Path(__file__).parents[2] / "app-data"
 #: The paper's results directory the app reads factors and rank sweeps from:
 #: the paper's `cccrise/data`, here while the repositories are merged.
 #: `CCCRISE_RESULTS_DIR` points the app at a checkout of the paper repository's
@@ -81,13 +82,13 @@ class DatasetSpec:
         """`build_cells`' per-cell table: condition, cell type, RISE
         projections, and PaCMAP coordinates (if the fit stored them), the
         last two as float16 (errors under 3e-4, invisible in the app)."""
-        return APP_DATA_DIR / "cells" / f"cells_{self.key}.parquet"
+        return APP_DATA_DIR / f"cells_{self.key}.parquet"
 
     @property
     def conditions_path(self) -> Path:
         """`build_cells`' per-condition table: read depth and the obs columns
         the app groups conditions by, in the factors file's condition order."""
-        return APP_DATA_DIR / "cells" / f"conditions_{self.key}.parquet"
+        return APP_DATA_DIR / f"conditions_{self.key}.parquet"
 
     @property
     def condition_columns(self) -> list[str]:
