@@ -42,7 +42,7 @@ It then:
 - With ``normalize=True``, scales each cell to the median total count, scales each gene by its total, and applies log₁₀(1000x + 1).
 - Adds ``obs["condition_unique_idxs"]`` and stores each gene's mean in ``var["means"]``.
 
-Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``import_alad`` reads the cohort, annotates cell types, and filters and normalizes the counts like ``prepare_dataset``. For your own data, read your raw counts and pass your condition column to ``prepare_dataset``::
+Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``import_alad`` reads the cohort, annotates cell types, and filters and normalizes the counts like ``prepare_dataset``::
 
     import anndata
     from cccrise.import_data import (
@@ -60,6 +60,8 @@ Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``impo
         X = import_alad("data/BAL-scRNAseq.raw.h5ad")
     X_raw = X.copy()  # the prepared cells, before any fit
     lr_pairs = import_ligand_receptor_pairs()
+
+For your own data, read your raw counts and pass your condition column to ``prepare_dataset``.
 
 Ligand–Receptor Pairs
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -169,7 +171,7 @@ Two conditions dictate the optimal rank. First, the LR pair factors of two compo
     collinear = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= 0.9
     first_collinear = collinear.index[collinear].min() if collinear.any() else np.inf
     cp_rank = int(agree.index[agree & (agree.index < first_collinear)].max())
-    save_rank_sweep("cpd_rank.parquet", cp_sweep, rise_rank=rise_rank)
+    save_rank_sweep("cpd_rank.parquet", cp_sweep, rise_rank=rise_rank, start_fms=start_fms)
 
     fig, ax = plotting.subplots(3, "square")
     plotting.plot_cpd_fit_r2x(plotting.production_fits(cp_sweep), ax[0], rank=cp_rank)

@@ -364,11 +364,14 @@ def test_runner_ridge_comparison_adds_one_row_per_component(tmp_path):
     assert "compare_ridge: true" in sidecar.read_text()
 
 
-def test_saved_sweep_keeps_its_rise_rank_and_attrs(tmp_path):
+def test_saved_sweep_keeps_its_rise_rank_start_fms_and_attrs(tmp_path):
     sweep = pd.DataFrame({"Rank": [1, 2], "Start": [0, 0], "FitR2X": [0.5, 0.7]})
+    start_fms = _start_fms(2, {(0, 1): 0.99})
     path = tmp_path / "cpd_rank.parquet"
-    save_rank_sweep(path, sweep, rise_rank=4, attrs={"note": "x"})
+    save_rank_sweep(path, sweep, rise_rank=4, start_fms=start_fms, attrs={"note": "x"})
     loaded = pd.read_parquet(path)
     pd.testing.assert_frame_equal(loaded, sweep)
-    assert loaded.attrs == {"rise_rank": 4, "note": "x"}
+    fms_file = "cpd_rank_start_fms.parquet"
+    assert loaded.attrs == {"rise_rank": 4, "start_fms": fms_file, "note": "x"}
+    pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / fms_file), start_fms)
     assert sweep.attrs == {}

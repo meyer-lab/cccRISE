@@ -23,6 +23,7 @@ from cccrise.app import style
 from cccrise.ccc_rise import add_cell_embeddings
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
 from cccrise.import_data import import_alad
+from cccrise.rank_selection import distinct_minima
 from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
 from cccrise.utils import correct_by_read_depth
 
@@ -527,6 +528,9 @@ class RankSelection:
     cpd: pd.DataFrame | None
     #: Every seeded start of the CPD sweep, one row per (rank, start).
     cpd_starts: pd.DataFrame | None
+    #: The distinct solutions the CPD sweep's starts reach, one row per
+    #: (rank, solution), as `rank_selection.distinct_minima`.
+    cpd_minima: pd.DataFrame | None
     #: The CPD sweep's imputation R2X, one row per (rank, fold split).
     cpd_imputation: pd.DataFrame | None
     #: RISE rank the CPD sweep's interaction tensor was built at.
@@ -540,23 +544,39 @@ def _read_sweep(spec: DatasetSpec, filename: str | None) -> pd.DataFrame | None:
     return pd.read_parquet(path) if path.exists() else None
 
 
+def cpd_sweep_metadata(path: Path, sweep: pd.DataFrame) -> dict[str, Any]:
+    """Return the RISE rank and start FMS file name of the CPD sweep at
+    `path`. `save_rank_sweep` stores them in the file's attrs, and
+    `cccrise-cpdrank` in its provenance sidecar."""
+    sidecar = sidecar_path(path)
+    provenance = yaml.safe_load(sidecar.read_text()) if sidecar.exists() else {}
+    return {
+        "rise_rank": provenance.get("rise_rank"),
+        "start_fms": provenance.get("files", {}).get("start_fms"),
+    } | {k: sweep.attrs[k] for k in ("rise_rank", "start_fms") if k in sweep.attrs}
+
+
 @lru_cache(maxsize=4)
 def load_rank_selection(key: str) -> RankSelection:
     spec = DATASETS[key]
     cpd_starts = _read_sweep(spec, spec.cpd_rank_file)
-    cpd, cpd_rise_rank = None, None
+    cpd, cpd_minima, cpd_rise_rank = None, None, None
     if cpd_starts is not None:
         assert spec.cpd_rank_file is not None
+        path = spec.path(spec.cpd_rank_file)
         cpd = cpd_starts[cpd_starts["Start"] == 0]
-        # `save_rank_sweep` stores it in the file, `cccrise-cpdrank` in its sidecar
-        cpd_rise_rank = cpd_starts.attrs.get("rise_rank")
-        sidecar = sidecar_path(spec.path(spec.cpd_rank_file))
-        if cpd_rise_rank is None and sidecar.exists():
-            cpd_rise_rank = yaml.safe_load(sidecar.read_text()).get("rise_rank")
+        metadata = cpd_sweep_metadata(path, cpd_starts)
+        cpd_rise_rank = metadata["rise_rank"]
+        if metadata["start_fms"] is not None:
+            fms_path = path.with_name(metadata["start_fms"])
+            if fms_path.exists():
+                r2x = cpd_starts.set_index(["Rank", "Seed"])["FitR2X"]
+                cpd_minima = distinct_minima(pd.read_parquet(fms_path), r2x)
     return RankSelection(
         rise=_read_sweep(spec, spec.rise_rank_file),
         cpd=cpd,
         cpd_starts=cpd_starts,
+        cpd_minima=cpd_minima,
         cpd_imputation=_read_sweep(spec, spec.cpd_imputation_file),
         cpd_rise_rank=cpd_rise_rank,
     )

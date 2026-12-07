@@ -90,10 +90,10 @@ Factor Storage & Reconstruction (xarray / NetCDF)
 
    The file does not store the RISE projections. Instead, it records a fingerprint of the cells and gene means of the fit, and ``compute_cell_projections`` recomputes the projections from the same data. The PaCMAP embedding cannot be recomputed exactly, so it is stored in float16 when ``adata`` has one.
 
-.. py:function:: save_rank_sweep(path: str | Path, sweep: pd.DataFrame, rise_rank: int | None = None, attrs: dict | None = None)
+.. py:function:: save_rank_sweep(path: str | Path, sweep: pd.DataFrame, rise_rank: int | None = None, start_fms: pd.DataFrame | None = None, attrs: dict | None = None)
    :module: cccrise.rank_selection
 
-   Save a rank-selection sweep to the parquet file the CCC-RISE Explorer reads (see :doc:`explorer`). The sweep is a RISE ``bicv`` table or the first table ``start_sweep`` returns. For a CPD sweep, pass the RISE rank of the communication tensor as ``rise_rank``. Read it and any extra ``attrs`` back with ``pd.read_parquet(path).attrs``.
+   Save a rank-selection sweep to the parquet file read by the CCC-RISE Explorer (see :doc:`explorer`). The sweep is a RISE ``bicv`` table or the first table returned by ``start_sweep``. For a CPD sweep, pass the RISE rank of the communication tensor as ``rise_rank``. The second table ``start_sweep`` returns as ``start_fms``, which is saved beside ``path`` as ``<name>_start_fms.parquet``. Read them and any extra ``attrs`` back with ``pd.read_parquet(path).attrs``.
 
 .. py:function:: compute_cell_projections(factors_ds: xr.Dataset, adata: anndata.AnnData)
    :module: cccrise.factors

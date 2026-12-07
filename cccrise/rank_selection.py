@@ -509,10 +509,15 @@ def start_agreement(rank: int, factors_by_seed: dict[int, Factors]) -> list[dict
     ]
 
 
+#: Suffix of the start FMS file `save_rank_sweep` writes beside a CPD sweep
+START_FMS_SUFFIX = "_start_fms.parquet"
+
+
 def save_rank_sweep(
     path: str | Path,
     sweep: pd.DataFrame,
     rise_rank: int | None = None,
+    start_fms: pd.DataFrame | None = None,
     attrs: dict[str, Any] | None = None,
 ) -> None:
     """Save a rank-selection sweep to the parquet file read by the Explorer.
@@ -526,13 +531,22 @@ def save_rank_sweep(
         the first table `start_sweep` returns.
     rise_rank : int, optional
         For a CPD sweep, the RISE rank of the communication tensor.
+    start_fms : pd.DataFrame, optional
+        For a CPD sweep, the FMS between its starts, i.e., the second table
+        `start_sweep` returns. It is saved beside `path` as
+        ``<name>_start_fms.parquet``, and its file name is stored as the
+        ``start_fms`` attribute.
     attrs : dict, optional
         Extra JSON-serializable attributes to store. Read them back with
         ``pd.read_parquet(path).attrs``.
     """
+    path = Path(path)
     out = sweep.copy()
     if rise_rank is not None:
         out.attrs["rise_rank"] = rise_rank
+    if start_fms is not None:
+        out.attrs["start_fms"] = f"{path.stem}{START_FMS_SUFFIX}"
+        start_fms.to_parquet(path.with_name(out.attrs["start_fms"]), index=False)
     out.attrs.update(attrs or {})
     out.to_parquet(path, index=False)
 

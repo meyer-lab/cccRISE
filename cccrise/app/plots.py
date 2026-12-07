@@ -230,6 +230,41 @@ def plot_collinearity_median_bands(ax: plt.Axes, sweep: pd.DataFrame) -> None:
     ax.legend(handles=handles, loc="lower right", fontsize=style.FONT_SIZE_DENSE)
 
 
+#: Solutions most starts reach (True) or not -> (color, legend label)
+SOLUTION_STYLES = {
+    True: (style.CATEGORICAL[0], "Most common solution"),
+    False: ("0.7", "Other solutions"),
+}
+#: Room above the tallest bar for the legend, as a multiple of its height
+MINIMA_HEADROOM = 1.35
+
+
+def plot_minima_table(ax: plt.Axes, table: pd.DataFrame) -> None:
+    """The starts reaching each distinct solution at each CPD rank (`table`,
+    from `rank_selection.distinct_minima`), stacked from the solution most
+    starts reach (blue) up, the others grey."""
+    table = table.sort_values(["Rank", "Order"])
+    bottom = table.groupby("Rank")["Starts"].cumsum() - table["Starts"]
+    for most_common, (color, label) in SOLUTION_STYLES.items():
+        rows = (table["Order"] == 1) == most_common
+        if rows.any():
+            ax.bar(
+                table.loc[rows, "Rank"],
+                table.loc[rows, "Starts"],
+                bottom=bottom[rows],
+                width=0.72,
+                color=color,
+                edgecolor="white",
+                lw=0.6,
+                label=label,
+            )
+    n_starts = int(table.groupby("Rank")["Starts"].sum().max())
+    ax.set_ylim(0, MINIMA_HEADROOM * n_starts)
+    ax.set_yticks(np.arange(0, n_starts + 1, max(n_starts // 2, 1)))
+    ax.set_ylabel("Starts reaching each solution")
+    rank_axis(ax, np.arange(1, table["Rank"].max() + 1))
+
+
 #: Outcome levels in reading order (healthy/control first); unlisted levels
 #: follow alphabetically.
 LEVEL_ORDER = [
