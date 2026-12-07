@@ -1,6 +1,7 @@
 import time
 from collections.abc import Hashable
 from itertools import combinations
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -460,6 +461,34 @@ def start_agreement(rank: int, factors_by_seed: dict[int, Factors]) -> list[dict
         }
         for a, b in combinations(sorted(factors_by_seed), 2)
     ]
+
+
+def save_rank_sweep(
+    path: str | Path,
+    sweep: pd.DataFrame,
+    rise_rank: int | None = None,
+    attrs: dict[str, Any] | None = None,
+) -> None:
+    """Write a rank-selection sweep as the parquet file the explorer app reads.
+
+    Parameters
+    ----------
+    path : str | Path
+        Parquet destination.
+    sweep : pd.DataFrame
+        A RISE sweep (`scrise.rank_selection.bicv`) or a CPD sweep (the
+        first table `start_sweep` returns).
+    rise_rank : int, optional
+        For a CPD sweep, the RISE rank its interaction tensor was built at.
+    attrs : dict, optional
+        Extra JSON-serializable attributes stored in the file, read back as
+        `pd.read_parquet(path).attrs`.
+    """
+    out = sweep.copy()
+    if rise_rank is not None:
+        out.attrs["rise_rank"] = rise_rank
+    out.attrs.update(attrs or {})
+    out.to_parquet(path, index=False)
 
 
 def per_component_fms(

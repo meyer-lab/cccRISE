@@ -107,6 +107,7 @@ RISE ranks are compared by bi-cross-validation (BiCV): each repeat holds out hal
     import numpy as np
     from scrise.rank_selection import bicv
     from cccrise.ccc_rise import RISE_COMPRESSION_OPTIONS, RISE_FIT_OPTIONS
+    from cccrise.rank_selection import save_rank_sweep
     import tutorial_plotting as plotting
     import tutorial_style as style
 
@@ -126,6 +127,7 @@ RISE ranks are compared by bi-cross-validation (BiCV): each repeat holds out hal
     )
     held_out = rise_sweep.query("Metric == 'BiCV R2X'").groupby("Rank")["R2X"].mean()
     rise_rank = int(held_out.idxmax())
+    save_rank_sweep("rise_rank.parquet", rise_sweep)
 
     fig, ax = plotting.subplots(1, "square")
     plotting.plot_rise_rank(rise_sweep, ax, rank=rise_rank)
@@ -167,6 +169,7 @@ Following the paper, choose the largest rank, below the first at which two compo
     collinear = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= 0.9
     first_collinear = collinear.index[collinear].min() if collinear.any() else np.inf
     cp_rank = int(agree.index[agree & (agree.index < first_collinear)].max())
+    save_rank_sweep("cpd_rank.parquet", cp_sweep, rise_rank=rise_rank)
 
     fig, ax = plotting.subplots(3, "square")
     plotting.plot_cpd_fit_r2x(plotting.production_fits(cp_sweep), ax[0], rank=cp_rank)

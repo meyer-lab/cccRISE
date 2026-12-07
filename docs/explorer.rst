@@ -37,7 +37,10 @@ The Explorer shows any CCC-RISE fit beside the paper's, described in a datasets 
        fit = run_ccc_rise_workflow(adata, ..., condition_column="sample", doEmbedding=True)
        save_ccc_rise_fit("results/my_cohort_factors.nc", adata, fit, "sample")
 
-   ``doEmbedding=True`` stores the PaCMAP embedding of each cell the Component Explorer draws. The ``.h5ad`` must hold exactly the cells, genes, and preprocessing the fit was made on.
+   ``doEmbedding=True`` stores the PaCMAP embedding of each cell the Component Explorer draws. The ``.h5ad`` must hold exactly the cells, genes, and preprocessing the fit was made on. To show the rank-selection sweeps on the Rank Selection tab, save them as the :doc:`tutorial` does when choosing the ranks, and name them in the config (``rise_rank_file``, ``cpd_rank_file``)::
+
+       save_rank_sweep("results/rise_rank.parquet", rise_sweep)
+       save_rank_sweep("results/cpd_rank.parquet", cp_sweep, rise_rank=rise_rank)
 
 2. Build the per-cell tables the app reads (once per fit; the app then no longer needs the ``.h5ad``)::
 

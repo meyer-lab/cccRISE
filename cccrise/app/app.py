@@ -511,7 +511,8 @@ def server(input, output, session):
                 axes[1].set_title("CPD Fit $R^2X$")
             starts = cast(pd.DataFrame, sweeps.cpd_starts)  # set whenever `cpd` is
             plot_collinearity_median_bands(axes[2], starts.query("Rank > 1"))
-            axes[2].set_title("CPD Collinearity by Mode (10 Seeded Starts)")
+            n_starts = starts["Start"].nunique()
+            axes[2].set_title(f"CPD Collinearity by Mode ({n_starts} Seeded Starts)")
             for ax in axes[1:]:
                 mark_selected_rank(ax, cpd_rank())
         for ax in axes:

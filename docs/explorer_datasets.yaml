@@ -65,10 +65,9 @@ my_cohort:
   # default_components: [1, 2]
 
   # Rank-selection sweeps for the Rank Selection tab, as written by
-  # `cccrise-riserank` / `cccrise-cpdrank` (default: none, and the tab says so)
-  # rise_rank_file: results/rise_rank_my_cohort.parquet
-  # cpd_rank_file: results/cpd_rank_my_cohort.parquet
-  # cpd_imputation_file: results/cpd_imputation_my_cohort.parquet
+  # `cccrise.rank_selection.save_rank_sweep` (default: none, and the tab says so)
+  # rise_rank_file: results/rise_rank.parquet
+  # cpd_rank_file: results/cpd_rank.parquet
 
   # Where `cccrise-explorer-build` writes this dataset's per-cell tables and
   # the app reads them (default: app-data/ beside this file)

@@ -398,8 +398,9 @@ def read_depth_corrected(adata: anndata.AnnData) -> anndata.AnnData:
 
 @dataclass(frozen=True)
 class RankSelection:
-    """The paper's rank-selection sweeps (`cccrise-riserank` /
-    `cccrise-cpdrank`). Each is None if its file is missing."""
+    """A dataset's rank-selection sweeps (`cccrise-riserank` /
+    `cccrise-cpdrank`, or `rank_selection.save_rank_sweep`). Each is None if
+    its file is missing."""
 
     rise: pd.DataFrame | None
     #: The CPD sweep's production start (start 0), one row per rank.
@@ -427,8 +428,10 @@ def load_rank_selection(key: str) -> RankSelection:
     if cpd_starts is not None:
         assert spec.cpd_rank_file is not None
         cpd = cpd_starts[cpd_starts["Start"] == 0]
+        # `save_rank_sweep` stores it in the file, `cccrise-cpdrank` in its sidecar
+        cpd_rise_rank = cpd_starts.attrs.get("rise_rank")
         sidecar = sidecar_path(spec.path(spec.cpd_rank_file))
-        if sidecar.exists():
+        if cpd_rise_rank is None and sidecar.exists():
             cpd_rise_rank = yaml.safe_load(sidecar.read_text()).get("rise_rank")
     return RankSelection(
         rise=_read_sweep(spec, spec.rise_rank_file),

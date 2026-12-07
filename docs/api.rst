@@ -87,6 +87,11 @@ Factor Storage & Reconstruction (xarray / NetCDF)
 
    Write a CCC-RISE fit (a RISE-fit AnnData and a ``fit_ccc_cp`` / ``run_ccc_rise_workflow`` result) as the factors file ``load_factors_to_anndata`` reads. Per-cell projections are not stored (``compute_cell_projections`` recomputes them); the file fingerprints the fit's cells and gene centering, and stores the PaCMAP embedding (float16) when present.
 
+.. py:function:: save_rank_sweep(path: str | Path, sweep: pd.DataFrame, rise_rank: int | None = None, attrs: dict | None = None)
+   :module: cccrise.rank_selection
+
+   Write a rank-selection sweep (a RISE ``bicv`` table, or the first table ``start_sweep`` returns) as the parquet file the CCC-RISE Explorer reads (see :doc:`explorer`). For a CPD sweep, ``rise_rank`` records the RISE rank its interaction tensor was built at. It and any extra ``attrs`` are stored in the file and read back as ``pd.read_parquet(path).attrs``.
+
 .. py:function:: compute_cell_projections(factors_ds: xr.Dataset, adata: anndata.AnnData)
    :module: cccrise.factors
 
