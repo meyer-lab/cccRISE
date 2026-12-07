@@ -9,19 +9,19 @@ Core Functions
 Pre-processing
 ~~~~~~~~~~~~~~
 
-.. py:function:: prepare_dataset(X: anndata.AnnData, condition_name: str, geneThreshold: float, normalize: bool = False)
+.. py:function:: prepare_dataset(X: anndata.AnnData, condition_name: str, gene_threshold: float, normalize: bool = False)
    :module: cccrise.import_data
 
    Filter and normalize raw counts for CCC-RISE.
 
-   The counts come from ``X.raw.X`` when ``X`` has a raw layer, and from ``X.X`` otherwise. The function keeps cells with more than 10 total counts and genes whose mean count is above ``geneThreshold``. It replaces ``X.X`` on the object you pass in, so keep a copy if you still need the input.
+   The counts come from ``X.raw.X`` when ``X`` has a raw layer, and from ``X.X`` otherwise. The function keeps cells with more than 10 total counts and genes whose mean count is above ``gene_threshold``. It replaces ``X.X`` on the object you pass in, so keep a copy if you still need the input.
 
    :param X: Single-cell data with non-negative counts in a sparse matrix.
    :type X: anndata.AnnData
    :param condition_name: Column of ``X.obs`` that holds each cell's condition.
    :type condition_name: str
-   :param geneThreshold: Minimum mean count of a gene across cells. Genes at or below it are removed.
-   :type geneThreshold: float
+   :param gene_threshold: Minimum mean count of a gene across cells. Genes at or below it are removed.
+   :type gene_threshold: float
    :param normalize: Scale each cell to the median total count, divide each gene by its total, and apply log₁₀(1000x + 1). If False (the default), keep the filtered counts.
    :type normalize: bool, optional
    :returns: The filtered data, with ``obs["condition_unique_idxs"]`` (see ``add_cond_idxs``) and the gene means in ``var["means"]``.
@@ -129,7 +129,7 @@ Factor Storage & Reconstruction (xarray / NetCDF)
 Factorization
 ~~~~~~~~~~~~~
 
-.. py:function:: run_ccc_rise_workflow(adata: anndata.AnnData, rise_rank: int, lr_pairs: pd.DataFrame, cpd_rank: int | None = None, condition_column: str = "sample", random_state: int | None = None, complex_sep: str | None = "&", communication_score: str = "expression_product", hill_k: float = 0.5, backend: str | None = None, compress: bool = False, cpd_device: str | None = None, cpd_dtype: str = "float32", doEmbedding: bool = False, keep_tensor: bool = False, *, rise_n_iter_max: int, cpd_n_iter_max: int, rise_tol: float, cpd_tol: float)
+.. py:function:: run_ccc_rise_workflow(adata: anndata.AnnData, rise_rank: int, lr_pairs: pd.DataFrame, cpd_rank: int | None = None, condition_column: str = "sample", random_state: int | None = None, complex_sep: str | None = "&", communication_score: str = "expression_product", hill_k: float = 0.5, backend: str | None = None, compress: bool = False, cpd_device: str | None = None, cpd_dtype: str = "float32", do_embedding: bool = False, keep_tensor: bool = False, *, rise_n_iter_max: int = 300, cpd_n_iter_max: int = 4000, rise_tol: float = 1e-8, cpd_tol: float = 1e-12)
    :module: cccrise.ccc_rise
 
    Run CCC-RISE on prepared single-cell data.
@@ -164,8 +164,8 @@ Factorization
    :type cpd_device: str, optional
    :param cpd_dtype: Precision of the CPD fit (``'float32'`` or ``'float64'``).
    :type cpd_dtype: str, optional
-   :param doEmbedding: Fit a PaCMAP embedding of the RISE projections and store it in ``adata.obsm["PaCMAP"]``.
-   :type doEmbedding: bool, optional
+   :param do_embedding: Fit a PaCMAP embedding of the RISE projections and store it in ``adata.obsm["PaCMAP"]``.
+   :type do_embedding: bool, optional
    :param keep_tensor: Return the communication tensor.
    :type keep_tensor: bool, optional
    :param rise_n_iter_max: Maximum iterations of the RISE fit.

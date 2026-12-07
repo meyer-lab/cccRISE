@@ -128,3 +128,24 @@ CONDITION_STRIPS = {
         ),
     },
 }
+
+# Explorer categorical palette (Set2 extended with Set3).
+TEAL, ORANGE, BLUE, PINK, GREEN, YELLOW, TAN, _ = (
+    to_hex(c) for c in sns.color_palette("Set2")
+)
+LIGHT_GREY = "#dddddd"
+
+SENDER = ORANGE
+RECEIVER = BLUE
+HIGHLIGHT = TEAL
+MUTED = LIGHT_GREY
+
+# Set2 without its grey, which is reserved for "none"/"neither" categories.
+_EXPLORER_CATEGORICAL = [TEAL, ORANGE, BLUE, PINK, GREEN, YELLOW, TAN] + [
+    to_hex(c) for c in sns.color_palette("Set3")
+]
+
+
+def categorical_colors(n: int) -> list[str]:
+    """`n` categorical colors, repeating only past the Set2 + Set3 pool."""
+    return [_EXPLORER_CATEGORICAL[i % len(_EXPLORER_CATEGORICAL)] for i in range(n)]

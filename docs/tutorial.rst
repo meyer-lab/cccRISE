@@ -32,13 +32,13 @@ Import and Prepare the Dataset
 
 - ``X``: AnnData object containing raw count data in sparse matrix format
 - ``condition_name``: Name of the column in ``X.obs`` that specifies experimental conditions for each cell
-- ``geneThreshold``: Minimum mean expression threshold for gene filtering (genes with mean expression below this value are removed)
+- ``gene_threshold``: Minimum mean expression threshold for gene filtering (genes with mean expression below this value are removed)
 - ``normalize``: If True, normalizes and log-transforms the counts (default: False)
 
 It then:
 
 - Removes cells with 10 or fewer total counts.
-- Removes genes whose mean count is at or below ``geneThreshold``.
+- Removes genes whose mean count is at or below ``gene_threshold``.
 - With ``normalize=True``, scales each cell to the median total count, scales each gene by its total, and applies log₁₀(1000x + 1).
 - Adds ``obs["condition_unique_idxs"]`` and stores each gene's mean in ``var["means"]``.
 
@@ -55,7 +55,7 @@ Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``impo
 
     if SUBSET:
         X = anndata.read_h5ad("data/alad_tutorial_subset.h5ad")
-        X = prepare_dataset(X, condition_name="dsco_id", geneThreshold=0.001, normalize=True)
+        X = prepare_dataset(X, condition_name="dsco_id", gene_threshold=0.001, normalize=True)
     else:
         X = import_alad("data/BAL-scRNAseq.raw.h5ad")
     X_raw = X.copy()  # the prepared cells, before any fit
@@ -209,7 +209,7 @@ With both ranks chosen, run the full workflow. ``run_ccc_rise_workflow`` fits RI
         cpd_tol=1e-12,
         condition_column="dsco_id",
         random_state=42,
-        doEmbedding=True,
+        do_embedding=True,
     )
     X, r2x = fit["adata"], fit["r2x_cpd"]
 
@@ -225,7 +225,7 @@ With both ranks chosen, run the full workflow. ``run_ccc_rise_workflow`` fits RI
 - ``random_state``: the seed for RISE, CPD, and PaCMAP (default None).
 - ``communication_score``, ``hill_k``: the LR scoring function (default ``"expression_product"``) and the constant of the Hill score (used only for ``"hill"``; default 0.5).
 - ``complex_sep``: the separator of complex subunits in ``lr_pairs`` (default ``"&"``).
-- ``doEmbedding``: compute a PaCMAP embedding of the RISE projections for plotting (default False).
+- ``do_embedding``: compute a PaCMAP embedding of the RISE projections for plotting (default False).
 - ``backend``: the RISE backend, ``"cpu"``, ``"cupy"``, or ``"mlx"``. The default (None) detects one.
 - ``compress``: fit RISE in a compressed subspace of genes and cells (default False). CPD is never compressed.
 - ``cpd_device``, ``cpd_dtype``: the device and precision of the CPD fit. The default uses the GPU if there is one, in float32.
@@ -243,7 +243,7 @@ The function returns a dict with the keys ``adata``, ``tensor`` (None unless ``k
 - ``uns["r2x"]``: R²X of the CPD fit.
 - ``obsm["projections"]``: RISE projections of each cell (cells by eigen-states).
 - ``obsm["sc_B"]``, ``obsm["rc_C"]``: per-cell sender and receiver weights (cells by components).
-- ``obsm["PaCMAP"]``: PaCMAP embedding (cells by 2), None unless ``doEmbedding=True``.
+- ``obsm["PaCMAP"]``: PaCMAP embedding (cells by 2), None unless ``do_embedding=True``.
 
 Saving and Loading Factor Models with NetCDF
 --------------------------------------------

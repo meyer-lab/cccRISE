@@ -373,7 +373,7 @@ def import_alad(
         return add_cond_idxs(data, "dsco_id")
 
     return prepare_dataset(
-        data, "dsco_id", geneThreshold=gene_threshold, normalize=normalize
+        data, "dsco_id", gene_threshold=gene_threshold, normalize=normalize
     )
 
 
@@ -457,7 +457,6 @@ def import_ibdverse(
     [1] Krzak, Alegbe, Taylor, Jones et al. Nat Genet (2026).
         https://doi.org/10.1038/s41588-026-02634-7
     """
-    print("Loading IBDverse data...")
     packed = vsparse.load_packed(filename)
     counts = cast(Any, packed.X)
     var = cast(pd.DataFrame, packed.var)
@@ -493,7 +492,7 @@ def import_ibdverse(
     if not normalize:
         data = use_gene_symbols(kept.to_anndata())
         return prepare_dataset(
-            data, condition_name, geneThreshold=gene_threshold, normalize=normalize
+            data, condition_name, gene_threshold=gene_threshold, normalize=normalize
         )
 
     data = _normalized_anndata(kept)
@@ -519,9 +518,6 @@ def add_cond_idxs(X, condition_key):
         `X`, with the index of each cell's condition in
         ``obs["condition_unique_idxs"]``.
     """
-    # Create a copy to avoid modifying a view
-    # X = X.copy()
-
     # Get unique conditions and map to indices
     conditions = np.unique(X.obs[condition_key].unique())
     condition_map = {cond: i for i, cond in enumerate(conditions)}
@@ -561,13 +557,13 @@ def condition_matrices(X: anndata.AnnData) -> list[np.ndarray]:
 
 
 def prepare_dataset(
-    X: anndata.AnnData, condition_name: str, geneThreshold: float, normalize=False
+    X: anndata.AnnData, condition_name: str, gene_threshold: float, normalize=False
 ) -> anndata.AnnData:
     """Filter and normalize raw counts for CCC-RISE.
 
     The counts come from ``X.raw.X`` when `X` has a raw layer, and from
     ``X.X`` otherwise. The function keeps cells with more than 10 total counts
-    and genes whose mean count is above `geneThreshold`. It replaces ``X.X``
+    and genes whose mean count is above `gene_threshold`. It replaces ``X.X``
     on the object you pass in, so keep a copy if you still need the input.
 
     Parameters
@@ -576,7 +572,7 @@ def prepare_dataset(
         Single-cell data with non-negative counts in a sparse matrix.
     condition_name : str
         Column of ``X.obs`` that holds each cell's condition.
-    geneThreshold : float
+    gene_threshold : float
         Minimum mean count of a gene across cells. Genes at or below it are
         removed.
     normalize : bool, default=False
@@ -596,7 +592,7 @@ def prepare_dataset(
 
     # Filter out genes with too few reads, and cells with fewer than 10 counts
     row_mask = data.sum(axis=1) > 10
-    col_mask = data.mean(axis=0) > geneThreshold
+    col_mask = data.mean(axis=0) > gene_threshold
 
     # Do the (expensive) sparse row/column filtering ourselves, once. Some source
     # files alias X.layers[None] to the same array as X.X, which would otherwise

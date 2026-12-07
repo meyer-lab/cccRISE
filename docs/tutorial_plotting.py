@@ -18,10 +18,20 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.typing import LegendLocType
 
-from cccrise.anova import get_sample_to_group, prepare_group_labels
-from cccrise.utils import (
-    celltype_component_association,
-    correct_conditions,
+from cccrise.app.plots import (
+    _anova_stats,
+    _highlight_mask,
+    _join_patients,
+    _stack_labels,
+    dominant_order,
+    enlarge_points,
+    group_loadings,
+    level_label,
+    ordered_levels,
+    plot_factor_heatmap,
+    plot_mean_sd,
+    plot_value_scatter,
+    rank_axis,
 )
 
 
@@ -86,29 +96,6 @@ def production_fits(sweep: pd.DataFrame) -> pd.DataFrame:
 #: Percentile of |value| at which the color scale of `plot_value_scatter`
 #: saturates.
 SATURATION_PERCENTILE = 99
-
-
-def plot_value_scatter(
-    ax, x, y, values, saturation_percentile: float = SATURATION_PERCENTILE
-):
-    """Plot cells colored by `values` on the diverging scale.
-
-    The color scale saturates at `saturation_percentile` of |values|. The
-    largest magnitudes are drawn on top.
-    """
-    vmax = float(np.percentile(np.abs(values), saturation_percentile))
-    order = np.argsort(np.abs(values))
-    return ax.scatter(
-        x[order],
-        y[order],
-        c=values[order],
-        cmap=style.CMAPS["diverging"],
-        vmin=-vmax,
-        vmax=vmax,
-        s=style.POINT_SIZE_CELL,
-        linewidths=0,
-        rasterized=True,
-    )
 
 
 SIG_ALPHA = 0.05
@@ -191,24 +178,6 @@ def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes, rank: int | None = None):
     return lines
 
 
-def plot_mean_sd(ax: plt.Axes, x, mean, sd, color: str, label: str, **kwargs):
-    """Plot `mean` against `x` with a band of +/- `sd`. Return the mean line."""
-    return plot_band(ax, x, mean, mean - sd, mean + sd, color, label, **kwargs)
-
-
-def plot_band(ax: plt.Axes, x, center, lower, upper, color: str, label: str, **kwargs):
-    """Plot `center` against `x` with a shaded band from `lower` to `upper`.
-
-    Thin lines outline the band. Keyword arguments go to the center line,
-    which is returned.
-    """
-    (line,) = ax.plot(x, center, color=color, label=label, **kwargs)
-    for bound in (lower, upper):
-        ax.plot(x, bound, color=color, linewidth=style.LINE_WIDTH_THIN)
-        ax.fill_between(x, center, bound, color=color, alpha=0.25, lw=0)
-    return line
-
-
 def plot_cpd_fit_r2x(
     sweep: pd.DataFrame,
     ax: plt.Axes,
@@ -236,13 +205,6 @@ SOLUTION_LABELS = {True: "Most common solution", False: "Other solutions"}
 
 
 COLLINEARITY_BOX_COLOR = "0.9"
-
-
-def rank_axis(ax: plt.Axes, ranks) -> None:
-    ranks = np.asarray(ranks)
-    ax.set_xticks(ranks[ranks % 2 == 1] if ranks.max() > 10 else ranks)
-    ax.set_xlim(0.4, ranks.max() + 0.6)
-    ax.set_xlabel("CPD rank")
 
 
 def plot_start_boxes(
@@ -341,69 +303,6 @@ LEVEL_ORDER = [
 ]
 
 
-def plot_association_effect_sizes(
-    table: pd.DataFrame,
-    ax: plt.Axes,
-    highlight_component: int | None = None,
-    emphasis_color: str = style.COLORS["emphasis"],
-    muted_color: str = style.COLORS["muted"],
-) -> None:
-    """Plot the eta-squared of each CPD component for one association.
-
-    `table` is the output of `run_saved_factors_anova`. A star marks each
-    component whose adjusted p-value is below `SIG_ALPHA`. Without a 'PAdj'
-    column, the raw p-value is used. Significant bars are emphasized, or only
-    `highlight_component` when given.
-    """
-    rows = table.sort_values("Component")
-    components = rows["Component"].astype(int).to_numpy()
-    p_values = rows["PAdj" if "PAdj" in rows else "P"].to_numpy(dtype=float)
-    significant = p_values < SIG_ALPHA
-    emphasized = (
-        significant
-        if highlight_component is None
-        else components == highlight_component
-    )
-    values = rows["EtaSquared"].to_numpy(dtype=float)
-    x = np.arange(len(components))
-    ax.bar(x, values, color=np.where(emphasized, emphasis_color, muted_color))
-    for xi, value in zip(x[significant], values[significant], strict=True):
-        ax.text(xi, value, "*", ha="center", va="bottom", fontweight="bold")
-    ax.set_xticks(x, components)
-    ax.set_xlabel("CPD component")
-    ax.set_ylabel(r"$\eta^2$")
-    ax.set_ylim(0, np.nanmax(values) * 1.2)
-    if "Association" in rows:
-        ax.set_title(str(rows["Association"].iloc[0]))
-
-
-def group_loadings(
-    adata: anndata.AnnData,
-    component: int,
-    group_column: str,
-    condition_column: str,
-    read_depth_correct: bool = True,
-    **regrouping,
-) -> pd.DataFrame:
-    """Return each condition's loading on one component, with its outcome level.
-
-    Loadings come from the condition factor (`uns["A"]`), corrected for read
-    depth unless `read_depth_correct` is False. `regrouping` goes to
-    `anova.prepare_group_labels`. Conditions without a level are dropped.
-    """
-    labels = prepare_group_labels(
-        get_sample_to_group(adata, condition_column, group_column), **regrouping
-    )
-    loadings = correct_conditions(adata) if read_depth_correct else adata.uns["A"]
-    return pd.DataFrame(
-        {
-            "Condition": labels.index,
-            "Status": labels.to_numpy(),
-            "Loading": loadings[:, component - 1],
-        }
-    ).dropna(subset=["Status"])
-
-
 #: Display names of outcome levels in figures and the Explorer. The source
 #: data keep the original labels.
 LEVEL_LABELS = {
@@ -412,31 +311,6 @@ LEVEL_LABELS = {
     "CD_uninflamed": "CD uninflamed",
     "CD_inflamed": "CD inflamed",
 }
-
-
-def level_label(level) -> str:
-    return LEVEL_LABELS.get(str(level), str(level))
-
-
-def ordered_levels(levels) -> list:
-    """Sort the distinct `levels` by `LEVEL_ORDER`, then unlisted ones by name."""
-    rank = {level: i for i, level in enumerate(LEVEL_ORDER)}
-    return sorted(set(levels), key=lambda level: (rank.get(level, len(rank)), level))
-
-
-def _join_patients(ax, points, adata, condition_column, patient_column) -> None:
-    """Join the points of conditions from the same patient with a line."""
-    patient = get_sample_to_group(adata, condition_column, patient_column)
-    points = points.assign(Patient=patient.loc[points["Condition"]].to_numpy())
-    for _, samples in points.groupby("Patient"):
-        if len(samples) > 1:
-            ax.plot(
-                samples["x"],
-                samples["Loading"],
-                color=style.COLORS["reference"],
-                linewidth=style.LINE_WIDTH_THIN,
-                zorder=2,
-            )
 
 
 def plot_category_component_weights(
@@ -526,17 +400,6 @@ def plot_category_component_weights(
     )
 
 
-def _anova_stats(anova_df: pd.DataFrame | None, component: int) -> str:
-    """Format one component's F, adjusted p-value, and eta-squared as text."""
-    if anova_df is None:
-        return ""
-    row = anova_df[anova_df["Component"] == component]
-    if row.empty:
-        return ""
-    f, padj, eta = (float(row[c].iloc[0]) for c in ("F", "PAdj", "EtaSquared"))
-    return f"$F$ = {f:.2f}\n$p_{{adj}}$ = {padj:.2g}\n$\\eta^2$ = {eta:.2f}"
-
-
 STRONG_CELL_PERCENTILE = 90  # the Explorer's default Strength Threshold
 
 
@@ -596,34 +459,6 @@ def celltype_handles(dataset: str) -> list[Patch]:
         Patch(color=color, label=celltype)
         for celltype, color in style.CELL_TYPE_COLORS[dataset].items()
     ]
-
-
-def plot_factor_heatmap(ax: plt.Axes, loadings: np.ndarray, xlabel: str):
-    """Plot a factor matrix as a heatmap on the diverging scale.
-
-    Rows keep their given order. Each component is divided by its largest
-    magnitude, so signs are kept. Returns the image for a shared colorbar.
-    """
-    image = ax.imshow(
-        loadings / np.abs(loadings).max(axis=0),
-        cmap=style.CMAPS["diverging"],
-        vmin=-1,
-        vmax=1,
-        aspect="auto",
-        interpolation="nearest",
-    )
-    ax.autoscale(False)  # so overlaid labels and leader lines can't shrink it
-    components = np.arange(loadings.shape[1])
-    ax.set_xticks(components, components + 1)
-    ax.set_xlabel(xlabel)
-    return image
-
-
-def dominant_order(loadings: np.ndarray) -> np.ndarray:
-    """Order rows by their largest-magnitude component, then by that magnitude."""
-    dominant = np.abs(loadings).argmax(axis=1)
-    value = np.abs(loadings[np.arange(len(loadings)), dominant])
-    return np.lexsort((-value, dominant))
 
 
 def plot_ranked_loadings(
@@ -701,51 +536,6 @@ STAT_LABELS = {
 }
 
 
-def plot_celltype_association(
-    adata: anndata.AnnData,
-    ax: plt.Axes,
-    factor_type: str,
-    celltype_col: str,
-    stat: str,
-    top_perc: float,
-    scale: float | None = None,
-    cbar: bool = True,
-) -> None:
-    """Plot a cell type by component heatmap of one association statistic.
-
-    `celltype_component_association` computes `stat` from the per-cell
-    weights of `factor_type` ('sender', 'receiver', or 'eigenstate'). Values
-    are divided by `scale`, which defaults to their largest magnitude. Pass
-    one `scale` to several panels to share their color scale.
-    """
-    df = celltype_component_association(
-        adata,
-        factor_type=factor_type,
-        celltype_col=celltype_col,
-        stat=stat,
-        top_perc=top_perc,
-    )
-    values = df.to_numpy(dtype=float)
-    values = values / (float(np.nanmax(np.abs(values))) if scale is None else scale)
-    counts = adata.obs[celltype_col].astype(str).value_counts()
-    sns.heatmap(
-        data=values,
-        xticklabels=df.columns.to_numpy(),
-        yticklabels=[f"{name} (n={counts[name]})" for name in df.index],
-        ax=ax,
-        center=0,
-        cmap=style.CMAPS["diverging"],
-        vmin=-1,
-        vmax=1,
-        cbar=cbar,
-        cbar_kws={
-            "label": f"{STAT_LABELS[stat].format(top_perc=top_perc)} (Normalized)"
-        },
-    )
-    ax.tick_params(axis="y", rotation=0)
-    ax.set(xlabel=df.columns.name, ylabel="")
-
-
 def plot_lr_rank(
     adata: anndata.AnnData,
     cmp: int,
@@ -799,15 +589,6 @@ def plot_lr_rank(
     )
 
 
-def _highlight_mask(weights: np.ndarray, highlight: int | str) -> np.ndarray:
-    """Mask the pairs to mark, given `weights` in descending order."""
-    if isinstance(highlight, int):
-        return np.arange(weights.size) < highlight
-    q1, q3 = np.percentile(weights, [25, 75])
-    threshold = {"tukey": q3 + 1.5 * (q3 - q1), "q3": q3}[highlight]
-    return weights > threshold
-
-
 def _annotate_callouts(
     ax: plt.Axes, selected: pd.DataFrame, labeled: pd.DataFrame, color, from_top: bool
 ) -> None:
@@ -848,18 +629,6 @@ def _annotate_callouts(
             bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.75, "pad": 0.8},
             arrowprops={"arrowstyle": "-", "lw": 0.4, "color": "0.55"},
         )
-
-
-def _stack_labels(weights: np.ndarray, gap: float, from_top: bool) -> np.ndarray:
-    """Place labels at `weights`, each at least `gap` past the previous one.
-
-    Labels stack downward for the top tail and upward for the negative tail.
-    """
-    sign = 1 if from_top else -1
-    positions = sign * weights.astype(float)
-    for i in range(1, len(positions)):
-        positions[i] = min(positions[i], positions[i - 1] - gap)
-    return sign * positions
 
 
 def pacmap_axes(ax: plt.Axes) -> None:
@@ -942,17 +711,6 @@ def plot_celltype_points(
             selected_scale,
         )
     centered_legend(ax, celltype_handles(dataset), above=False, ncol=2)
-
-
-def enlarge_points(ax: plt.Axes, points: np.ndarray, colors, scale: float) -> None:
-    """Redraw `points` on top at `scale` times a cell's diameter."""
-    ax.scatter(
-        *points.T,
-        c=colors,
-        s=scale**2 * style.POINT_SIZE_CELL,
-        linewidths=0,
-        rasterized=True,
-    )
 
 
 # =============================================================================

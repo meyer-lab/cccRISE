@@ -175,13 +175,13 @@ def run_ccc_rise_workflow(
     compress: bool = False,
     cpd_device: str | None = None,
     cpd_dtype: str = CPD_DTYPE,
-    doEmbedding: bool = False,
+    do_embedding: bool = False,
     keep_tensor: bool = False,
     *,
-    rise_n_iter_max: int,
-    cpd_n_iter_max: int,
-    rise_tol: float,
-    cpd_tol: float,
+    rise_n_iter_max: int = 300,
+    cpd_n_iter_max: int = 4000,
+    rise_tol: float = 1e-8,
+    cpd_tol: float = 1e-12,
 ) -> dict[str, Any]:
     """Run CCC-RISE on prepared single-cell data.
 
@@ -194,7 +194,7 @@ def run_ccc_rise_workflow(
     the component ``weights``, the ``lr_pairs`` labels, and the CPD R²X as
     ``r2x``. ``obsm`` gets the RISE projections, the per-cell sender and
     receiver weights (``sc_B`` and ``rc_C``), and the PaCMAP embedding when
-    `doEmbedding` is True.
+    `do_embedding` is True.
 
     Parameters
     ----------
@@ -228,14 +228,18 @@ def run_ccc_rise_workflow(
         there is one.
     cpd_dtype : str, default='float32'
         Precision of the CPD fit ('float32' or 'float64').
-    doEmbedding : bool, default=False
+    do_embedding : bool, default=False
         Fit a PaCMAP embedding of the RISE projections.
     keep_tensor : bool, default=False
         Return the communication tensor.
-    rise_n_iter_max, cpd_n_iter_max : int
-        Maximum iterations of the RISE and CPD fits.
-    rise_tol, cpd_tol : float
-        Convergence tolerances of the RISE and CPD fits.
+    rise_n_iter_max : int, default=300
+        Maximum iterations of the RISE fit.
+    cpd_n_iter_max : int, default=4000
+        Maximum iterations of the CPD fit.
+    rise_tol : float, default=1e-8
+        Convergence tolerance of the RISE fit.
+    cpd_tol : float, default=1e-12
+        Convergence tolerance of the CPD fit.
 
     Returns
     -------
@@ -276,7 +280,7 @@ def run_ccc_rise_workflow(
     )
     adata.uns["r2x"] = fit["r2x_cpd"]
     adata = add_cell_embeddings(
-        adata, cpd_factors[1], cpd_factors[2], doEmbedding, random_state
+        adata, cpd_factors[1], cpd_factors[2], do_embedding, random_state
     )
     return fit | {
         "adata": adata,
@@ -591,12 +595,18 @@ def standardize_cc_pf2(
     tuple[np.ndarray, list[np.ndarray]]
         The standardized weights and factors.
     """
-    # Order components by condition variance
-    gini = np.var(factors[0], axis=0) / np.mean(factors[0], axis=0)
-    gini_idx = np.argsort(gini)
-    factors = [f[:, gini_idx] for f in factors]
+    # Order components by condition variance-to-mean ratio (index of dispersion)
+    means = np.mean(factors[0], axis=0)
+    dispersion = np.divide(
+        np.var(factors[0], axis=0),
+        means,
+        out=np.full(means.shape, np.inf, dtype=float),
+        where=means != 0,
+    )
+    order = np.argsort(dispersion)
+    factors = [f[:, order] for f in factors]
     if weights is not None:
-        weights = weights[gini_idx]
+        weights = weights[order]
 
     weights, factors = cp_flip_sign(cp_normalize((weights, factors)), mode=1)
 

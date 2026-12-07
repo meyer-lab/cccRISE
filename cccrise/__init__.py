@@ -29,6 +29,7 @@ from .factors import (
     load_factors_to_anndata,
     save_factors_netcdf,
 )
+from .import_data import import_ligand_receptor_pairs, prepare_dataset
 
 __all__ = [
     "ALAD_FACTORS_PATH",
@@ -36,9 +37,11 @@ __all__ = [
     "anova_component_associations",
     "clean_memory",
     "factors_to_xarray",
+    "import_ligand_receptor_pairs",
     "load_factors_netcdf",
     "load_factors_to_anndata",
     "prepare_anova_inputs",
+    "prepare_dataset",
     "prepare_group_labels",
     "run_ccc_rise_workflow",
     "run_multiple_factors_anova",

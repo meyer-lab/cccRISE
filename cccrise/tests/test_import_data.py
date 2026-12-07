@@ -52,7 +52,7 @@ def test_prepare_dataset_filtering_and_normalization():
     # Construct 10 cells x 6 genes sparse count matrix
     # Cell 0: all zeros (total counts <= 10, should be filtered out)
     # Cells 1-9: nonzero counts > 10
-    # Gene 0: zero across all cells (mean = 0 <= geneThreshold, filtered out)
+    # Gene 0: zero across all cells (mean = 0 <= gene_threshold, filtered out)
     # Genes 1-5: expression above threshold
     n_cells, n_genes = 10, 6
     counts = np.zeros((n_cells, n_genes), dtype=np.float32)
@@ -67,7 +67,7 @@ def test_prepare_dataset_filtering_and_normalization():
     adata = anndata.AnnData(X=csr_array(counts), obs=obs, var=var)
 
     processed = prepare_dataset(
-        adata, condition_name="patient", geneThreshold=0.05, normalize=True
+        adata, condition_name="patient", gene_threshold=0.05, normalize=True
     )
 
     # Cell 0 filtered (9 remaining cells)

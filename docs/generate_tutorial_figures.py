@@ -154,7 +154,9 @@ def load_data(subset: bool) -> anndata.AnnData:
     """
     if subset:
         X = anndata.read_h5ad(SUBSET_PATH)
-        return prepare_dataset(X, CONDITION_COLUMN, geneThreshold=0.001, normalize=True)
+        return prepare_dataset(
+            X, CONDITION_COLUMN, gene_threshold=0.001, normalize=True
+        )
     return import_alad(FULL_DATA_PATH)
 
 
@@ -224,7 +226,7 @@ def main() -> None:
         lr_pairs=lr_pairs,
         condition_column=CONDITION_COLUMN,
         random_state=SEED,
-        doEmbedding=True,
+        do_embedding=True,
         **FIT_OPTIONS,
     )
     X = fit["adata"]

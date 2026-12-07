@@ -248,7 +248,7 @@ def _worst_collinear_pair(
     best_signs: list[float] = []
     for i in range(rank):
         for j in range(i + 1, rank):
-            signs = [cos_by_mode[m][i, j] for m in range(4)]
+            signs = [cos_by_mode[m][i, j] for m in range(len(factors))]
             count = int(sum(abs(s) > threshold for s in signs))
             if count > best_count:
                 best_count = count

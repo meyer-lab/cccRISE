@@ -184,7 +184,7 @@ def run_pipeline(
         cpd_tol=cpd_tol,
         random_state=random_state,
         complex_sep=complex_sep,
-        doEmbedding=do_embedding,
+        do_embedding=do_embedding,
         backend=spec.backend,
         compress=False,
         cpd_device=cpd_device,

@@ -32,7 +32,7 @@ from cccrise import run_ccc_rise_workflow
 from cccrise.import_data import import_ligand_receptor_pairs, prepare_dataset
 
 adata = prepare_dataset(
-    adata, condition_name="sample", geneThreshold=0.001, normalize=True
+    adata, condition_name="sample", gene_threshold=0.001, normalize=True
 )
 lr_pairs = import_ligand_receptor_pairs()  # CellChatDB LR pairs
 
@@ -46,7 +46,7 @@ fit = run_ccc_rise_workflow(
     cpd_n_iter_max=4000,
     rise_tol=1e-8,
     cpd_tol=1e-12,
-    doEmbedding=True,
+    do_embedding=True,
     random_state=42,
 )
 adata = fit["adata"]
@@ -64,7 +64,7 @@ adata = fit["adata"]
 | `uns["r2x"]`                   | Variance explained (R²X) by CPD                                       |
 | `obsm["projections"]`          | RISE projections of each cell onto the eigen-states                   |
 | `obsm["sc_B"]`, `obsm["rc_C"]` | Per-cell sender and receiver weights on each component                |
-| `obsm["PaCMAP"]`               | 2D PaCMAP embedding of the RISE projections (with `doEmbedding=True`) |
+| `obsm["PaCMAP"]`               | 2D PaCMAP embedding of the RISE projections (with `do_embedding=True`) |
 
 The [tutorial](https://meyer-lab.github.io/cccRISE/tutorial.html) covers the full workflow: pre-processing, rank selection, stability checks, and interpretation of a component.
 
