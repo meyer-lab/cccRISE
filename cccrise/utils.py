@@ -4,7 +4,6 @@ from typing import Any, cast
 import anndata
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LinearRegression
 
 from .factors import compute_cell_projections, load_factors_netcdf
 from .import_data import add_cond_idxs
@@ -123,10 +122,9 @@ def correct_by_read_depth(A: np.ndarray, read_depths: np.ndarray) -> np.ndarray:
     """Condition factor `A` (conditions x components) divided by each
     condition's read-depth trend: the linear fit of its rows' norms on
     `read_depths`, as `correct_conditions` does from the cells."""
-    counts = np.asarray(read_depths, dtype=float).reshape(-1, 1)
-    lr = LinearRegression()
-    lr.fit(counts, np.linalg.norm(A, axis=1).reshape(-1, 1))
-    return A / lr.predict(counts)
+    counts = np.asarray(read_depths, dtype=float)
+    slope, intercept = np.polyfit(counts, np.linalg.norm(A, axis=1), 1)
+    return A / (slope * counts + intercept).reshape(-1, 1)
 
 
 # `obsm` key holding the per-cell loadings for each `factor_type`.

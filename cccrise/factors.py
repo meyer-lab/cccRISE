@@ -210,7 +210,7 @@ def save_factors_netcdf(ds: xr.Dataset, filepath: str | Path) -> None:
     if has_float16:
         ds_to_save.to_netcdf(path, engine="h5netcdf", invalid_netcdf=True)
     else:
-        ds_to_save.to_netcdf(path)
+        ds_to_save.to_netcdf(path, engine="h5netcdf")
 
 
 def load_factors_netcdf(filepath: str | Path) -> xr.Dataset:
