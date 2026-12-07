@@ -104,7 +104,6 @@ dev = [
 docs = [
     "sphinx>=7.0",
     "sphinx-rtd-theme>=2.0",
-    "nbsphinx>=0.9",
 ]
 
 [tool.ruff.lint]

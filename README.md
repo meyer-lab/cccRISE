@@ -56,9 +56,9 @@ adata = fit["adata"]
 
 | Key                            | Contents                                                              |
 | ------------------------------ | --------------------------------------------------------------------- |
-| `uns["A"]`                     | Condition factor (conditions × components)                            |
-| `uns["B"]`, `uns["C"]`         | Sender and receiver eigen-state factors (eigen-states × components)   |
-| `uns["D"]`                     | LR pair factor (LR pairs × components)                                |
+| `uns["A"]`                     | Condition factor (conditions by components)                           |
+| `uns["B"]`, `uns["C"]`         | Sender and receiver eigen-state factors (eigen-states by components)  |
+| `uns["D"]`                     | LR pair factor (LR pairs by components)                               |
 | `uns["weights"]`               | Component weights                                                     |
 | `uns["lr_pairs"]`              | Names of the LR pairs that were scored                                |
 | `uns["r2x"]`                   | Variance explained (R²X) by CPD                                       |
