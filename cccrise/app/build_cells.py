@@ -5,12 +5,8 @@ runs without it. Computing the projections needs every cell the fit used
 once; the app then reads only the tables. Re-run after regenerating a
 dataset's factors:
 
-    uv run python -m cccrise.app.build_cells [--dataset alad ibd]
-
-A fit run without its PaCMAP (`cccrise-run --no-embedding`) can take one
-from a refit of the same cells with it, without the app reading that refit:
-
-    uv run python -m cccrise.app.build_cells --dataset ibd --pacmap-from REFIT.nc
+    cccrise-explorer-build [--dataset alad ibd]
+    cccrise-explorer-build --config DATASETS.yaml [--dataset KEY ...]
 """
 
 import argparse
@@ -25,6 +21,7 @@ from cccrise.app.data import (
     PACMAP_COLUMNS,
     PROJECTION_PREFIX,
     DatasetSpec,
+    load_config,
 )
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
 from cccrise.import_data import cap_cells_per_condition
@@ -38,7 +35,7 @@ SEED = 0
 def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     """`spec`'s tables, its PaCMAP taken from the factors file `pacmap_from`
     (a refit of the same cells) if given."""
-    adata = load_factors_to_anndata(spec.factors_path, adata=spec.raw_loader())
+    adata = load_factors_to_anndata(spec.factors_path, adata=spec.load_raw())
     obs = cast(pd.DataFrame, adata.obs)
     # The factors file's condition order, which `condition_read_depths` follows
     names = load_factors_netcdf(spec.factors_path).coords["condition"].values
@@ -98,7 +95,7 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
             **pacmap_fields,
             "max_cells_per_condition": spec.max_cells_per_condition,
             "seed": SEED,
-            "command": "python -m cccrise.app.build_cells"
+            "command": "cccrise-explorer-build"
             + (f" --dataset {spec.key} --pacmap-from <refit>" if pacmap_from else ""),
         }
     )
@@ -145,7 +142,13 @@ def _refit_pacmap(spec: DatasetSpec, path: Path) -> tuple[np.ndarray, float]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", nargs="+", default=list(DATASETS))
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Datasets config YAML whose datasets to build, instead of the paper's.",
+    )
+    parser.add_argument("--dataset", nargs="+", default=None)
     parser.add_argument(
         "--pacmap-from",
         type=Path,
@@ -154,10 +157,12 @@ def main() -> None:
         "(one dataset only).",
     )
     args = parser.parse_args()
-    if args.pacmap_from is not None and len(args.dataset) != 1:
+    datasets = DATASETS if args.config is None else load_config(args.config)
+    keys = args.dataset or list(datasets)
+    if args.pacmap_from is not None and len(keys) != 1:
         parser.error("--pacmap-from takes a single --dataset.")
-    for key in args.dataset:
-        build(DATASETS[key], args.pacmap_from)
+    for key in keys:
+        build(datasets[key], args.pacmap_from)
 
 
 if __name__ == "__main__":

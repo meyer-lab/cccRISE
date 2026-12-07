@@ -425,12 +425,12 @@ def _anova_stats(anova_df: pd.DataFrame, component: int) -> str:
     return f"$F$ = {f:.2f}\n$p_{{adj}}$ = {padj:.2g}\n$\\eta^2$ = {eta:.2f}"
 
 
-def celltype_handles(dataset: str, present) -> list[Patch]:
-    """Legend handles of `dataset`'s cell type colors, of those `present`
-    (e.g. not a lineage the dataset's loader excludes)."""
+def celltype_handles(colors: dict[str, str], present) -> list[Patch]:
+    """Legend handles of cell type `colors`, of those `present` (e.g. not a
+    lineage the dataset's loader excludes)."""
     return [
         Patch(color=color, label=celltype)
-        for celltype, color in style.CELL_TYPE_COLORS[dataset].items()
+        for celltype, color in colors.items()
         if celltype in set(present)
     ]
 
@@ -903,18 +903,17 @@ def plot_categorical_scatter(
 def plot_celltype_points(
     ax: plt.Axes,
     adata: anndata.AnnData,
-    dataset: str,
+    colors: dict[str, str],
     celltype_column: str,
     points: np.ndarray,
     selected: str | None = None,
     selected_scale: float = 1.0,
 ) -> None:
-    """Cells colored by `dataset`'s cell types (`obs[celltype_column]`), the
-    most abundant types drawn beneath, the `selected` cell type's points drawn
-    on top `selected_scale` times their diameter, with the cell type legend
-    outside the axes."""
+    """Cells colored by cell type (`obs[celltype_column]`, {cell type: color}
+    `colors`), the most abundant types drawn beneath, the `selected` cell
+    type's points drawn on top `selected_scale` times their diameter, with the
+    cell type legend outside the axes."""
     celltypes = adata.obs[celltype_column].astype(str).to_numpy()
-    colors = style.CELL_TYPE_COLORS[dataset]
     counts = pd.Series(celltypes).value_counts()
     order = np.argsort(-counts[celltypes].to_numpy(), kind="stable")
     ax.scatter(
@@ -932,7 +931,7 @@ def plot_celltype_points(
             selected_scale,
         )
     ax.legend(
-        handles=celltype_handles(dataset, adata.obs[celltype_column].unique()),
+        handles=celltype_handles(colors, adata.obs[celltype_column].unique()),
         loc="upper left",
         bbox_to_anchor=(1.01, 1),
     )

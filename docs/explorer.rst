@@ -1,27 +1,53 @@
 The CCC-RISE Explorer
 =====================
 
-The CCC-RISE Explorer is a Shiny app for interactively browsing the fits published in the CCC-RISE paper (see :doc:`references`): the acute lung allograft dysfunction (ALAD) cohort and the IBDverse Crohn's disease terminal ileum cohort. Where the :doc:`tutorial` fits a model and shows one view of each step, the Explorer lets you change the component, cell type, comparison, and display settings of every view on the paper's own fits.
+The CCC-RISE Explorer is a Shiny app for interactively browsing CCC-RISE fits: your own (see `Exploring your own results`_) and those published in the CCC-RISE paper (see :doc:`references`): the acute lung allograft dysfunction (ALAD) cohort and the IBDverse Crohn's disease terminal ileum cohort. Where the :doc:`tutorial` fits a model and shows one view of each step, the Explorer lets you change the component, cell type, comparison, and display settings of every view on the paper's own fits.
 
 Running the Explorer
 --------------------
 
-Install cccRISE with its dependencies (``shiny`` is among them), then launch the app from the root of the repository::
+Install cccRISE (``shiny`` is among its dependencies) and launch the app::
+
+    pip install cccrise
+    cccrise-explorer
+
+Open http://127.0.0.1:8000 in a browser (``--port`` serves on another port). The app loads a cohort's per-cell tables the first time you select it, which takes a few seconds; an installed package downloads the paper's tables once and caches them (``cccrise-prune-cache`` deletes the cache).
+
+From a clone of the repository, run the same command through ``uv``, or run the app with ``shiny`` directly, whose ``--reload`` restarts it whenever its code changes::
 
     git clone https://github.com/meyer-lab/cccRISE.git
     cd cccRISE
     uv sync
-    uv run shiny run cccrise/app/app.py
-
-Open http://127.0.0.1:8000 in a browser. ``--port`` serves on another port, and ``--reload`` restarts the app whenever its code changes, for development::
-
+    uv run cccrise-explorer
     uv run shiny run --reload --port 8050 cccrise/app/app.py
-
-The app loads a cohort's per-cell tables the first time you select it, which takes a few seconds.
 
 The app reads the paper's fitted factors and rank-selection sweeps from the paper's results directory, ``cccrise/data``. To read them from another checkout laid out the same way, set ``CCCRISE_RESULTS_DIR``::
 
-    CCCRISE_RESULTS_DIR=/path/to/paper/cccrise/data uv run shiny run cccrise/app/app.py
+    CCCRISE_RESULTS_DIR=/path/to/paper/cccrise/data uv run cccrise-explorer
+
+Exploring your own results
+--------------------------
+
+The Explorer shows any CCC-RISE fit beside the paper's, described in a datasets config file. Download the example config, :download:`explorer_datasets.yaml`, and edit it to describe your data. Then:
+
+1. Fit CCC-RISE as in the :doc:`tutorial`, saving the prepared cells it is fit on and the fit::
+
+       adata = prepare_dataset(adata, condition_name="sample", ...)
+       adata.write_h5ad("results/my_cohort.h5ad")
+       fit = run_ccc_rise_workflow(adata, ..., condition_column="sample", doEmbedding=True)
+       save_ccc_rise_fit("results/my_cohort_factors.nc", adata, fit, "sample")
+
+   ``doEmbedding=True`` stores the PaCMAP embedding of each cell the Component Explorer draws. The ``.h5ad`` must hold exactly the cells, genes, and preprocessing the fit was made on.
+
+2. Build the per-cell tables the app reads (once per fit; the app then no longer needs the ``.h5ad``)::
+
+       cccrise-explorer-build --config explorer_datasets.yaml
+
+3. Launch the app with the config::
+
+       cccrise-explorer --config explorer_datasets.yaml
+
+From a clone, prefix the commands with ``uv run``, or set ``CCCRISE_EXPLORER_DATASETS=explorer_datasets.yaml`` before ``shiny run``. Only the factors file and the two per-cell tables are required; the Rank Selection tab shows sweeps only if the config names them.
 
 Using the Explorer
 ------------------

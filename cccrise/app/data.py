@@ -6,8 +6,8 @@ import os
 import shutil
 import urllib.error
 import urllib.request
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
@@ -43,8 +43,9 @@ class ResultsSource:
     cached in `cache_dir`."""
 
     local_dir: Path
-    base_url: str
-    cache_dir: Path
+    #: None reads `local_dir` only (a user's own results).
+    base_url: str | None = None
+    cache_dir: Path | None = None
 
     def fetch(self, relative: str) -> Path | None:
         """Local path of the file `relative`, or None if it is neither present
@@ -52,6 +53,8 @@ class ResultsSource:
         local = self.local_dir / relative
         if local.exists():
             return local
+        if self.base_url is None or self.cache_dir is None:
+            return None
         cached = self.cache_dir / relative
         if cached.exists() or download(f"{self.base_url}/{relative}", cached):
             return cached
@@ -102,16 +105,16 @@ PAPER_RESULTS_DIR = Path(
 )
 #: Suffix of the provenance sidecar written beside each results file.
 PROVENANCE_SUFFIX = ".provenance.yaml"
+#: Environment variable naming a YAML file of datasets to explore besides the
+#: paper's (`load_config`; example in `docs/explorer_datasets.yaml`).
+CONFIG_ENV = "CCCRISE_EXPLORER_DATASETS"
+#: A config's per-cell tables directory, relative to the config, by default.
+CONFIG_APP_DATA_DIR = "app-data"
 
 
 def sidecar_path(path: Path) -> Path:
     """The provenance sidecar of the results file at `path`."""
     return path.with_name(path.stem + PROVENANCE_SUFFIX)
-
-
-def paper_result(relative: str) -> Path:
-    """Local path of the paper results file `relative` (to `PAPER_RESULTS_DIR`)."""
-    return PAPER_RESULTS_DIR / relative
 
 
 @dataclass(frozen=True)
@@ -120,34 +123,78 @@ class DatasetSpec:
 
     key: str
     label: str
-    #: Loads the single-cell data the fit was made on; only `build_cells`
-    #: needs it.
-    raw_loader: Callable[[], anndata.AnnData]
     celltype_col: str
     condition_col: str
-    group_col: str | None
-    patient_col: str | None
+    #: The fit's factors file (`factors.save_ccc_rise_fit` / `cccrise-run`).
+    #: This and the other files are relative to `results_dir` (or absolute).
+    factors_file: str
+    group_col: str | None = None
+    patient_col: str | None = None
     #: Condition associations the Component Explorer tests (see
     #: `cccrise.associations`).
-    associations: list[dict[str, Any]]
-    #: Paper results files (`paper_result`): the canonical factors and the
-    #: RISE, CPD, and CPD imputation rank-selection sweeps (None if the
-    #: dataset's CPD sweep ran no imputation).
-    factors_file: str
-    rise_rank_file: str
-    cpd_rank_file: str
-    cpd_imputation_file: str | None
+    associations: list[dict[str, Any]] = field(default_factory=list)
+    #: The RISE, CPD, and CPD imputation rank-selection sweeps
+    #: (`cccrise-riserank` / `cccrise-cpdrank`); None if not run.
+    rise_rank_file: str | None = None
+    cpd_rank_file: str | None = None
+    cpd_imputation_file: str | None = None
+    #: The single-cell data the fit was made on, which only `build_cells`
+    #: reads: a loader, or else an .h5ad file.
+    raw_loader: Callable[[], anndata.AnnData] | None = None
+    adata_file: str | None = None
     #: Cells per condition `build_cells` keeps (None keeps them all),
     #: bounding the app's per-cell data.
     max_cells_per_condition: int | None = None
+    #: Color strips beside condition factor matrices: obs column -> (legend
+    #: title, {level: color}, or None to color its levels automatically).
+    #: None draws one strip of `group_col`.
+    condition_strips: Mapping[str, tuple[str, Mapping | None]] | None = None
+    #: Cell types in color order (so each keeps its color across datasets'
+    #: subsets); unlisted ones follow alphabetically.
+    cell_types: tuple[str, ...] = ()
+    #: Association shown first (None: the first) and the Cross-component
+    #: Comparison's first (x, y) components (None: 1 and 2).
+    default_comparison: str | None = None
+    default_components: tuple[int, int] | None = None
+    results_dir: Path = PAPER_RESULTS_DIR
+    #: Where `build_cells` writes its tables and the app reads them.
+    app_data: ResultsSource = APP_DATA
+
+    def __post_init__(self):
+        names = [cfg["name"] for cfg in self.associations]
+        if self.default_comparison not in (None, *names):
+            raise ValueError(
+                f"{self.key}: default_comparison {self.default_comparison!r} "
+                f"is not one of its associations {names}."
+            )
+
+    def path(self, relative: str) -> Path:
+        """Local path of the results file `relative` (absolute stays as is)."""
+        return self.results_dir / relative
 
     @property
     def factors_path(self) -> Path:
-        return paper_result(self.factors_file)
+        return self.path(self.factors_file)
+
+    def load_raw(self) -> anndata.AnnData:
+        """The single-cell data the fit was made on."""
+        if self.raw_loader is not None:
+            return self.raw_loader()
+        if self.adata_file is None:
+            raise ValueError(f"{self.key} sets neither raw_loader nor adata_file.")
+        return anndata.read_h5ad(self.path(self.adata_file))
+
+    @property
+    def strips(self) -> Mapping[str, tuple[str, Mapping | None]]:
+        if self.condition_strips is not None:
+            return self.condition_strips
+        return (
+            {} if self.group_col is None else {self.group_col: (self.group_col, None)}
+        )
 
     @property
     def cells_file(self) -> str:
-        """`build_cells`' per-cell table (in `APP_DATA`): condition, cell
+        """`build_cells`' per-cell table (in `app_data`): condition, cell
         type, RISE projections, and PaCMAP coordinates (if the fit stored
         them), the last two as float16 (errors under 3e-4, invisible in the
         app)."""
@@ -155,7 +202,7 @@ class DatasetSpec:
 
     @property
     def conditions_file(self) -> str:
-        """`build_cells`' per-condition table (in `APP_DATA`): read depth and
+        """`build_cells`' per-condition table (in `app_data`): read depth and
         the obs columns the app groups conditions by, in the factors file's
         condition order."""
         return f"conditions_{self.key}.parquet"
@@ -163,12 +210,12 @@ class DatasetSpec:
     @property
     def cells_path(self) -> Path:
         """Where `build_cells` writes `cells_file`."""
-        return APP_DATA_DIR / self.cells_file
+        return self.app_data.local_dir / self.cells_file
 
     @property
     def conditions_path(self) -> Path:
         """Where `build_cells` writes `conditions_file`."""
-        return APP_DATA_DIR / self.conditions_file
+        return self.app_data.local_dir / self.conditions_file
 
     @property
     def condition_columns(self) -> list[str]:
@@ -176,11 +223,11 @@ class DatasetSpec:
         association, and condition strip columns."""
         columns = [self.group_col, self.patient_col]
         columns += [cfg["group_column"] for cfg in self.associations]
-        columns += list(style.CONDITION_STRIPS[self.key])
+        columns += list(self.strips)
         return list(dict.fromkeys(c for c in columns if c is not None))
 
 
-DATASETS: dict[str, DatasetSpec] = {
+PAPER_DATASETS: dict[str, DatasetSpec] = {
     "alad": DatasetSpec(
         key="alad",
         label="ALAD Lung Transplant",
@@ -194,6 +241,10 @@ DATASETS: dict[str, DatasetSpec] = {
         rise_rank_file="rank_selection_results/rise_rank_alad.parquet",
         cpd_rank_file="rank_selection_results/cpd_rank_alad.parquet",
         cpd_imputation_file="rank_selection_results/cpd_imputation_alad.parquet",
+        condition_strips=style.CONDITION_STRIPS["alad"],
+        cell_types=tuple(style.CELL_TYPES["alad"]),
+        default_comparison="6-Month Outcome (4-Way)",
+        default_components=(1, 6),
     ),
     "ibd": DatasetSpec(
         key="ibd",
@@ -211,8 +262,57 @@ DATASETS: dict[str, DatasetSpec] = {
         cpd_imputation_file=None,
         # ~100k of the fit's ~630k cells, about twice ALAD's 51k
         max_cells_per_condition=300,
+        condition_strips=style.CONDITION_STRIPS["ibd"],
+        cell_types=tuple(style.CELL_TYPES["ibd"]),
+        default_comparison="CD uninflamed vs. inflamed",
+        default_components=(3, 4),
     ),
 }
+
+
+def load_config(path: Path) -> dict[str, DatasetSpec]:
+    """The datasets of a config YAML (example in `docs/explorer_datasets.yaml`):
+    dataset key -> `DatasetSpec` fields, with files relative to the config and
+    per-cell tables in its `app_data_dir` (default `CONFIG_APP_DATA_DIR`)."""
+    base = path.resolve().parent
+    return {
+        key: config_spec(key, dict(entry), base)
+        for key, entry in yaml.safe_load(path.read_text()).items()
+    }
+
+
+def config_spec(key: str, entry: dict[str, Any], base: Path) -> DatasetSpec:
+    """One config entry's `DatasetSpec`."""
+    app_data_dir = base / entry.pop("app_data_dir", CONFIG_APP_DATA_DIR)
+    strips = entry.pop("condition_strips", None)
+    if strips is not None:
+        strips = {
+            column: ((s or {}).get("title", column), (s or {}).get("colors"))
+            for column, s in strips.items()
+        }
+    components = entry.pop("default_components", None)
+    cell_types = tuple(entry.pop("cell_types", ()))
+    return DatasetSpec(
+        key=key,
+        **entry,
+        condition_strips=strips,
+        cell_types=cell_types,
+        default_components=None if components is None else tuple(components),
+        results_dir=base,
+        app_data=ResultsSource(local_dir=app_data_dir),
+    )
+
+
+def registered_datasets() -> dict[str, DatasetSpec]:
+    """The paper's datasets whose factors are present, plus (overriding a
+    paper dataset of the same key) those of the `CONFIG_ENV` config."""
+    datasets = {k: s for k, s in PAPER_DATASETS.items() if s.factors_path.exists()}
+    if config := os.environ.get(CONFIG_ENV):
+        datasets |= load_config(Path(config))
+    return datasets
+
+
+DATASETS = registered_datasets()
 
 #: `build_cells`' column names
 PROJECTION_PREFIX = "Projection "
@@ -233,6 +333,8 @@ class LoadedDataset:
     #: Component Explorer's PaCMAPs. Stored only when the fit ran PaCMAP, so
     #: tracked separately from `has_projections`.
     has_pacmap: bool
+    #: {cell type: color} of the cells' types (`style.cell_type_colors`).
+    celltype_colors: dict[str, str] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=4)
@@ -244,8 +346,8 @@ def load_dataset(key: str) -> LoadedDataset:
     factor matrices."""
     spec = DATASETS[key]
     factors = load_factors_to_anndata(spec.factors_path)
-    cells_path = APP_DATA.fetch(spec.cells_file)
-    conditions_path = APP_DATA.fetch(spec.conditions_file)
+    cells_path = spec.app_data.fetch(spec.cells_file)
+    conditions_path = spec.app_data.fetch(spec.conditions_file)
     if cells_path is None or conditions_path is None:
         return LoadedDataset(factors, spec, has_projections=False, has_pacmap=False)
     cells = pd.read_parquet(cells_path)
@@ -265,7 +367,8 @@ def load_dataset(key: str) -> LoadedDataset:
         obs=obs, obsm=obsm, uns={**factors.uns, "A_corrected": corrected}
     )
     adata = add_cell_embeddings(adata, factors.uns["B"], factors.uns["C"])
-    return LoadedDataset(adata, spec, has_projections=True, has_pacmap=has_pacmap)
+    colors = style.cell_type_colors(spec.cell_types, cells[spec.celltype_col])
+    return LoadedDataset(adata, spec, True, has_pacmap, colors)
 
 
 @lru_cache(maxsize=4)
@@ -309,27 +412,28 @@ class RankSelection:
     cpd_rise_rank: int | None
 
 
-def _read_sweep(filename: str | None) -> pd.DataFrame | None:
+def _read_sweep(spec: DatasetSpec, filename: str | None) -> pd.DataFrame | None:
     if filename is None:
         return None
-    path = paper_result(filename)
+    path = spec.path(filename)
     return pd.read_parquet(path) if path.exists() else None
 
 
 @lru_cache(maxsize=4)
 def load_rank_selection(key: str) -> RankSelection:
     spec = DATASETS[key]
-    cpd_starts = _read_sweep(spec.cpd_rank_file)
+    cpd_starts = _read_sweep(spec, spec.cpd_rank_file)
     cpd, cpd_rise_rank = None, None
     if cpd_starts is not None:
+        assert spec.cpd_rank_file is not None
         cpd = cpd_starts[cpd_starts["Start"] == 0]
-        sidecar = sidecar_path(paper_result(spec.cpd_rank_file))
+        sidecar = sidecar_path(spec.path(spec.cpd_rank_file))
         if sidecar.exists():
             cpd_rise_rank = yaml.safe_load(sidecar.read_text()).get("rise_rank")
     return RankSelection(
-        rise=_read_sweep(spec.rise_rank_file),
+        rise=_read_sweep(spec, spec.rise_rank_file),
         cpd=cpd,
         cpd_starts=cpd_starts,
-        cpd_imputation=_read_sweep(spec.cpd_imputation_file),
+        cpd_imputation=_read_sweep(spec, spec.cpd_imputation_file),
         cpd_rise_rank=cpd_rise_rank,
     )

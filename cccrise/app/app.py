@@ -1,8 +1,7 @@
 """Shiny app for interactively exploring RISE / CCC-RISE decomposition output.
 
-Run with:
-    shiny run --reload cccrise/app/app.py
-    shiny run --host 0.0.0.0 --port 8000 --reload cccrise/app/app.py
+Run with `cccrise-explorer [--config DATASETS.yaml]`, or, while developing,
+    [CCCRISE_EXPLORER_DATASETS=DATASETS.yaml] shiny run --reload cccrise/app/app.py
 """
 
 import functools
@@ -21,7 +20,7 @@ from matplotlib.ticker import MaxNLocator
 from shiny import App, reactive, render, ui
 
 from cccrise.anova import run_saved_factors_anova
-from cccrise.app import colors, style
+from cccrise.app import colors
 from cccrise.app.data import (
     DATASETS,
     LoadedDataset,
@@ -38,6 +37,7 @@ from cccrise.app.plots import (
     enlarge_points,
     factor_colorbar,
     fit_heatmap_row,
+    ordered_levels,
     pacmap_axes,
     plot_association_effect_sizes,
     plot_categorical_scatter,
@@ -101,13 +101,13 @@ STRENGTH_CATEGORY_COLORS = {
     "Sender Only": colors.SENDER,
 }
 
-# Cross-component Comparison's component selects (x and y axes), and each
-# dataset's default (x, y) components.
+# Cross-component Comparison's component selects (x and y axes), and their
+# defaults for a dataset that sets none.
 COMPARISON_COMPONENT_INPUTS = {
     "comparison_x_cmp": "Component X (x axis)",
     "comparison_y_cmp": "Component Y (y axis)",
 }
-DEFAULT_COMPARISON_COMPONENTS = {"alad": (1, 6), "ibd": (3, 4)}
+DEFAULT_COMPARISON_COMPONENTS = (1, 2)
 ROLE_WEIGHT_KEYS = {"Sender": "sc_B", "Receiver": "rc_C"}
 # Dashed strength threshold lines on the sender vs. receiver scatter.
 THRESHOLD_LINE: dict[str, Any] = {"color": "0.3", "ls": "--", "lw": 1.0}
@@ -137,23 +137,15 @@ plt.rcParams.update(
     }
 )
 
-# Each dataset's comparisons, by name, and the one shown first.
+# Each dataset's comparisons, by name.
 DATASET_COMPARISONS: dict[str, dict[str, dict]] = {
     key: {cfg["name"]: cfg for cfg in spec.associations}
     for key, spec in DATASETS.items()
 }
-DEFAULT_COMPARISONS: dict[str, str] = {
-    "alad": "6-Month Outcome (4-Way)",
-    "ibd": "CD uninflamed vs. inflamed",
-}
-assert all(
-    name in DATASET_COMPARISONS[key] for key, name in DEFAULT_COMPARISONS.items()
-)
 
 NO_CELLS_NOTE = (
-    "this dataset's per-cell tables were neither in `app-data/` nor "
-    "downloadable; build them with "
-    "`uv run python -m cccrise.app.build_cells`."
+    "this dataset's per-cell tables were neither found nor downloadable; "
+    "build them with `cccrise-explorer-build`."
 )
 
 # Flex row whose plots sit side by side, wrapping when the window narrows.
@@ -305,11 +297,26 @@ def mark_selected_rank(ax: plt.Axes, rank: int) -> None:
     )
 
 
+def condition_strips(ds: LoadedDataset) -> dict:
+    """`ds`'s condition strips (`DatasetSpec.strips`), a strip without set
+    colors given categorical ones over its levels in `ordered_levels` order."""
+    groups = condition_groups(ds, ds.spec.strips)
+    strips = {}
+    for column, (title, level_colors) in ds.spec.strips.items():
+        if level_colors is None:
+            levels = [] if groups is None else ordered_levels(groups[column].dropna())
+            level_colors = dict(
+                zip(levels, colors.categorical_colors(len(levels)), strict=True)
+            )
+        strips[column] = (title, level_colors)
+    return strips
+
+
 def plot_celltype_pacmap(ds: LoadedDataset, ax: plt.Axes) -> None:
     plot_celltype_points(
         ax,
         ds.adata,
-        ds.spec.key,
+        ds.celltype_colors,
         ds.spec.celltype_col,
         np.asarray(ds.adata.obsm["PaCMAP"]),
     )
@@ -447,8 +454,9 @@ def server(input, output, session):
         sweeps = load_rank_selection(input.dataset())
         if sweeps.rise is None and sweeps.cpd is None:
             return ui.markdown(
-                "No cached rank-selection sweeps for this dataset. Produce them "
-                "with `uv run cccrise-riserank` and `uv run cccrise-cpdrank`."
+                "No rank-selection sweeps for this dataset. `cccrise-riserank` "
+                "and `cccrise-cpdrank` produce them, which the dataset's "
+                "`rise_rank_file` and `cpd_rank_file` then name."
             )
         imputation = (
             "and k-fold imputation R2X"
@@ -520,7 +528,7 @@ def server(input, output, session):
         """The loaded fit's condition factor `loadings` (rows in the factors
         file's condition order) on `ax`, grouped by the dataset's strips."""
         ds = dataset()
-        strips = style.CONDITION_STRIPS[ds.spec.key]
+        strips = condition_strips(ds)
         conditions = load_factors(ds.spec.key).coords["condition"].values.astype(str)
         plot_condition_factor(
             ax,
@@ -689,7 +697,7 @@ def server(input, output, session):
                 "patient_status_comparison",
                 "Comparison",
                 choices=list(comparisons),
-                selected=DEFAULT_COMPARISONS.get(ds.spec.key),
+                selected=ds.spec.default_comparison,
             ),
             ui.output_ui("patient_status_ui"),
             ui.hr(),
@@ -748,7 +756,7 @@ def server(input, output, session):
         no_pacmap = ui.markdown(
             "_Per-cell PaCMAP coordinates are unavailable: they need a "
             "factors file from `uv run cccrise-run` without "
-            "`--no-embedding`, then `python -m cccrise.app.build_cells`._"
+            "`--no-embedding`, then `cccrise-explorer-build`._"
         )
         width, per_eigenstate, height = EIGENSTATE_HEATMAP_PX
         cap = ds.spec.max_cells_per_condition
@@ -992,7 +1000,7 @@ def server(input, output, session):
                     )
                     for (input_id, label), default in zip(
                         COMPARISON_COMPONENT_INPUTS.items(),
-                        DEFAULT_COMPARISON_COMPONENTS.get(ds.spec.key, (1, 2)),
+                        ds.spec.default_components or DEFAULT_COMPARISON_COMPONENTS,
                         strict=True,
                     )
                 ),
@@ -1198,7 +1206,7 @@ def server(input, output, session):
         plot_celltype_points(
             celltype_ax,
             ds.adata,
-            ds.spec.key,
+            ds.celltype_colors,
             ds.spec.celltype_col,
             points,
             selected=input.tt_celltype(),
@@ -1267,7 +1275,7 @@ def server(input, output, session):
         plot_celltype_points(
             ax,
             ds.adata,
-            ds.spec.key,
+            ds.celltype_colors,
             ds.spec.celltype_col,
             np.column_stack([role_weights(role, cmp) for cmp, role in (x, y)]),
             selected=selected,

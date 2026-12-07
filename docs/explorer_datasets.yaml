@@ -1,0 +1,75 @@
+# Datasets for the CCC-RISE Explorer to show beside the paper's.
+#
+# Copy this file next to your results, edit it, then:
+#   cccrise-explorer-build --config explorer_datasets.yaml   # once per fit
+#   cccrise-explorer --config explorer_datasets.yaml
+#
+# Each top-level key is a dataset (a short name used in file names). Relative
+# paths are relative to this file. Only the first five fields are required.
+
+my_cohort:
+  # Name shown in the app's Dataset menu
+  label: My Cohort
+  # Factors file written by `cccrise.factors.save_ccc_rise_fit` (or `cccrise-run`)
+  factors_file: results/my_cohort_factors.nc
+  # The AnnData the fit was made on, saved as .h5ad: the same cells, in the
+  # same order, with the same genes and preprocessing. Only
+  # `cccrise-explorer-build` reads it.
+  adata_file: results/my_cohort.h5ad
+  # obs columns: each cell's condition (sample) and cell type
+  condition_col: sample
+  celltype_col: cell_type
+
+  # --- Optional ---------------------------------------------------------
+  # Condition-level obs column the conditions are grouped by (drawn as a
+  # color strip beside condition factor matrices)
+  group_col: disease
+  # Condition-level obs column naming the patient, when one patient gives
+  # more than one condition (joins their points in association plots)
+  # patient_col: donor
+
+  # Condition associations the Component Explorer tests against every CPD
+  # component (an ANOVA per component). `group_column` is a condition-level
+  # obs column. Optionally, `mapping` ({level: group}) regroups its levels
+  # (unmapped levels are left out), `levels` keeps only the listed ones, and
+  # `control_label` with `other_label` compares one level against all the
+  # others pooled under `other_label`.
+  associations:
+    - name: Disease status
+      group_column: disease
+    - name: Healthy vs. disease
+      group_column: disease
+      control_label: healthy
+      other_label: disease
+  # Association shown first (default: the first)
+  # default_comparison: Healthy vs. disease
+
+  # Color strips beside condition factor matrices, replacing the default
+  # `group_col` strip: obs column -> legend title and, optionally, a color per
+  # level (default: automatic colors). Columns must have no missing values.
+  # condition_strips:
+  #   disease:
+  #     title: Disease
+  #     colors: {healthy: "#66c2a5", mild: "#fc8d62", severe: "#8da0cb"}
+  #   sex:
+  #     title: Sex
+
+  # Cell types in color order (default: alphabetical)
+  # cell_types: [T cell, B cell, Myeloid, Epithelial]
+
+  # Cells per condition kept in the app's per-cell views (default: all);
+  # lower it if the app is slow for a large dataset
+  # max_cells_per_condition: 300
+
+  # Cross-component Comparison's first (x, y) components (default: 1 and 2)
+  # default_components: [1, 2]
+
+  # Rank-selection sweeps for the Rank Selection tab, as written by
+  # `cccrise-riserank` / `cccrise-cpdrank` (default: none, and the tab says so)
+  # rise_rank_file: results/rise_rank_my_cohort.parquet
+  # cpd_rank_file: results/cpd_rank_my_cohort.parquet
+  # cpd_imputation_file: results/cpd_imputation_my_cohort.parquet
+
+  # Where `cccrise-explorer-build` writes this dataset's per-cell tables and
+  # the app reads them (default: app-data/ beside this file)
+  # app_data_dir: app-data
