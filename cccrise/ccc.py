@@ -1,4 +1,9 @@
-"""Vectorized ligand–receptor communication scoring and subunit complex handling."""
+"""Vectorized ligand–receptor communication scoring and subunit complex handling.
+
+Implements the communication scoring and 4D tensor assembly from
+Tensor-cell2cell (Armingol et al., Nat Commun 2022;
+https://doi.org/10.1038/s41467-022-31369-2).
+"""
 
 from collections.abc import Iterable
 from typing import cast
