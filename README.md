@@ -33,7 +33,9 @@ cccRISE takes raw counts with a column in `obs` that names each cell's condition
 from cccrise import run_ccc_rise_workflow
 from cccrise.import_data import import_ligand_receptor_pairs, prepare_dataset
 
-adata = prepare_dataset(adata, condition_name="sample", geneThreshold=0.001, normalize=True)
+adata = prepare_dataset(
+    adata, condition_name="sample", geneThreshold=0.001, normalize=True
+)
 lr_pairs = import_ligand_receptor_pairs()  # CellChatDB LR pairs
 
 fit = run_ccc_rise_workflow(
