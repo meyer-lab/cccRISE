@@ -1,19 +1,19 @@
 The CCC-RISE Explorer
 =====================
 
-The CCC-RISE Explorer is a Shiny app for interactively browsing CCC-RISE fits: your own (see `Exploring your own results`_) and those published in the CCC-RISE paper (see :doc:`references`): the acute lung allograft dysfunction (ALAD) cohort and the IBDverse Crohn's disease terminal ileum cohort. Where the :doc:`tutorial` fits a model and shows one view of each step, the Explorer lets you change the component, cell type, comparison, and display settings of every view on any of these fits.
+The CCC-RISE Explorer is a Shiny app for browsing CCC-RISE fits. It shows the two fits from the CCC-RISE paper (see :doc:`references`): the acute lung allograft dysfunction (ALAD) cohort and the IBDverse Crohn's disease terminal ileum cohort. It can also show your own fits (see `Exploring your own results`_). The Explorer lets you change the component, cell type, comparison, and display settings of every view.
 
 Running the Explorer
 --------------------
 
-Install cccRISE (``shiny`` is among its dependencies) and launch the app::
+Install cccRISE, which includes ``shiny``, and launch the app::
 
-    pip install cccrise
+    pip install git+https://github.com/meyer-lab/cccRISE.git@main
     cccrise-explorer
 
-Open http://127.0.0.1:8000 in a browser. ``--port`` serves on another port, and ``--host 0.0.0.0`` serves to other machines on your network. The app loads a dataset's per-cell tables the first time you select it, which takes a few seconds.
+Then open http://127.0.0.1:8000 in a browser. Use ``--port`` to serve on another port, or ``--host 0.0.0.0`` to serve to other machines on your network. The first time you select a dataset, the app takes a few seconds to load its per-cell tables.
 
-From a clone of the repository, run the same command through ``uv``, or run the app with ``shiny`` directly, whose ``--reload`` restarts it whenever its code changes::
+From a clone of the repository, run the same command through ``uv``. To restart the app whenever its code changes, run it with ``shiny run --reload`` instead::
 
     git clone https://github.com/meyer-lab/cccRISE.git
     cd cccRISE
@@ -24,38 +24,42 @@ From a clone of the repository, run the same command through ``uv``, or run the 
 The paper's results
 -------------------
 
-The paper's fitted factors and rank-selection sweeps ship with the package, in ``cccrise/data``. To read them from another checkout laid out the same way, set ``CCCRISE_RESULTS_DIR``::
+The paper's factors and rank-selection sweeps ship with the package in ``cccrise/data``. To read them from another checkout with the same layout, set ``CCCRISE_RESULTS_DIR``::
 
     CCCRISE_RESULTS_DIR=/path/to/paper/cccrise/data cccrise-explorer
 
-The paper's per-cell tables (each cell's condition, cell type, RISE projections, and PaCMAP coordinates) are kept out of the package to keep it small. A clone reads them from the repository's ``app-data/`` directory. An installed package downloads them from the repository the first time a dataset is selected, at the release matching the installed version, and caches them in ``~/.cache/cccrise/`` (``$XDG_CACHE_HOME/cccrise/`` if set), one subdirectory per release; later sessions read the cache. If a download fails (for example, offline), the app shows that dataset's factor matrices only, with a notice in the sidebar.
+The paper's per-cell tables hold the condition, cell type, RISE projections, and PaCMAP coordinates of each cell. They are too large to ship with the package:
 
-To delete every downloaded table, for all releases, run::
+- A clone reads them from the ``app-data/`` directory of the repository.
+- An installed package downloads them from GitHub the first time you select a dataset. It downloads the release that matches the installed version and caches it in ``~/.cache/cccrise/``, or in ``$XDG_CACHE_HOME/cccrise/`` if that is set. Later sessions read the cache.
+- If the download fails, for example when offline, the app shows only the factor matrices of that dataset and adds a notice to the sidebar.
+
+To delete all downloaded tables, run::
 
     cccrise-prune-cache
 
-The tables are downloaded again the next time they are needed. Pruning never touches a clone's ``app-data/`` or the tables of your own datasets.
+The app downloads the tables again the next time it needs them. Pruning does not touch ``app-data/`` in a clone or the tables of your own datasets.
 
-From a clone with the paper's single-cell data, ``uv run cccrise-explorer-build`` rebuilds the paper's tables in ``app-data/`` (``--dataset alad`` or ``--dataset ibd`` rebuilds one).
+To rebuild the paper's tables in ``app-data/`` from the paper's single-cell data, run ``uv run cccrise-explorer-build`` from a clone. Add ``--dataset alad`` or ``--dataset ibd`` to rebuild only one of the datasets.
 
 Exploring your own results
 --------------------------
 
-The Explorer shows any CCC-RISE fit beside the paper's, described in a datasets config file. Download the example config, :download:`explorer_datasets.yaml`, which documents every field, and edit it to describe your data. Then:
+A datasets config file describes your fit. Download the example config, :download:`explorer_datasets.yaml`, which documents every field, and edit it to describe your data. Then:
 
-1. Fit CCC-RISE as in the :doc:`tutorial`, saving the prepared cells it is fit on and the fit::
+1. Fit CCC-RISE as in the :doc:`tutorial`. Save the prepared cells and the fit::
 
        adata = prepare_dataset(adata, condition_name="sample", ...)
        adata.write_h5ad("results/my_cohort.h5ad")
        fit = run_ccc_rise_workflow(adata, ..., condition_column="sample", doEmbedding=True)
        save_ccc_rise_fit("results/my_cohort_factors.nc", adata, fit, "sample")
 
-   ``doEmbedding=True`` stores the PaCMAP embedding of each cell the Component Explorer draws. The ``.h5ad`` must hold exactly the cells, genes, and preprocessing the fit was made on. To show the rank-selection sweeps on the Rank Selection tab, save them as the :doc:`tutorial` does when choosing the ranks, and name them in the config (``rise_rank_file``, ``cpd_rank_file``)::
+   The ``.h5ad`` must hold exactly the cells, genes, and pre-processing that the fit used. ``doEmbedding=True`` stores the PaCMAP embedding drawn by the Component Explorer tab. To show rank selection on the Rank Selection tab, save the sweeps as in the :doc:`tutorial` and name them in the config (``rise_rank_file`` and ``cpd_rank_file``)::
 
        save_rank_sweep("results/rise_rank.parquet", rise_sweep)
        save_rank_sweep("results/cpd_rank.parquet", cp_sweep, rise_rank=rise_rank)
 
-2. Build the per-cell tables the app reads (once per fit; the app then no longer needs the ``.h5ad``)::
+2. Build the per-cell tables that the app reads. Do this once per fit. The app does not need the ``.h5ad`` afterward::
 
        cccrise-explorer-build --config explorer_datasets.yaml
 
@@ -63,19 +67,19 @@ The Explorer shows any CCC-RISE fit beside the paper's, described in a datasets 
 
        cccrise-explorer --config explorer_datasets.yaml
 
-From a clone, prefix the commands with ``uv run``, or set ``CCCRISE_EXPLORER_DATASETS=explorer_datasets.yaml`` before ``shiny run``.
+From a clone, prefix these commands with ``uv run``.
 
-**The config file.** Each top-level key names one dataset, so one file can describe several; ``--dataset`` builds only the named ones. A dataset needs a ``label``, its ``factors_file`` and ``adata_file``, and its ``condition_col`` and ``celltype_col``; the rest (condition groupings and associations to test, color strips, cell type colors, per-cell subsampling, default selections, rank-selection sweeps) are optional. Relative paths are relative to the config file, and the per-cell tables are written to an ``app-data/`` directory beside it (``app_data_dir`` changes it). Your tables are only ever read from there, never downloaded. A dataset keyed ``alad`` or ``ibd`` replaces the paper's.
+**The config file.** Each top-level key names one dataset, so one file can describe several sets of results. ``--dataset`` builds only the datasets you name. Each dataset needs a ``label``, a ``factors_file``, an ``adata_file``, a ``condition_col``, and a ``celltype_col``. All other fields are optional. They set condition groups and the associations to test, color strips, cell type colors, per-cell subsampling, default selections, and rank-selection sweeps. Paths are relative to the config file. The app writes the per-cell tables to an ``app-data/`` directory next to the config, or to ``app_data_dir`` if set. A dataset with the key ``alad`` or ``ibd`` replaces the paper's dataset.
 
-**What is optional.** The factors file and the two per-cell tables are all the app requires. Without the tables, it shows the factor matrices only; without a PaCMAP embedding, the Component Explorer leaves out its PaCMAP views; without sweeps, the Rank Selection tab says so. If the CPD sweep was run on a tensor built at a different RISE rank than the fit's, the tab warns. After refitting, re-run ``cccrise-explorer-build``.
+**What is optional.** The app needs only the factors file to start. It can be run without the per-cell tables, the PaCMAP embedding, or the rank-selection sweeps.
 
 Using the Explorer
 ------------------
 
-The sidebar chooses the **Dataset** (the paper's ALAD and IBD cohorts, and any from your config) and the **CPD Component** that every per-component view shows. The tabs follow the workflow of the tutorial:
+The sidebar selects the **Dataset** and the **CPD Component** shown by every per-component view. The tabs follow the steps of the tutorial:
 
-- **Rank Selection**: the RISE BiCV and CPD rank sweeps.
-- **RISE Factors**: the RISE condition, eigen-state, and gene factor matrices.
-- **CPD Factors**: the condition, sender, receiver, and LR pair factor matrices.
-- **Component Explorer**: Interpretation steps to understand the communication represented by a component.
-- **Summary Tables**: each cell type's mean sender and receiver loading on the component, and its LR pairs ranked by weight, as sortable tables.
+- **Rank Selection**: the RISE bi-cross-validation (BiCV) and CPD rank sweeps.
+- **RISE Factors**: the RISE condition, eigen-state, and gene factors.
+- **CPD Factors**: the condition, sender, receiver, and ligand–receptor (LR) pair factors.
+- **Component Explorer**: views for interpreting the communication program of one component.
+- **Summary Tables**: sortable tables of the mean sender and receiver weight of each cell type, and of the LR pairs ranked by loading.

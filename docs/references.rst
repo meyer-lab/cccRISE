@@ -21,5 +21,3 @@ Tensor Decomposition Methods
 CCC-RISE combines Canonical Polyadic Decomposition (CPD) with PARAFAC2 to analyze the four-dimensional structure of cell–cell communication (CCC) data. PARAFAC2 allows factor matrices in one mode to change across slices while maintaining a constant cross-product constraint.
 
 Roald, M., Schenker, C., Calhoun, V.D., Adali, T., Bro, R., Cohen, J.E., & Acar, E. (2022). An AO-ADMM approach to constraining PARAFAC2 on all modes. *SIAM Journal on Mathematics of Data Science*, 4(3), 1191–1222. DOI: `10.1137/21M1450033 <https://doi.org/10.1137/21M1450033>`_
-
-

@@ -1,7 +1,9 @@
-"""Plot style of the tutorial's figures: sizes and colors of the paper's figures,
-copied here so the tutorial's figures keeps its own and the paper's figures can change
-separately. Colors reference the explorer's scheme (`cccrise/app/colors.py`)
-but are defined independently."""
+"""Plot style for the tutorial's figures.
+
+The sizes and colors copy the paper's figure style, so that the tutorial and
+the paper can change separately. Colors follow the Explorer's scheme
+(`cccrise/app/colors.py`) but are defined independently.
+"""
 
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -178,7 +180,7 @@ CELL_TYPES = {
         "CD8 T cells",
         "NK cells",
         "Epithelial cells",
-        # Last, so this cell state rather than type takes tab10's grey.
+        # Listed last so this cell state, not a cell type, takes tab10's grey.
         "Proliferating cells",
     ],
     "ibd": [
@@ -203,14 +205,14 @@ CELL_TYPE_COLORS = {
 }
 
 
-# Component-stability axes; the seed-only ceiling is a grey reference rather
-# than a result of its own.
+# Colors of the stability axes. Seed-only refits are grey because they set a
+# reference ceiling rather than a result of their own.
 STABILITY_AXIS_COLORS = {"seed_only": "0.55", "jackknife": _PINK}
 STABILITY_AXIS_LABELS = {"seed_only": "Seed refit", "jackknife": "Jackknife"}
 
 
 def apply_style() -> None:
-    """Apply the shared rcParams. Called once per figure build."""
+    """Apply the tutorial's rcParams. Call once before drawing figures."""
     sns.reset_orig()
     plt.rcParams.update(
         {
