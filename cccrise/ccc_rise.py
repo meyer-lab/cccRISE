@@ -10,8 +10,8 @@ from parafac2.parafac2 import parafac2_nd, store_pf2
 from tensorly.cp_tensor import cp_flip_sign, cp_normalize
 
 from .ccc import (
-    build_context_ccc_tensor,
-    get_genes_from_complexes,
+    build_interaction_tensor,
+    resolve_subunit_indices,
 )
 from .import_data import (
     add_cond_idxs,
@@ -36,60 +36,6 @@ RISE_FIT_OPTIONS: dict[str, Any] = {"normalize_slices": True, "fix_B_identity": 
 RISE_COMPRESSION_OPTIONS: dict[str, Any] = {"n_power_iter": 20}
 
 
-def _matrices_to_rnaseq_dataframes(
-    projected_matrices: list[np.ndarray],
-    gene_names: list[str],
-    gene_means: np.ndarray | None,
-) -> list[pd.DataFrame]:
-    """Optionally re-add gene means, then convert projected matrices to
-    genes x cells DataFrames for `build_context_ccc_tensor`."""
-    if gene_means is not None:
-        means_row = np.asarray(gene_means).reshape(1, -1)
-        projected_matrices = [
-            np.clip(matrix + means_row, 0.0, None) for matrix in projected_matrices
-        ]
-
-    return [
-        pd.DataFrame(
-            matrix.T,
-            index=pd.Index(gene_names),
-            columns=pd.Index([f"rank_{j}" for j in range(matrix.shape[0])]),
-        )
-        for matrix in projected_matrices
-    ]
-
-
-def _rename_lr_columns(lr_pairs: pd.DataFrame) -> pd.DataFrame:
-    """Rename ligand/receptor columns to Cell2Cell's A/B convention, if present."""
-    if "ligand" in lr_pairs.columns and "receptor" in lr_pairs.columns:
-        return lr_pairs.rename(columns={"ligand": "A", "receptor": "B"})
-    return lr_pairs
-
-
-def _apply_complex_aggregation(
-    rnaseq_matrices: list[pd.DataFrame],
-    lr_pairs_renamed: pd.DataFrame,
-    complex_sep: str | None,
-    complex_agg_method: str,
-    verbose: bool,
-) -> list[pd.DataFrame]:
-    """Aggregate multimeric complex subunits into single rows, if requested."""
-    if complex_sep is None:
-        return [df.copy() for df in rnaseq_matrices]
-
-    if verbose:
-        print("Getting expression values for protein complexes")
-    _, _, _, _, complexes = get_genes_from_complexes(
-        ppi_data=lr_pairs_renamed,
-        complex_sep=complex_sep,
-        interaction_columns=("A", "B"),
-    )
-    return [
-        add_complexes_to_expression(rnaseq, complexes, agg_method=complex_agg_method)
-        for rnaseq in rnaseq_matrices
-    ]
-
-
 def calc_communication_score(
     projected_matrices: list[np.ndarray],
     gene_names: list[str] | None = None,
@@ -101,7 +47,7 @@ def calc_communication_score(
     hill_k: float = 0.5,
     verbose: bool = False,
 ) -> tuple[np.ndarray, pd.DataFrame]:
-    """Score ligand–receptor (LR) communication between eigen-states using Tensor-cell2cell's `build_context_ccc_tensor`.
+    """Score ligand–receptor (LR) communication between eigen-states.
 
     Parameters
     ----------
@@ -150,47 +96,42 @@ def calc_communication_score(
     if gene_names is None:
         gene_names = [f"gene_{i}" for i in range(projected_matrices[0].shape[1])]
 
-    rnaseq_matrices = _matrices_to_rnaseq_dataframes(
-        projected_matrices, gene_names, gene_means
-    )
-    lr_pairs_renamed = _rename_lr_columns(lr_pairs)
-    mod_rnaseq_matrices = _apply_complex_aggregation(
-        rnaseq_matrices, lr_pairs_renamed, complex_sep, complex_agg_method, verbose
-    )
+    matrices = [np.asarray(m, dtype=float) for m in projected_matrices]
+    if gene_means is not None:
+        means_row = np.asarray(gene_means, dtype=float).reshape(1, -1)
+        matrices = [np.clip(m + means_row, 0.0, None) for m in matrices]
 
-    # Generate communication tensor for all contexts
-    tensors, _, _, ppi_names, _ = build_context_ccc_tensor(
-        rnaseq_matrices=mod_rnaseq_matrices,
-        ppi_data=lr_pairs_renamed,
-        how="inner",
-        communication_score=communication_score,
-        hill_k=hill_k,
-        complex_sep=complex_sep,
-        upper_letter_comparison=False,
-        interaction_columns=("A", "B"),
-        group_ppi_by=None,
-        group_ppi_method="gmean",
-        verbose=verbose,
+    gene_index = {g: i for i, g in enumerate(gene_names)}
+    lig_idx, lig_mask, lig_valid = resolve_subunit_indices(
+        lr_pairs["ligand"], gene_index, complex_sep
     )
-
-    # Filter the original lr_pairs to match the pairs used in the tensor
-    lr_pair_names = (
-        lr_pairs["ligand"].astype(str) + "^" + lr_pairs["receptor"].astype(str)
+    rec_idx, rec_mask, rec_valid = resolve_subunit_indices(
+        lr_pairs["receptor"], gene_index, complex_sep
     )
-    filtered_lr_pairs = lr_pairs[lr_pair_names.isin(ppi_names)].reset_index(drop=True)
-
-    if not ppi_names:
+    keep = lig_valid & rec_valid
+    if not np.any(keep):
         raise ValueError(
             "No ligand–receptor pair matched the expression data, so the "
             "interaction tensor would have a zero-length LR mode. "
-            f"First few gene names seen: {list(rnaseq_matrices[0].index[:5])}"
+            f"First few gene names seen: {gene_names[:5]}"
         )
 
-    # Transpose to the expected format
-    # From: (context, ppi_idx, rank, rank)
-    # To:   (context, rank, rank, ppi_idx)
-    interaction_tensor = np.transpose(np.asarray(tensors), (0, 2, 3, 1))
+    if verbose:
+        print(f"Building communication tensor for {int(keep.sum())} LR pairs")
 
+    interaction_tensor = build_interaction_tensor(
+        matrices,
+        lig_idx[keep],
+        lig_mask[keep],
+        lig_valid[keep],
+        rec_idx[keep],
+        rec_mask[keep],
+        rec_valid[keep],
+        complex_agg_method=complex_agg_method,
+        communication_score=communication_score,
+        hill_k=hill_k,
+    )
+    filtered_lr_pairs = lr_pairs.loc[keep].reset_index(drop=True)
     return interaction_tensor, filtered_lr_pairs
 
 
@@ -682,59 +623,3 @@ def save_ccc_rise_results(
     X.uns["weights"] = weights  # Component weights
 
     return X
-
-
-def add_complexes_to_expression(rnaseq_data, complexes, agg_method="min"):
-    """Add a row for each multimeric complex to a gene expression matrix.
-
-    A complex's expression combines its subunits by `agg_method`. A complex
-    with any subunit missing from the matrix gets zero expression.
-
-    Parameters
-    ----------
-    rnaseq_data : pandas.DataFrame
-        Gene expression data for RNA-seq experiment. Columns are
-        cell-types/tissues/samples and rows are genes.
-
-    complexes : dict
-        Dictionary where keys are the complex names in the list of PPIs, while
-        values are list of subunits for the respective complex names.
-
-    agg_method : str, default='min'
-        Method to aggregate the expression value of multiple genes in a
-        complex.
-
-        - 'min' : Minimum expression value among all genes.
-        - 'mean' : Average expression value among all genes.
-        - 'gmean' : Geometric mean expression value among all genes.
-
-    Returns
-    -------
-    tmp_rna : pandas.DataFrame
-        A copy of `rnaseq_data` with one added row per complex.
-    """
-    tmp_rna = rnaseq_data.copy()
-    for k, v in complexes.items():
-        if isinstance(v, set):
-            v = list(v)
-        elif isinstance(v, list):
-            pass  # No need to convert, already a list
-        else:
-            raise TypeError(
-                "Values in the `complexes`dictionary must be sets or lists."
-            )
-        if all(g in tmp_rna.index for g in v):
-            df = tmp_rna.loc[v, :]
-            if agg_method == "min":
-                tmp_rna.loc[k] = df.min().values.tolist()
-            elif agg_method == "mean":
-                tmp_rna.loc[k] = df.mean().values.tolist()
-            elif agg_method == "gmean":
-                tmp_rna.loc[k] = df.apply(
-                    lambda x: np.exp(np.mean(np.log(x)))
-                ).values.tolist()
-            else:
-                raise ValueError(f"{agg_method} is not a valid agg_method")
-        else:
-            tmp_rna.loc[k] = [0] * tmp_rna.shape[1]
-    return tmp_rna
