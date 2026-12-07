@@ -51,7 +51,8 @@ CMAPS = {
 }
 
 
-# Fixed per dataset, so a cell type keeps its color wherever it is plotted.
+# The paper datasets' cell types in color order, so a cell type keeps its
+# color wherever it is plotted.
 CELL_TYPES = {
     "alad": [
         "Macrophages",
@@ -77,13 +78,20 @@ CELL_TYPES = {
 }
 
 
-_CELL_TYPE_PALETTE = [to_hex(c) for c in sns.color_palette("tab10")]
+# tab10, then Set3's pastels for datasets with more cell types.
+_CELL_TYPE_PALETTE = [
+    to_hex(c) for c in [*sns.color_palette("tab10"), *sns.color_palette("Set3")]
+]
 
 
-CELL_TYPE_COLORS = {
-    dataset: dict(zip(types, _CELL_TYPE_PALETTE, strict=False))
-    for dataset, types in CELL_TYPES.items()
-}
+def cell_type_colors(order, present) -> dict[str, str]:
+    """{cell type: color} of the cell types in `order` (a dataset's
+    `cell_types`), then those `present` but unlisted, alphabetically."""
+    extra = sorted(set(present) - set(order))
+    return {
+        celltype: _CELL_TYPE_PALETTE[i % len(_CELL_TYPE_PALETTE)]
+        for i, celltype in enumerate([*order, *extra])
+    }
 
 
 #: Condition groupings drawn as color strips beside condition factor matrices,

@@ -11,40 +11,42 @@ from .import_data import add_cond_idxs
 
 
 def jackknife_units(data: anndata.AnnData, patient_name: str) -> np.ndarray:
-    """The patients `leave_out_patient` drops one at a time, in sorted order,
-    so jackknife replicate ``i`` always leaves out the same patient."""
+    """List the patients that jackknife refits leave out, in sorted order.
+
+    Because the order is fixed, jackknife replicate ``i`` always leaves out
+    the same patient. Pass each patient to `leave_out_patient`.
+    """
     return np.unique(np.asarray(data.obs[patient_name]).astype(str))
 
 
 def leave_out_patient(
     data: anndata.AnnData, patient_name: str, patient: str
 ) -> anndata.AnnData:
-    """Drop every cell of one patient -- all of its conditions -- for a
-    leave-one-patient-out (jackknife) replicate.
+    """Remove every cell of one patient for a jackknife refit.
 
-    Nothing is drawn or duplicated: the replicate is the cohort minus one
-    patient, so each condition keeps its own label and the replicate's roster
-    is a subset of the full cohort's.
+    The patient loses all of their conditions. No cells are resampled, so the
+    other conditions keep their cells and labels.
 
     Parameters
     ----------
     data : anndata.AnnData
-        Single-cell expression data.
+        Prepared single-cell data.
     patient_name : str
-        Column in `data.obs` identifying the patient; a patient contributing
-        several conditions loses all of them.
+        Column of ``data.obs`` that holds each cell's patient.
     patient : str
-        The patient to leave out, as in `jackknife_units`.
+        The patient to leave out, e.g., from `jackknife_units`.
 
     Returns
     -------
     anndata.AnnData
-        A copy without `patient`'s cells, with `var["means"]` recomputed over
-        the remaining cells. That column is load-bearing twice over:
-        `parafac2.anndata_to_list` centers each condition slice with it before
-        the RISE fit, and `ccc_rise.calc_communication_score` adds it back to
-        un-center the projected matrices before scoring, so a stale column
-        would bias both stages and surface as spurious instability.
+        A copy without the patient's cells. Its gene means in ``var["means"]``
+        are recomputed from the remaining cells, because RISE centers the data
+        with them and the communication scores add them back.
+
+    Raises
+    ------
+    ValueError
+        If no cell belongs to `patient`.
     """
     keep = np.asarray(data.obs[patient_name]).astype(str) != str(patient)
     if keep.all():
@@ -55,13 +57,11 @@ def leave_out_patient(
 
 
 def replicate_seed(random_state: int, replicate: int) -> int:
-    """Seed for one replicate: ``random_state * 1000 + replicate + 1``.
+    """Return the seed of one refit, ``random_state * 1000 + replicate + 1``.
 
-    One integer per (axis, replicate) drives the RISE refit and the CP
-    restarts, so a replicate's RISE and CPD rows describe the same fit by
-    construction rather than by coincidence. The ``+ 1``
-    leaves `random_state` itself to the reference pass, so no replicate reuses
-    the reference's starting point.
+    Use the same seed for the RISE and CPD fits of a refit. The ``+ 1`` keeps
+    `random_state` itself for the original fit, so no refit starts from the
+    same point as the original.
     """
     return random_state * 1000 + replicate + 1
 
@@ -140,47 +140,47 @@ def celltype_component_association(
     stat: str = "mean",
     top_perc: float = 10,
 ) -> pd.DataFrame:
-    """
-    Quantify how strongly each cell type is associated with each CPD component, or
-    with each RISE eigenstate.
+    """Summarize the per-cell weights of each component within each cell type.
 
-    CCC-RISE resolves the two cell dimensions into RISE eigenstates, so cell-type
-    associations have to be recovered from the per-cell loadings `obsm["sc_B"]` /
-    `obsm["rc_C"]` (`projections @ B` and `projections @ C`) by aggregating them
-    within cell type.
+    CCC-RISE resolves senders and receivers into eigen-states rather than cell
+    types. So to relate a component to cell types, aggregate the per-cell
+    sender or receiver weights within each annotated type.
 
     Parameters
     ----------
     X : anndata.AnnData
-        AnnData carrying per-cell sender/receiver loadings in
-        `obsm["sc_B"]` / `obsm["rc_C"]` and cell type labels in `.obs`.
+        A CCC-RISE fit with the per-cell sender and receiver weights in
+        ``obsm["sc_B"]`` and ``obsm["rc_C"]``, and cell type labels in
+        ``obs``.
     factor_type : {"sender", "receiver", "eigenstate"}, default="sender"
-        Whether to use the sender (`sc_B`) or receiver (`rc_C`) loadings, or the
-        raw per-cell eigenstate projections (`obsm["projections"]`).
+        Which per-cell values to summarize: the sender weights, the receiver
+        weights, or the RISE projections onto each eigen-state.
     celltype_col : str, default="celltype"
-        Column of `.obs` holding cell type labels.
+        Column of ``X.obs`` that holds each cell's type.
     stat : {"mean", "effect_size", "enrichment", "pct_top"}, default="mean"
-        How the association is quantified:
+        How to summarize the weights of a cell type:
 
-        - 'mean' : Mean per-cell loading within the cell type. On the same scale
-          across components (so components can be compared to one another).
-        - 'effect_size' : Cohen's d of the cell type's loadings against all other
-          cells. Scale-free, so it measures how distinctly a cell type is loaded
-          rather than how large the component is.
-        - 'enrichment' : log2 fold enrichment of the cell type among the top
-          `top_perc` percent of cells for that component. Counts are computed
-          with a pseudocount of one cell so that absent cell types stay finite.
-          Saturates near log2(100 / `top_perc`) once most of a cell type sits in
-          the tail, so it cannot separate two strongly loaded cell types.
-        - 'pct_top' : percent of the cell type's own cells that fall in that top
-          `top_perc` percent. Unlike 'mean' it survives a bimodal population,
-          whose positive and negative halves cancel in the mean.
+        - 'mean': the mean weight. It is on the same scale for every
+          component, so components can be compared.
+        - 'effect_size': Cohen's d of the cell type against all other cells.
+          It has no scale, so it shows how distinct a cell type is rather
+          than how large the component is.
+        - 'enrichment': the log2 fold enrichment of the cell type among the
+          top `top_perc` percent of cells. A pseudocount of one cell keeps
+          absent cell types finite. It saturates near log2(100 / `top_perc`),
+          so it cannot separate two strongly weighted cell types.
+        - 'pct_top': the percent of the cell type's cells in the top
+          `top_perc` percent. Unlike 'mean', it still detects a cell type
+          whose positive and negative weights cancel in the mean.
+    top_perc : float, default=10
+        Percent of cells, by weight, that 'enrichment' and 'pct_top' count as
+        the top.
 
     Returns
     -------
     pandas.DataFrame
-        Cell types (sorted) as rows, 1-based component (or eigenstate) numbers as
-        columns.
+        One row per cell type, in sorted order, and one column per component
+        or eigen-state, numbered from 1.
     """
     if factor_type not in LOADING_KEYS:
         raise ValueError(f"Unknown factor_type: {factor_type}")

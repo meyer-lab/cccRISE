@@ -1,20 +1,10 @@
-"""Loading the inputs of a CCC-RISE fit: the LR resource, the cohorts, and
-their preparation into per-condition matrices.
+"""Load single-cell data and ligand–receptor pairs, and prepare them for CCC-RISE.
 
-LR resource
-    `build_ligand_receptor_pairs` builds the human CellChatDB v1 resource at
-    `LR_PAIRS_PATH` from CellChat's tables (version in its provenance sidecar);
-    `import_ligand_receptor_pairs` loads it.
-
-Cohorts
-    `import_alad` (bronchoalveolar lavage, with `add_alad_patient_id`) and
-    `import_ibdverse` (terminal-ileum biopsies), with their helpers
-    `use_gene_symbols` and `cap_cells_per_condition`.
-
-Preparation
-    `prepare_dataset` filters (and optionally normalizes) a cohort and indexes its
-    conditions (`add_cond_idxs`); `iter_condition_matrices` and
-    `condition_matrices` yield its mean-centered per-condition matrices.
+`build_ligand_receptor_pairs` builds the human CellChatDB v1 resource at
+`LR_PAIRS_PATH` from the CellChat tables, and `import_ligand_receptor_pairs`
+loads it. `import_alad` and `import_ibdverse` load the two cohorts.
+`prepare_dataset` filters a cohort and indexes its conditions. Finally,
+`condition_matrices` yields its mean-centered per-condition matrices.
 """
 
 import zlib
@@ -143,13 +133,29 @@ def import_ligand_receptor_pairs(
     filename: str | Path = LR_PAIRS_PATH,
     update_interaction_names: bool = True,
 ) -> pd.DataFrame:
-    """Import ligand-receptor pairs from a parquet file with caching.
+    """Load the ligand–receptor (LR) pairs scored by CCC-RISE.
 
-    Each pair's genes come from ``ligand_symbol`` / ``receptor_symbol`` (gene
-    symbols, complex subunits joined by ``&``, as resolved through CellChatDB's
-    complex table) when the file has them. Resources without them fall back to
-    parsing the display label ``interaction_name_2``, which in CellChatDB does
-    not always name the genes (e.g. ``FLT3L - FLT3`` for FLT3LG).
+    The default file is the human CellChatDB resource bundled with cccRISE.
+    Each complex lists its subunits joined by ``&`` (e.g., ``CD74&CD44``).
+    Results are cached, so every call with the same arguments returns the same
+    DataFrame. Copy it before you edit it.
+
+    Parameters
+    ----------
+    filename : str or Path, optional
+        Parquet file of LR pairs. Defaults to the bundled CellChatDB file.
+    update_interaction_names : bool, default=True
+        Fill the ``ligand`` and ``receptor`` columns with uppercase gene
+        symbols. The symbols come from the ``ligand_symbol`` and
+        ``receptor_symbol`` columns when the file has them. Otherwise they are
+        parsed from ``interaction_name_2``, which in CellChatDB does not always
+        name the genes (e.g., ``FLT3L - FLT3`` for FLT3LG).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per LR pair, with the gene symbols in ``ligand`` and
+        ``receptor``.
     """
     df = pd.read_parquet(filename)
     categorical = [c for c in LR_CATEGORICAL_COLUMNS if c in df.columns]
@@ -216,17 +222,81 @@ def add_alad_patient_id(data: anndata.AnnData) -> anndata.AnnData:
     return data
 
 
+def _normalized_anndata(packed: Any) -> anndata.AnnData:
+    """AnnData of a packed array's depth-normalized (`IBD_NORMALIZATION`) values.
+
+    `to_scipy_sparse` leaves the centering term out of `X` so the matrix stays
+    sparse; `var["means"]` is what `condition_matrices` subtracts once a
+    condition block is densified.
+    """
+    view = packed.normalized(IBD_NORMALIZATION)
+    # vsparse returns int32 indices and indptr whenever nnz and the shape fit
+    # (what MKL's default LP64 interface needs), so none is narrowed here. A
+    # column-packed file comes back as CSC, so make it CSR (a no-op if it is).
+    X = csr_array(view.to_scipy_sparse(dtype=np.float32))
+    data = anndata.AnnData(
+        X=X,
+        obs=cast(pd.DataFrame, packed.obs).copy(),
+        var=cast(pd.DataFrame, packed.var).copy(),
+    )
+    data.var["means"] = np.asarray(view.means, dtype=np.float64)
+    return data
+
+
+def _load_normalized(
+    filename: str | Path, min_cell_counts: float, gene_threshold: float
+) -> anndata.AnnData:
+    """Load a packed counts file, filter it, and normalize it.
+
+    Cells with at most `min_cell_counts` total counts, and genes whose total
+    counts are at most `gene_threshold` times the number of cells, are dropped;
+    both are measured on the raw counts of the full file. The rest is
+    normalized with `IBD_NORMALIZATION`; see `_normalized_anndata`.
+    """
+    packed = vsparse.load_packed(filename)
+    counts = cast(Any, packed.X)
+    keep_cells = np.asarray(counts.sum(axis=1)).reshape(-1) > min_cell_counts
+    keep_genes = (
+        np.asarray(counts.sum(axis=0)).reshape(-1) > gene_threshold * counts.shape[0]
+    )
+    kept = packed[keep_cells, keep_genes]
+    del packed, counts
+    return _normalized_anndata(kept)
+
+
 def import_alad(
     filename: str | Path = "/opt/IVCSC/BAL-scRNAseq.raw.h5ad",
     gene_threshold: float = 0.001,
     normalize: bool = True,
 ):
-    """Generate data for ALAD analysis, filtering and scaling as needed.
-    patient ids: dsco_id (patient_id pairs its two known multi-sample
-    patients; see `ALAD_PATIENT_OF`)
+    """Load the ALAD bronchoalveolar lavage (BAL) cohort for CCC-RISE.
+
+    Each BAL sample (``dsco_id``) is one condition. The loader filters and
+    normalizes the counts as `prepare_dataset` does, and adds the cell type
+    labels ``celltype`` and ``broad_cell_type`` to ``obs``. It also adds
+    ``patient_id``, which joins the two patients who each gave two samples
+    (see `ALAD_PATIENT_OF`).
+
+    Parameters
+    ----------
+    filename : str or Path, optional
+        The cohort's raw-count ``.h5ad`` file, stored in vsparse's IVCSC
+        format.
+    gene_threshold : float, default=0.001
+        Minimum mean count of a gene across cells. Genes at or below it are
+        removed.
+    normalize : bool, default=True
+        Normalize and log-transform the counts. If False, filter the cells and
+        genes but keep raw counts.
+
+    Returns
+    -------
+    anndata.AnnData
+        The prepared cohort, with ``obs["condition_unique_idxs"]`` and
+        ``var["means"]`` set.
     """
     if normalize:
-        data = vsparse.load_and_normalize(
+        data = _load_normalized(
             filename, min_cell_counts=10.0, gene_threshold=gene_threshold
         )
     else:
@@ -300,9 +370,7 @@ def import_alad(
         )
 
     if normalize:
-        data = add_cond_idxs(data, "dsco_id")
-        data.var["means"] = data.X.mean(axis=0)
-        return data
+        return add_cond_idxs(data, "dsco_id")
 
     return prepare_dataset(
         data, "dsco_id", geneThreshold=gene_threshold, normalize=normalize
@@ -330,7 +398,7 @@ def cap_cells_per_condition(
     seed: int = 0,
     eligible: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Mask keeping at most `max_cells` eligible cells of each condition.
+    """Select at most `max_cells` eligible cells from each condition.
 
     A condition with no more than `max_cells` eligible cells keeps all of them;
     a larger one keeps a uniform random subset. Each condition's draw is seeded
@@ -428,32 +496,29 @@ def import_ibdverse(
             data, condition_name, geneThreshold=gene_threshold, normalize=normalize
         )
 
-    # `to_scipy_sparse` leaves the centering term out of `X` so the matrix stays
-    # sparse; `means` is what `condition_matrices` subtracts once a condition
-    # block is densified.
-    view = kept.normalized(IBD_NORMALIZATION)
-    X = view.to_scipy_sparse(dtype=np.float32)
-    # vsparse hands back its int64 index arrays whatever the size. Once the
-    # nonzeros fit int32 (e.g. under a cell cap), narrowing them saves 4 bytes
-    # per nonzero here and in every row copy BiCV takes, and is what MKL's
-    # default LP64 interface requires.
-    if X.nnz <= np.iinfo(np.int32).max:
-        X = csr_array(
-            (X.data, X.indices.astype(np.int32), X.indptr.astype(np.int32)),
-            shape=X.shape,
-        )
-    data = anndata.AnnData(
-        X=X,
-        obs=cast(pd.DataFrame, kept.obs).copy(),
-        var=cast(pd.DataFrame, kept.var).copy(),
-    )
-    data.var["means"] = np.asarray(view.means, dtype=np.float64)
+    data = _normalized_anndata(kept)
     data = use_gene_symbols(data)
     return add_cond_idxs(data, condition_name)
 
 
 def add_cond_idxs(X, condition_key):
-    """Add unique condition indices to an AnnData object."""
+    """Number the conditions of an AnnData from 0, in sorted label order.
+
+    RISE and CPD order their condition mode by these indices.
+
+    Parameters
+    ----------
+    X : anndata.AnnData
+        Single-cell data. It is modified in place.
+    condition_key : str
+        Column of ``X.obs`` that holds each cell's condition.
+
+    Returns
+    -------
+    anndata.AnnData
+        `X`, with the index of each cell's condition in
+        ``obs["condition_unique_idxs"]``.
+    """
     # Create a copy to avoid modifying a view
     # X = X.copy()
 
@@ -468,13 +533,12 @@ def add_cond_idxs(X, condition_key):
 
 
 def iter_condition_matrices(X: anndata.AnnData) -> Iterator[np.ndarray]:
-    """Yield `X.X` one condition at a time, as mean-centered dense matrices.
+    """Yield the expression matrix one condition at a time, centered and dense.
 
-    Centers by `X.var["means"]` (as set by `prepare_dataset`) if present,
-    matching the centering `parafac2_nd` applies internally, so that
-    projecting these matrices with RISE/PARAFAC2 factors is consistent with
-    the fit. Only one condition is dense at a time, so a single pass costs
-    one condition's worth of memory rather than the whole dataset's.
+    Each matrix has the gene means in ``X.var["means"]`` subtracted, when that
+    column exists. RISE applies the same centering when it fits, so these
+    matrices project consistently onto a RISE fit. Only one condition is dense
+    at a time, so a pass needs memory for one condition, not the whole dataset.
     """
     assert X.X is not None
     X_mat = cast(Any, X.X)
@@ -488,10 +552,10 @@ def iter_condition_matrices(X: anndata.AnnData) -> Iterator[np.ndarray]:
 
 
 def condition_matrices(X: anndata.AnnData) -> list[np.ndarray]:
-    """Every condition of `iter_condition_matrices` at once.
+    """Return every condition matrix of `iter_condition_matrices` in a list.
 
-    Holds the whole dataset dense; prefer `iter_condition_matrices` for a
-    single pass over a large cohort.
+    The list holds the whole dataset dense. For a single pass over a large
+    cohort, use `iter_condition_matrices` instead.
     """
     return list(iter_condition_matrices(X))
 
@@ -499,6 +563,32 @@ def condition_matrices(X: anndata.AnnData) -> list[np.ndarray]:
 def prepare_dataset(
     X: anndata.AnnData, condition_name: str, geneThreshold: float, normalize=False
 ) -> anndata.AnnData:
+    """Filter and normalize raw counts for CCC-RISE.
+
+    The counts come from ``X.raw.X`` when `X` has a raw layer, and from
+    ``X.X`` otherwise. The function keeps cells with more than 10 total counts
+    and genes whose mean count is above `geneThreshold`. It replaces ``X.X``
+    on the object you pass in, so keep a copy if you still need the input.
+
+    Parameters
+    ----------
+    X : anndata.AnnData
+        Single-cell data with non-negative counts in a sparse matrix.
+    condition_name : str
+        Column of ``X.obs`` that holds each cell's condition.
+    geneThreshold : float
+        Minimum mean count of a gene across cells. Genes at or below it are
+        removed.
+    normalize : bool, default=False
+        Scale each cell to the median total count, divide each gene by its
+        total, and apply log10(1000x + 1). If False, keep the filtered counts.
+
+    Returns
+    -------
+    anndata.AnnData
+        The filtered data, with ``obs["condition_unique_idxs"]`` (see
+        `add_cond_idxs`) and the gene means in ``var["means"]``.
+    """
     assert issparse(X.X)
     # Use raw data if available, otherwise use the current X data
     data = cast(Any, csr_array(X.raw.X if X.raw is not None else X.X))

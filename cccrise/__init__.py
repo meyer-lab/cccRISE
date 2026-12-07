@@ -1,4 +1,9 @@
-"""Cell communication analysis using PARAFAC2 (cccRISE)."""
+"""Infer cell–cell communication across conditions with CCC-RISE.
+
+cccRISE fits RISE to multi-condition single-cell data, scores ligand–receptor
+(LR) communication between the resulting eigen-states, and decomposes the
+communication tensor with Canonical Polyadic Decomposition (CPD).
+"""
 
 import os
 from pathlib import Path

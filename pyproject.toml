@@ -25,7 +25,7 @@ dependencies = [
     "h5netcdf>=1.3.0",
     "scanpy>=1.12.3",
     "shiny>=1.7.0",
-    "vsparse>=0.2.0",
+    "vsparse>=0.6.0",
     "pyreadr>=0.5.6",
     "pyyaml>=6.0",
     "adjusttext>=1.4.0",
@@ -71,6 +71,9 @@ cccrise-alad-programs = "cccrise.runners.run_alad_programs:main"
 cccrise-niches = "cccrise.runners.run_niches:main"
 cccrise-scriabin-seeds = "cccrise.runners.run_scriabin_seeds:main"
 cccrise-scriabin-reproduction = "cccrise.runners.run_scriabin_reproduction:main"
+cccrise-prune-cache = "cccrise.app.data:prune_cache"
+cccrise-explorer = "cccrise.app.launch:main"
+cccrise-explorer-build = "cccrise.app.build_cells:main"
 
 [build-system]
 requires = ["uv_build>=0.12,<0.13"]
@@ -81,7 +84,7 @@ module-root = ""
 
 [dependency-groups]
 analysis = [
-    "vsparse>=0.2.0",
+    "vsparse>=0.6.0",
 ]
 dev = [
     "pytest>=8.0",

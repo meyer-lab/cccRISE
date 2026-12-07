@@ -230,6 +230,41 @@ def plot_collinearity_median_bands(ax: plt.Axes, sweep: pd.DataFrame) -> None:
     ax.legend(handles=handles, loc="lower right", fontsize=style.FONT_SIZE_DENSE)
 
 
+#: Solutions most starts reach (True) or not -> (color, legend label)
+SOLUTION_STYLES = {
+    True: (style.CATEGORICAL[0], "Most common solution"),
+    False: ("0.7", "Other solutions"),
+}
+#: Room above the tallest bar for the legend, as a multiple of its height
+MINIMA_HEADROOM = 1.35
+
+
+def plot_minima_table(ax: plt.Axes, table: pd.DataFrame) -> None:
+    """The starts reaching each distinct solution at each CPD rank (`table`,
+    from `rank_selection.distinct_minima`), stacked from the solution most
+    starts reach (blue) up, the others grey."""
+    table = table.sort_values(["Rank", "Order"])
+    bottom = table.groupby("Rank")["Starts"].cumsum() - table["Starts"]
+    for most_common, (color, label) in SOLUTION_STYLES.items():
+        rows = (table["Order"] == 1) == most_common
+        if rows.any():
+            ax.bar(
+                table.loc[rows, "Rank"],
+                table.loc[rows, "Starts"],
+                bottom=bottom[rows],
+                width=0.72,
+                color=color,
+                edgecolor="white",
+                lw=0.6,
+                label=label,
+            )
+    n_starts = int(table.groupby("Rank")["Starts"].sum().max())
+    ax.set_ylim(0, MINIMA_HEADROOM * n_starts)
+    ax.set_yticks(np.arange(0, n_starts + 1, max(n_starts // 2, 1)))
+    ax.set_ylabel("Starts reaching each solution")
+    rank_axis(ax, np.arange(1, table["Rank"].max() + 1))
+
+
 #: Outcome levels in reading order (healthy/control first); unlisted levels
 #: follow alphabetically.
 LEVEL_ORDER = [
@@ -425,12 +460,12 @@ def _anova_stats(anova_df: pd.DataFrame, component: int) -> str:
     return f"$F$ = {f:.2f}\n$p_{{adj}}$ = {padj:.2g}\n$\\eta^2$ = {eta:.2f}"
 
 
-def celltype_handles(dataset: str, present) -> list[Patch]:
-    """Legend handles of `dataset`'s cell type colors, of those `present`
-    (e.g. not a lineage the dataset's loader excludes)."""
+def celltype_handles(colors: dict[str, str], present) -> list[Patch]:
+    """Legend handles of cell type `colors`, of those `present` (e.g. not a
+    lineage the dataset's loader excludes)."""
     return [
         Patch(color=color, label=celltype)
-        for celltype, color in style.CELL_TYPE_COLORS[dataset].items()
+        for celltype, color in colors.items()
         if celltype in set(present)
     ]
 
@@ -903,18 +938,17 @@ def plot_categorical_scatter(
 def plot_celltype_points(
     ax: plt.Axes,
     adata: anndata.AnnData,
-    dataset: str,
+    colors: dict[str, str],
     celltype_column: str,
     points: np.ndarray,
     selected: str | None = None,
     selected_scale: float = 1.0,
 ) -> None:
-    """Cells colored by `dataset`'s cell types (`obs[celltype_column]`), the
-    most abundant types drawn beneath, the `selected` cell type's points drawn
-    on top `selected_scale` times their diameter, with the cell type legend
-    outside the axes."""
+    """Cells colored by cell type (`obs[celltype_column]`, {cell type: color}
+    `colors`), the most abundant types drawn beneath, the `selected` cell
+    type's points drawn on top `selected_scale` times their diameter, with the
+    cell type legend outside the axes."""
     celltypes = adata.obs[celltype_column].astype(str).to_numpy()
-    colors = style.CELL_TYPE_COLORS[dataset]
     counts = pd.Series(celltypes).value_counts()
     order = np.argsort(-counts[celltypes].to_numpy(), kind="stable")
     ax.scatter(
@@ -932,7 +966,7 @@ def plot_celltype_points(
             selected_scale,
         )
     ax.legend(
-        handles=celltype_handles(dataset, adata.obs[celltype_column].unique()),
+        handles=celltype_handles(colors, adata.obs[celltype_column].unique()),
         loc="upper left",
         bbox_to_anchor=(1.01, 1),
     )

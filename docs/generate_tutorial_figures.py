@@ -1,6 +1,9 @@
-"""Run the tutorial's pipeline and save its figures, on the full ALAD cohort
-or, with `--subset`, its subset (`generate_tutorial_subset.py`). Each block
-mirrors a code block in `tutorial.rst`."""
+"""Run the tutorial's code and save its figures.
+
+Each block of `main` mirrors a code block in `tutorial.rst`. By default, the
+script runs on the full ALAD cohort. Pass `--subset` to run on the subset
+that `generate_tutorial_subset.py` builds.
+"""
 
 import argparse
 import time
@@ -46,12 +49,12 @@ from cccrise.utils import (
 
 OUTPUT_DIR = Path(__file__).parent / "_static" / "tutorial_images"
 SEED = 42
-#: The paper's RISE rank sweep (`cccrise-riserank`), over ranks 1-25 rather
-#: than its 1-50: fits above rank 25 take hours and lie well past the peak
+#: RISE ranks to sweep. The paper's sweep (`cccrise-riserank`) covers ranks
+#: 1-50, but fits above rank 25 take hours and lie well past the BiCV peak.
 RISE_RANKS = list(range(1, 26))
 BICV_REPEATS = 10
-#: The paper's CPD sweep (`cccrise-cpdrank`): ranks 1 to the RISE rank, from
-#: ten seeded starts
+#: Seeds of the ten starts at each CPD rank, as in the paper's sweep
+#: (`cccrise-cpdrank`). The sweep covers ranks 1 to the RISE rank.
 CP_SEEDS = list(range(SEED, SEED + 10))
 #: Largest |cosine| between two components' LR pair factors that still counts
 #: as distinct components.
@@ -63,17 +66,19 @@ FIT_OPTIONS = {
     "cp_tol": 1e-12,
 }
 STATUS = "ALADstatus"
-#: Outcome the components are tested against (the paper's main association)
+#: Outcome the components are tested against, the paper's main association
 OUTCOME = "6monthcondition"
 #: Fewest samples an outcome group needs to be tested
 MIN_GROUP_SAMPLES = 2
 CELLTYPE_COLUMN = "broad_cell_type"
 PATIENT_COLUMN = "patient_id"
-#: Refits per stability axis (the paper: 100 seed refits, every patient left out)
+#: Refits per stability axis. The paper uses 100 seed refits and leaves out
+#: every patient once.
 N_REPLICATES = 5
-#: Factor modes left out of each model's FMS on each stability axis: the
-#: eigen-state modes always (each fit has its own RISE basis), and the
-#: condition mode when a patient is left out (the rosters differ)
+#: Factor modes left out of each model's FMS on each stability axis. The
+#: eigen-state modes are always left out because each fit has its own RISE
+#: basis. The condition mode is also left out when a patient is left out,
+#: because the conditions differ.
 SKIP_MODES = {
     ("RISE", "seed_only"): (1,),
     ("CPD", "seed_only"): (1, 2),
@@ -88,9 +93,13 @@ def save(fig, name: str) -> None:
 
 
 def select_cp_rank(cp_sweep, minima) -> int:
-    """The paper's rule: the largest rank, below the first at which two
-    components' LR pair factors are collinear, whose starts all reach one
-    solution."""
+    """Choose the CPD rank by the paper's rule.
+
+    The rule picks the largest rank whose starts all reach one solution. It
+    considers only ranks below the first rank at which any start has two
+    components with collinear LR pair factors, i.e., |cosine| of at least
+    `MAX_LR_COSINE`.
+    """
     agree = minima.query("Order == 1").set_index("Rank")["Starts"] == len(CP_SEEDS)
     collinear = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= MAX_LR_COSINE
     first_collinear = collinear.index[collinear].min() if collinear.any() else np.inf
@@ -98,14 +107,18 @@ def select_cp_rank(cp_sweep, minima) -> int:
 
 
 def model_factors(adata: anndata.AnnData, fit: dict) -> dict[str, list]:
-    """The RISE and CPD factors of one CCC-RISE fit."""
+    """Collect the RISE and CPD factors of one CCC-RISE fit."""
     rise = [adata.uns["Pf2_A"], adata.uns["Pf2_B"], np.asarray(adata.varm["Pf2_C"])]
     return {"RISE": rise, "CPD": fit["cp_factors"]}
 
 
 def stability_fms(X, fit, rise_rank, cp_rank, lr_pairs) -> pd.DataFrame:
-    """Per-component FMS of refits to `fit`: `N_REPLICATES` refits from other
-    seeds, and `N_REPLICATES` with one random patient left out."""
+    """Compute the per-component FMS between `fit` and its refits.
+
+    Each stability axis has `N_REPLICATES` refits. The 'seed_only' refits
+    start from other seeds. Each 'jackknife' refit leaves out a different
+    random patient.
+    """
     reference = model_factors(X, fit)
     rng = np.random.default_rng(SEED)
     left_out = rng.choice(jackknife_units(X, PATIENT_COLUMN), N_REPLICATES, False)
@@ -134,8 +147,11 @@ def stability_fms(X, fit, rise_rank, cp_rank, lr_pairs) -> pd.DataFrame:
 
 
 def load_data(subset: bool) -> anndata.AnnData:
-    """The prepared tutorial data: the subset's raw counts through
-    `prepare_dataset`, or the full cohort through `import_alad`."""
+    """Load and prepare the tutorial data.
+
+    The subset's raw counts go through `prepare_dataset`, and the full cohort
+    goes through `import_alad`.
+    """
     if subset:
         X = anndata.read_h5ad(SUBSET_PATH)
         return prepare_dataset(X, CONDITION_COLUMN, geneThreshold=0.001, normalize=True)
@@ -145,7 +161,7 @@ def load_data(subset: bool) -> anndata.AnnData:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--subset", action="store_true", help="run on the subset, for speed"
+        "--subset", action="store_true", help="Run on the faster ALAD subset."
     )
     subset = parser.parse_args().subset
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -167,7 +183,7 @@ def main() -> None:
         parafac2_kwarg=RISE_FIT_OPTIONS,
         condition_key=CONDITION_COLUMN,
     )
-    print(f"RISE rank sweep: {time.perf_counter() - began:.0f} s", flush=True)
+    print(f"RISE rank sweep done after {time.perf_counter() - began:.0f} s", flush=True)
     held_out = rise_sweep.query("Metric == 'BiCV R2X'").groupby("Rank")["R2X"].mean()
     rise_rank = int(held_out.idxmax())
     fig, ax = plotting.subplots(1, "square")
@@ -189,7 +205,7 @@ def main() -> None:
         n_iter_max=FIT_OPTIONS["cp_n_iter_max"],
         tol=FIT_OPTIONS["cp_tol"],
     )
-    print(f"CPD rank sweep done: {time.perf_counter() - began:.0f} s", flush=True)
+    print(f"CPD rank sweep done after {time.perf_counter() - began:.0f} s", flush=True)
     minima = distinct_minima(start_fms, cp_sweep.set_index(["Rank", "Seed"])["FitR2X"])
     cp_rank = select_cp_rank(cp_sweep, minima)
     fig, ax = plotting.subplots(3, "square")
@@ -213,12 +229,14 @@ def main() -> None:
     )
     X = fit["adata"]
     print(
-        f"RISE rank {rise_rank}, CPD rank {cp_rank}, R2X {fit['r2x_cp']:.3f}; "
-        f"pipeline {time.perf_counter() - began:.0f} s"
+        f"RISE rank {rise_rank}, CPD rank {cp_rank}, CPD R²X {fit['r2x_cp']:.3f}. "
+        f"CCC-RISE fit done after {time.perf_counter() - began:.0f} s"
     )
 
     fms = stability_fms(X, fit, rise_rank, cp_rank, lr_pairs)
-    print(f"Stability refits done: {time.perf_counter() - began:.0f} s", flush=True)
+    print(
+        f"Stability refits done after {time.perf_counter() - began:.0f} s", flush=True
+    )
     fig, axes = plotting.subplots(3, "square")
     plotting.plot_component_fms(axes[0], fms, "RISE", "jackknife")
     plotting.plot_component_fms(axes[1], fms, "CPD", "jackknife")

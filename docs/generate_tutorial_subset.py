@@ -1,11 +1,11 @@
-"""Build the tutorial's ALAD subset, `docs/data/alad_tutorial_subset.h5ad`, from
-the full cohort (`FULL_DATA_PATH`), for a quick run of the tutorial
-(`generate_tutorial_figures.py --subset`).
+"""Build the ALAD subset for a quick run of the tutorial.
 
-The subset keeps the raw counts of `N_CELLS` random cells from each sample
-with at least that many (one sample per patient), and the
-`N_VARIABLE_GENES` most variable genes plus every gene of a CellChat LR pair.
-It is small enough for the tutorial's rank selection to run in minutes.
+The script reads the full cohort from `FULL_DATA_PATH` and writes the subset
+to `SUBSET_PATH`, which `generate_tutorial_figures.py --subset` reads. The
+subset keeps one sample per patient, the patient's first sample, if it has at
+least `N_CELLS` cells. It keeps the raw counts of `N_CELLS` random cells
+from each of these samples. Its genes are the `N_VARIABLE_GENES` most
+variable genes plus every gene of a CellChat ligand–receptor (LR) pair.
 """
 
 from pathlib import Path
@@ -24,7 +24,7 @@ from cccrise.import_data import (
 )
 
 DATA_DIR = Path(__file__).parent / "data"
-#: The full ALAD cohort, as downloaded from GEO (GSE000000, placeholder)
+#: Full ALAD cohort as downloaded from GEO (GSE000000 is a placeholder)
 FULL_DATA_PATH = DATA_DIR / "BAL-scRNAseq.raw.h5ad"
 SUBSET_PATH = DATA_DIR / "alad_tutorial_subset.h5ad"
 N_CELLS = 700
@@ -42,14 +42,14 @@ OBS_COLUMNS = [
 
 
 def pick_samples(obs: pd.DataFrame) -> pd.Index:
-    """Every sample with at least `N_CELLS` cells, one per patient."""
+    """Pick each patient's first sample, if it has at least `N_CELLS` cells."""
     sizes = obs[CONDITION_COLUMN].value_counts()
     samples = obs.drop_duplicates("patient_id")[CONDITION_COLUMN]
     return pd.Index(samples[sizes.reindex(samples).to_numpy() >= N_CELLS])
 
 
 def lr_genes() -> set[str]:
-    """Every ligand and receptor gene, complex subunits included."""
+    """Collect every ligand and receptor gene, including complex subunits."""
     ligands, ligand_units, receptors, receptor_units, _ = get_genes_from_complexes(
         import_ligand_receptor_pairs(), "&", ("ligand", "receptor")
     )
@@ -57,8 +57,7 @@ def lr_genes() -> set[str]:
 
 
 def variable_genes(counts: anndata.AnnData) -> np.ndarray:
-    """Mask of the `N_VARIABLE_GENES` most variable genes of log-normalized
-    `counts`."""
+    """Mask the `N_VARIABLE_GENES` most variable genes of log-normalized `counts`."""
     logged = counts.copy()
     sc.pp.normalize_total(logged)
     sc.pp.log1p(logged)
@@ -84,7 +83,7 @@ def main() -> None:
     )
     SUBSET_PATH.parent.mkdir(exist_ok=True)
     subset.write_h5ad(SUBSET_PATH, compression="gzip")
-    print(f"Wrote {subset.n_obs} cells x {subset.n_vars} genes to {SUBSET_PATH}")
+    print(f"Wrote {subset.n_obs} cells by {subset.n_vars} genes to {SUBSET_PATH}")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,9 @@
-"""The tutorial's plotting functions: copies of the paper's and the explorer
-app's figure helpers, kept with the tutorial so each can change separately.
-`tutorial.rst` imports them from here."""
+"""Plotting functions for the tutorial.
+
+These functions copy the paper's and the Explorer's figure functions. The
+tutorial keeps its own copies so that each can change separately.
+`tutorial.rst` imports them from here.
+"""
 
 from collections.abc import Sequence
 from typing import Any, cast
@@ -23,11 +26,14 @@ from cccrise.utils import (
 
 
 def subplots(ncols: int = 1, shape: str = "square", colorbars: bool = False, **kwargs):
-    """A figure of `ncols` axes side by side, each `style.AXIS_SIZE[shape]`
-    (the paper's print sizes), laid out by constrained layout; `kwargs` go to
-    `plt.subplots` (e.g. `width_ratios`). `colorbars` leaves room beside each
-    axes for an inset colorbar (`inset_colorbar`), which the layout does not
-    see."""
+    """Make a figure of `ncols` axes side by side.
+
+    Each axes has the paper's print size for `shape`, as listed in
+    `style.AXIS_SIZE`, and constrained layout arranges them. Pass
+    `colorbars=True` to leave room beside each axes for an `inset_colorbar`,
+    which the layout does not account for. Other keyword arguments go to
+    `plt.subplots` (e.g., `width_ratios`).
+    """
     width, height = style.AXIS_SIZE[shape]
     margin_x, margin_y = style.AXIS_MARGIN
     if colorbars:
@@ -45,16 +51,21 @@ def subplots(ncols: int = 1, shape: str = "square", colorbars: bool = False, **k
 
 
 def inset_colorbar(ax: plt.Axes, mappable, label: str) -> None:
-    """A colorbar just right of `ax`, as tall as its box, so axes with and
-    without one keep the same size."""
+    """Add a colorbar just right of `ax`, as tall as its box.
+
+    The colorbar sits outside the layout, so axes with and without one keep
+    the same size.
+    """
     plt.colorbar(mappable, cax=ax.inset_axes((1.04, 0.0, 0.05, 1.0)), label=label)
 
 
 def centered_legend(
     ax: plt.Axes, handles=None, above: bool = True, ncol=None, **kwargs
 ):
-    """A frameless legend centered above (or below) `ax`, its entries in one
-    row unless `ncol` is given."""
+    """Add a frameless legend centered above or below `ax`.
+
+    The entries sit in one row unless `ncol` is given.
+    """
     handles = handles if handles is not None else ax.get_legend_handles_labels()[0]
     ax.legend(
         handles=handles,
@@ -68,21 +79,23 @@ def centered_legend(
 
 
 def production_fits(sweep: pd.DataFrame) -> pd.DataFrame:
-    """The production start's row (start 0) at each rank of a `load_cpd_rank`
-    sweep."""
+    """Select the production fit (start 0) at each rank of a `start_sweep` table."""
     return sweep[sweep["Start"] == 0]
 
 
-#: Values beyond this percentile of |value| saturate `plot_value_scatter`'s
-#: color scale.
+#: Percentile of |value| at which the color scale of `plot_value_scatter`
+#: saturates.
 SATURATION_PERCENTILE = 99
 
 
 def plot_value_scatter(
     ax, x, y, values, saturation_percentile: float = SATURATION_PERCENTILE
 ):
-    """Cells colored by `values` on the diverging scale, saturating at
-    `saturation_percentile`, the largest magnitudes drawn on top."""
+    """Plot cells colored by `values` on the diverging scale.
+
+    The color scale saturates at `saturation_percentile` of |values|. The
+    largest magnitudes are drawn on top.
+    """
     vmax = float(np.percentile(np.abs(values), saturation_percentile))
     order = np.argsort(np.abs(values))
     return ax.scatter(
@@ -101,7 +114,7 @@ def plot_value_scatter(
 SIG_ALPHA = 0.05
 
 
-#: Seed of every strip plot's jitter (`stripplot`).
+#: Seed for the jitter of every `stripplot`.
 JITTER_SEED = 0
 
 
@@ -113,9 +126,11 @@ RANK_LINE: dict[str, Any] = {
 
 
 def stripplot(**kwargs):
-    """`sns.stripplot`, its jitter seeded by `JITTER_SEED` so each build
-    draws the same. Seaborn jitters from NumPy's global random state, which
-    is restored afterwards."""
+    """Draw `sns.stripplot` with its jitter seeded by `JITTER_SEED`.
+
+    Seeding makes each build draw the same points. Seaborn jitters from
+    NumPy's global random state, which this function restores afterwards.
+    """
     state = np.random.get_state()
     np.random.seed(JITTER_SEED)
     try:
@@ -125,8 +140,11 @@ def stripplot(**kwargs):
 
 
 def mark_rank(ax: plt.Axes, rank: int | None, top: float = 1) -> None:
-    """Vertical reference line at the rank the canonical fit uses, up to `top`
-    (axes fraction) to leave room for a key above it."""
+    """Draw a vertical reference line at the selected `rank`.
+
+    The line runs up to `top`, an axes fraction, to leave room for a legend
+    above it.
+    """
     if rank is not None:
         ax.axvline(rank, ymax=top, zorder=0, **RANK_LINE)
 
@@ -138,7 +156,7 @@ def reference_line(
     linestyle: str = style.LINE_STYLE_REFERENCE,
     label: str | None = None,
 ):
-    """Null, chance, or threshold line in the shared reference style."""
+    """Draw a null, chance, or threshold line in the shared reference style."""
     return (ax.axhline if horizontal else ax.axvline)(
         value,
         color=style.COLORS["reference"],
@@ -149,10 +167,14 @@ def reference_line(
 
 
 def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes, rank: int | None = None):
-    """In-sample R2X of the full-data fit, and in-sample (training block) and
-    held-out BiCV R2X as mean +/- SD over the BiCV repeats, against RISE
-    rank, from `cccrise-riserank`. BiCV peaks or plateaus near the rank that
-    generalizes to unseen cells and genes. Returns the three mean lines."""
+    """Plot R²X against RISE rank from a bi-cross-validation (BiCV) sweep.
+
+    `sweep` is the table from `bicv` or `cccrise-riserank`. The panel shows
+    three lines: the R²X of the fit to all data, and the BiCV R²X of the
+    training block and of the held-out block. The BiCV lines show the
+    mean +/- SD over repeats. Held-out R²X peaks or plateaus near the rank
+    that generalizes to unseen cells and genes. Returns the three lines.
+    """
     full = sweep[sweep["Metric"] == "Fit R2X"].groupby("Rank")["R2X"].mean()
     lines = ax.plot(full.index, full, color=style.COLORS["fit_full"], label="Fit")
     repeats = sweep[sweep["Metric"] == "BiCV R2X"].groupby("Rank")
@@ -170,13 +192,16 @@ def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes, rank: int | None = None):
 
 
 def plot_mean_sd(ax: plt.Axes, x, mean, sd, color: str, label: str, **kwargs):
-    """`mean` against `x` with a +/- `sd` `plot_band`; returns the mean line."""
+    """Plot `mean` against `x` with a band of +/- `sd`. Return the mean line."""
     return plot_band(ax, x, mean, mean - sd, mean + sd, color, label, **kwargs)
 
 
 def plot_band(ax: plt.Axes, x, center, lower, upper, color: str, label: str, **kwargs):
-    """`center` against `x` with a shaded, thinly outlined band from `lower`
-    to `upper`; `kwargs` go to the center line, which is returned."""
+    """Plot `center` against `x` with a shaded band from `lower` to `upper`.
+
+    Thin lines outline the band. Keyword arguments go to the center line,
+    which is returned.
+    """
     (line,) = ax.plot(x, center, color=color, label=label, **kwargs)
     for bound in (lower, upper):
         ax.plot(x, bound, color=color, linewidth=style.LINE_WIDTH_THIN)
@@ -191,14 +216,19 @@ def plot_cpd_fit_r2x(
     color: str = style.COLORS["fit"],
     marker: str | None = "o",
 ):
-    """Full-tensor CP fit R2X against CPD rank, from `cccrise-cpdrank`."""
+    """Plot the R²X of the CPD fit against CPD rank.
+
+    `sweep` holds one fit per rank, e.g., `production_fits` of a
+    `start_sweep` table.
+    """
     ax.plot(sweep["Rank"], sweep["FitR2X"], marker=marker, color=color, label="Fit")
     mark_rank(ax, rank)
     rank_axis(ax, sweep["Rank"])
     ax.set_ylabel("Fit R²X")
 
 
-#: Whether a start reaches its rank's most common solution -> color, label
+#: Color and label of starts that reach (True) or miss (False) their rank's
+#: most common solution
 SOLUTION_COLORS = {True: style.CATEGORICAL[0], False: style.COLORS["muted"]}
 
 
@@ -224,11 +254,14 @@ def plot_start_boxes(
     wrap_key: bool = False,
     key_loc: LegendLocType | None = "lower right",
 ) -> None:
-    """Per CPD rank, `column` of a seeded-start `sweep` ('Rank', 'Seed'): a
-    box over the starts with each start overlaid, colored by whether it
-    reaches its rank's most common solution (`minima`, as
-    `rank_selection.distinct_minima`) and keyed at `key_loc` (no key if
-    None), its labels one word per line if `wrap_key`."""
+    """Plot `column` of a CPD start sweep as one box per rank.
+
+    `sweep` has one row per start, with 'Rank' and 'Seed' columns. Each start
+    is overlaid as a point, colored by whether it reaches its rank's most
+    common solution in `minima`, the table from `distinct_minima`. Pass
+    `key_loc=None` to omit the legend. Any other value draws it centered
+    above the axes. `wrap_key` puts each legend word on its own line.
+    """
     common_seeds = minima.query("Order == 1").set_index("Rank")["Seeds"]
     sweep = sweep.assign(
         Common=[s in common_seeds[r] for r, s in zip(sweep["Rank"], sweep["Seed"])]
@@ -276,8 +309,8 @@ def _collinearity_axes(ax: plt.Axes, sweep: pd.DataFrame, rank: int | None) -> N
     ax.set_ylim(0, 1.05)
 
 
-#: Outcome levels in reading order (healthy/control first); unlisted levels
-#: follow alphabetically.
+#: Outcome levels in reading order, healthy or control first. Unlisted levels
+#: follow in alphabetical order.
 LEVEL_ORDER = [
     "Healthy",
     "CD_uninflamed",
@@ -315,9 +348,13 @@ def plot_association_effect_sizes(
     emphasis_color: str = style.COLORS["emphasis"],
     muted_color: str = style.COLORS["muted"],
 ) -> None:
-    """Eta-squared per CP component for one association, starred where the
-    adjusted p is below `SIG_ALPHA`. Significant bars are emphasized, or only
-    `highlight_component` when given."""
+    """Plot the eta-squared of each CPD component for one association.
+
+    `table` is the output of `run_saved_factors_anova`. A star marks each
+    component whose adjusted p-value is below `SIG_ALPHA`. Without a 'PAdj'
+    column, the raw p-value is used. Significant bars are emphasized, or only
+    `highlight_component` when given.
+    """
     rows = table.sort_values("Component")
     components = rows["Component"].astype(int).to_numpy()
     p_values = rows["PAdj" if "PAdj" in rows else "P"].to_numpy(dtype=float)
@@ -348,10 +385,12 @@ def group_loadings(
     read_depth_correct: bool = True,
     **regrouping,
 ) -> pd.DataFrame:
-    """Loading (`uns["A"]`, read-depth-corrected unless `read_depth_correct`
-    is False) of one component per condition, with its (regrouped, see
-    `anova.prepare_group_labels`) outcome level; conditions without a level
-    are dropped."""
+    """Return each condition's loading on one component, with its outcome level.
+
+    Loadings come from the condition factor (`uns["A"]`), corrected for read
+    depth unless `read_depth_correct` is False. `regrouping` goes to
+    `anova.prepare_group_labels`. Conditions without a level are dropped.
+    """
     labels = prepare_group_labels(
         get_sample_to_group(adata, condition_column, group_column), **regrouping
     )
@@ -365,8 +404,8 @@ def group_loadings(
     ).dropna(subset=["Status"])
 
 
-#: Outcome levels as figures and the app display them; the source data keep
-#: the original labels.
+#: Display names of outcome levels in figures and the Explorer. The source
+#: data keep the original labels.
 LEVEL_LABELS = {
     "No CLAD/Stable": "Stable",
     "No CLAD/Recovered": "Recovered",
@@ -380,13 +419,13 @@ def level_label(level) -> str:
 
 
 def ordered_levels(levels) -> list:
-    """Distinct `levels` in `LEVEL_ORDER`, unlisted ones after alphabetically."""
+    """Sort the distinct `levels` by `LEVEL_ORDER`, then unlisted ones by name."""
     rank = {level: i for i, level in enumerate(LEVEL_ORDER)}
     return sorted(set(levels), key=lambda level: (rank.get(level, len(rank)), level))
 
 
 def _join_patients(ax, points, adata, condition_column, patient_column) -> None:
-    """Line through the points of conditions that share a patient."""
+    """Join the points of conditions from the same patient with a line."""
     patient = get_sample_to_group(adata, condition_column, patient_column)
     points = points.assign(Patient=patient.loc[points["Condition"]].to_numpy())
     for _, samples in points.groupby("Patient"):
@@ -414,13 +453,16 @@ def plot_category_component_weights(
     show_counts: bool = True,
     **regrouping,
 ) -> None:
-    """Box plot of one component's condition loadings per outcome level,
-    with the conditions as jittered points, joined per patient when
-    `patient_column` is given. `regrouping` (mapping / levels /
-    control_label / other_label) is passed to `anova.prepare_group_labels`;
-    `anova_df` adds the component's F, adjusted p, and eta-squared in the
-    corner; `xlabel` (default `group_column`, "" for none) names the outcome;
-    `show_counts` adds each level's sample count to its tick label."""
+    """Plot one component's condition loadings as a box per outcome level.
+
+    Each condition is a jittered point. With `patient_column`, lines join the
+    conditions of each patient. `regrouping` (`mapping`, `levels`,
+    `control_label`, or `other_label`) goes to `anova.prepare_group_labels`.
+    `anova_df` adds the component's F, adjusted p-value, and eta-squared in
+    the corner. `xlabel` names the outcome axis and defaults to
+    `group_column`. Pass "" for no label. `show_counts` adds each level's
+    sample count to its tick label.
+    """
     points = group_loadings(
         adata,
         component,
@@ -485,7 +527,7 @@ def plot_category_component_weights(
 
 
 def _anova_stats(anova_df: pd.DataFrame | None, component: int) -> str:
-    """Title suffix with one component's F, adjusted p, and eta-squared."""
+    """Format one component's F, adjusted p-value, and eta-squared as text."""
     if anova_df is None:
         return ""
     row = anova_df[anova_df["Component"] == component]
@@ -495,7 +537,7 @@ def _anova_stats(anova_df: pd.DataFrame | None, component: int) -> str:
     return f"$F$ = {f:.2f}\n$p_{{adj}}$ = {padj:.2g}\n$\\eta^2$ = {eta:.2f}"
 
 
-STRONG_CELL_PERCENTILE = 90  # Shiny explorer's default Strength Threshold
+STRONG_CELL_PERCENTILE = 90  # the Explorer's default Strength Threshold
 
 
 def plot_celltype_scatter(
@@ -508,10 +550,13 @@ def plot_celltype_scatter(
     highlight: Sequence[str] = (),
     thresholds: bool = True,
 ) -> None:
-    """Per-cell `x` vs. `y` colored by `dataset`'s cell types
-    (`obs[celltype_column]`), the most abundant types drawn beneath, the
-    `highlight` cell types enlarged on top, and, with `thresholds`, dashed
-    lines at each axis's `STRONG_CELL_PERCENTILE`."""
+    """Plot per-cell `x` against `y`, colored by `dataset`'s cell types.
+
+    Cell types come from `obs[celltype_column]`. The most abundant types are
+    drawn beneath, and the `highlight` cell types are redrawn larger on top.
+    With `thresholds`, dashed lines mark the `STRONG_CELL_PERCENTILE` of each
+    axis.
+    """
     celltypes = adata.obs[celltype_column].astype(str).to_numpy()
     colors = style.CELL_TYPE_COLORS[dataset]
     counts = pd.Series(celltypes).value_counts()
@@ -546,7 +591,7 @@ def plot_celltype_scatter(
 
 
 def celltype_handles(dataset: str) -> list[Patch]:
-    """Legend handles of `dataset`'s cell type colors."""
+    """Make legend handles for `dataset`'s cell type colors."""
     return [
         Patch(color=color, label=celltype)
         for celltype, color in style.CELL_TYPE_COLORS[dataset].items()
@@ -554,9 +599,11 @@ def celltype_handles(dataset: str) -> list[Patch]:
 
 
 def plot_factor_heatmap(ax: plt.Axes, loadings: np.ndarray, xlabel: str):
-    """A factor matrix (rows x components, in the given row order), each
-    component divided by its largest magnitude (keeping sign), on the
-    diverging scale; returns the image for a shared colorbar."""
+    """Plot a factor matrix as a heatmap on the diverging scale.
+
+    Rows keep their given order. Each component is divided by its largest
+    magnitude, so signs are kept. Returns the image for a shared colorbar.
+    """
     image = ax.imshow(
         loadings / np.abs(loadings).max(axis=0),
         cmap=style.CMAPS["diverging"],
@@ -565,7 +612,7 @@ def plot_factor_heatmap(ax: plt.Axes, loadings: np.ndarray, xlabel: str):
         aspect="auto",
         interpolation="nearest",
     )
-    ax.autoscale(False)  # overlaid labels and leaders never shrink the matrix
+    ax.autoscale(False)  # so overlaid labels and leader lines can't shrink it
     components = np.arange(loadings.shape[1])
     ax.set_xticks(components, components + 1)
     ax.set_xlabel(xlabel)
@@ -573,7 +620,7 @@ def plot_factor_heatmap(ax: plt.Axes, loadings: np.ndarray, xlabel: str):
 
 
 def dominant_order(loadings: np.ndarray) -> np.ndarray:
-    """Rows grouped by their largest-magnitude component, then by that loading."""
+    """Order rows by their largest-magnitude component, then by that magnitude."""
     dominant = np.abs(loadings).argmax(axis=1)
     value = np.abs(loadings[np.arange(len(loadings)), dominant])
     return np.lexsort((-value, dominant))
@@ -585,9 +632,11 @@ def plot_ranked_loadings(
     n_marked: int,
     point_size: float = style.POINT_SIZE_BACKGROUND,
 ) -> None:
-    """One component's loadings against their rank (largest first): the
-    S-shaped curve with a steep head (the Shiny explorer's rank curve), the
-    `n_marked` largest marked."""
+    """Plot one component's loadings against their rank, largest first.
+
+    The result is the Explorer's S-shaped rank curve with a steep head. The
+    `n_marked` largest loadings are marked.
+    """
     order = np.argsort(-loadings)
     ranks = np.arange(1, len(order) + 1)
     ax.plot(ranks, loadings[order], color=style.COLORS["ink"], lw=style.LINE_WIDTH)
@@ -609,9 +658,13 @@ def plot_ranked_loadings(
 def plot_cp_factor_heatmaps(
     adata: anndata.AnnData, axes, condition_col: str, lr_weight: float
 ) -> None:
-    """Condition (A), sender (B) and receiver (C) eigenstate, and LR pair (D)
-    loadings, keeping only LR pairs whose largest |loading| exceeds
-    `lr_weight`."""
+    """Plot the condition, sender, receiver, and LR pair factors as heatmaps.
+
+    `axes` holds one axes per factor. Condition and LR pair rows are grouped
+    by their dominant component, while eigen-state rows keep their order.
+    Only LR pairs whose largest |loading| exceeds `lr_weight` are shown.
+    `condition_col` names the condition rows.
+    """
     conditions = (
         cast(pd.DataFrame, adata.obs)
         .drop_duplicates("condition_unique_idxs")
@@ -632,7 +685,7 @@ def plot_cp_factor_heatmaps(
         image = plot_factor_heatmap(ax, loadings[order], "CP component")
         names = np.arange(1, len(loadings) + 1) if names is None else names[order]
         ax.set_yticks(range(len(names)), names)
-        # Many rows (samples, LR pairs) shrink their labels so they don't collide
+        # Shrink the labels of long factors (samples, LR pairs) so they don't collide
         ax.tick_params(
             axis="y",
             labelsize=float(np.clip(200 / len(names), 4, style.FONT_SIZE_DENSE)),
@@ -658,9 +711,13 @@ def plot_celltype_association(
     scale: float | None = None,
     cbar: bool = True,
 ) -> None:
-    """Cell type x component heatmap of `celltype_component_association`'s
-    `stat`, divided by `scale` (default: its own largest magnitude); pass one
-    `scale` to several panels to share their color scale."""
+    """Plot a cell type by component heatmap of one association statistic.
+
+    `celltype_component_association` computes `stat` from the per-cell
+    weights of `factor_type` ('sender', 'receiver', or 'eigenstate'). Values
+    are divided by `scale`, which defaults to their largest magnitude. Pass
+    one `scale` to several panels to share their color scale.
+    """
     df = celltype_component_association(
         adata,
         factor_type=factor_type,
@@ -698,10 +755,14 @@ def plot_lr_rank(
     max_labels: int,
     colors: tuple[str, str],
 ) -> None:
-    """Every LR pair's `cmp` loading against its rank, the `highlight`ed pairs
-    (top N, or above Q3 / Tukey's upper fence; mirrored on the negative tail
-    with `include_negative`) marked in `colors` (top, negative), and up to
-    `max_labels` per tail named in a callout column."""
+    """Plot every LR pair's loading on component `cmp` against its rank.
+
+    `highlight` chooses the pairs to mark. An integer N marks the top N
+    pairs, 'q3' marks pairs above the third quartile, and 'tukey' marks pairs
+    above Tukey's upper fence. With `include_negative`, the same rule marks
+    the negative tail. `colors` holds the colors of the top and negative
+    tails. Up to `max_labels` pairs per tail are named in a column of labels.
+    """
     weights = np.asarray(adata.uns["D"], dtype=float)[:, cmp - 1]
     plot_ranked_loadings(ax, weights, 0)
     order = np.argsort(-weights)
@@ -739,7 +800,7 @@ def plot_lr_rank(
 
 
 def _highlight_mask(weights: np.ndarray, highlight: int | str) -> np.ndarray:
-    """Mask over descending `weights` of the pairs to mark."""
+    """Mask the pairs to mark, given `weights` in descending order."""
     if isinstance(highlight, int):
         return np.arange(weights.size) < highlight
     q1, q3 = np.percentile(weights, [25, 75])
@@ -750,10 +811,12 @@ def _highlight_mask(weights: np.ndarray, highlight: int | str) -> np.ndarray:
 def _annotate_callouts(
     ax: plt.Axes, selected: pd.DataFrame, labeled: pd.DataFrame, color, from_top: bool
 ) -> None:
-    """Label marked points in a column just beyond the last marked rank, each
-    label at least a label height from the previous one (a sparse factor's
-    head packs its weights too tightly to label in place), extending the
-    axis if the column overruns it."""
+    """Label marked points in a column just beyond the last marked rank.
+
+    The head of a sparse factor packs its loadings too tightly to label in
+    place. So each label sits at least one label height from the previous
+    one, and the y-axis extends if the column overruns it.
+    """
     x0, x1 = ax.get_xlim()
     lo, hi = ax.get_ylim()
     gap = 0.07 * (hi - lo)
@@ -781,15 +844,17 @@ def _annotate_callouts(
             va="center",
             ha="left" if from_top else "right",
             color=color,
-            # So the flat middle of the curve does not strike through a label
+            # Keeps the flat middle of the curve from striking through a label
             bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.75, "pad": 0.8},
             arrowprops={"arrowstyle": "-", "lw": 0.4, "color": "0.55"},
         )
 
 
 def _stack_labels(weights: np.ndarray, gap: float, from_top: bool) -> np.ndarray:
-    """Label heights at `weights`, each pushed at least `gap` beyond the
-    previous one: downward from the top tail, upward from the negative."""
+    """Place labels at `weights`, each at least `gap` past the previous one.
+
+    Labels stack downward for the top tail and upward for the negative tail.
+    """
     sign = 1 if from_top else -1
     positions = sign * weights.astype(float)
     for i in range(1, len(positions)):
@@ -798,8 +863,11 @@ def _stack_labels(weights: np.ndarray, gap: float, from_top: bool) -> np.ndarray
 
 
 def pacmap_axes(ax: plt.Axes) -> None:
-    """PaCMAP coordinates have no units: no ticks, equal aspect, kept by
-    widening the data limits so the axes stay square."""
+    """Format axes for a PaCMAP embedding.
+
+    PaCMAP coordinates have no units, so the axes have no ticks. The aspect is
+    equal, and the data limits widen so that the axes stay square.
+    """
     ax.set(xlabel="PaCMAP1", ylabel="PaCMAP2", xticks=[], yticks=[])
     ax.set_box_aspect(1)
     ax.set_aspect("equal", adjustable="datalim")
@@ -813,8 +881,10 @@ def plot_value_pacmap(
     cbar_label: str,
     saturation_percentile: float,
 ) -> None:
-    """Cells on the PaCMAP colored by `values`, saturating at
-    `saturation_percentile` of |values|."""
+    """Plot cells on the PaCMAP embedding, colored by `values`.
+
+    The color scale saturates at `saturation_percentile` of |values|.
+    """
     x, y = np.asarray(adata.obsm["PaCMAP"]).T
     points = plot_value_scatter(ax, x, y, values, saturation_percentile)
     pacmap_axes(ax)
@@ -825,8 +895,11 @@ def plot_value_pacmap(
 def plot_categorical_scatter(
     ax: plt.Axes, points: np.ndarray, labels: np.ndarray, colors: dict[str, str]
 ) -> None:
-    """Cells colored by `labels` ({label: color}), drawn in random order so no
-    label hides the others, with a legend outside the axes."""
+    """Plot cells colored by `labels`, with `colors` mapping label to color.
+
+    Cells are drawn in random order so that no label hides the others. The
+    legend sits below the axes.
+    """
     order = np.random.default_rng(0).permutation(len(labels))
     ax.scatter(
         *points[order].T,
@@ -853,10 +926,11 @@ def plot_celltype_points(
     selected: str | None = None,
     selected_scale: float = 1.0,
 ) -> None:
-    """Cells colored by `dataset`'s cell types (`obs[celltype_column]`; the
-    manuscript's `plot_celltype_scatter`), the `selected` cell type's points
-    drawn on top `selected_scale` times their diameter, with the cell type
-    legend outside the axes."""
+    """Plot cells colored by `dataset`'s cell types from `obs[celltype_column]`.
+
+    The `selected` cell type is redrawn on top at `selected_scale` times its
+    diameter. The cell type legend sits below the axes.
+    """
     x, y = points.T
     plot_celltype_scatter(adata, dataset, celltype_column, x, y, ax, thresholds=False)
     if selected is not None:
@@ -882,10 +956,10 @@ def enlarge_points(ax: plt.Axes, points: np.ndarray, colors, scale: float) -> No
 
 
 # =============================================================================
-# CPD rank selection: the starts reaching each solution (Figure 2)
+# CPD rank selection (Figure 2)
 # =============================================================================
 
-#: The selected rank's marker above its bar in the minima panel
+#: Marker above the selected rank's bar in `plot_minima_table`
 RANK_MARKER: dict[str, Any] = {
     "marker": "v",
     "color": style.COLORS["reference"],
@@ -895,10 +969,14 @@ RANK_MARKER: dict[str, Any] = {
 
 
 def plot_minima_table(ax: plt.Axes, table: pd.DataFrame, rank: int | None = None):
-    """The starts reaching each distinct minimum at each CPD rank (`table`, as
-    `rank_selection.distinct_minima`), stacked from the one most starts
-    reach (blue; of two tied, the one with the higher R2X) up, the others
-    grey (keyed by `plot_start_boxes`), with `rank` marked above its bar."""
+    """Plot how many starts reach each distinct solution at each CPD rank.
+
+    `table` is the output of `distinct_minima`. Each rank's bar stacks its
+    solutions from the bottom, starting with the one most starts reach, in
+    blue. Of two tied solutions, the one with the higher R²X comes first. The
+    other solutions are grey, matching the legend of `plot_start_boxes`. A
+    marker above the bars shows `rank`.
+    """
     for _, g in table.groupby("Rank"):
         ax.bar(
             g["Rank"],
@@ -928,9 +1006,11 @@ ERRORBAR_CAPSIZE = 2  # pt
 
 
 def plot_component_fms(ax: plt.Axes, fms: pd.DataFrame, model: str, axis: str):
-    """Per-component FMS of `model`'s ('RISE' or 'CPD') replicates on `axis`
-    ('jackknife' or 'seed_only'), one box per component; `fms` has columns
-    'Model', 'Axis', 'Replicate', 'Component', and 'FMS'."""
+    """Plot each component's factor match score (FMS) as a box over replicates.
+
+    `model` is 'RISE' or 'CPD', and `axis` is 'jackknife' or 'seed_only'.
+    `fms` has columns 'Model', 'Axis', 'Replicate', 'Component', and 'FMS'.
+    """
     rows = fms[(fms["Model"] == model) & (fms["Axis"] == axis)]
     sns.boxplot(
         data=rows,
@@ -942,7 +1022,7 @@ def plot_component_fms(ax: plt.Axes, fms: pd.DataFrame, model: str, axis: str):
         ax=ax,
     )
     ax.set_ylim(0, 1.02)
-    if len(ax.get_xticks()) > 10:  # every other label, so they don't run together
+    if len(ax.get_xticks()) > 10:  # hide every other label so they don't collide
         for label in ax.get_xticklabels()[1::2]:
             label.set_visible(False)
     ax.set_xlabel(f"{model} component")
@@ -950,9 +1030,12 @@ def plot_component_fms(ax: plt.Axes, fms: pd.DataFrame, model: str, axis: str):
 
 
 def plot_aggregate_fms(ax: plt.Axes, fms: pd.DataFrame) -> None:
-    """Each replicate's aggregate FMS (its mean over components) per model
-    and stability axis: the mean +/- SD over replicates, each replicate
-    jittered about it."""
+    """Plot the aggregate FMS of each model and stability axis.
+
+    A replicate's aggregate FMS is its mean FMS over components. Each group
+    shows the mean +/- SD over replicates, with each replicate as a jittered
+    point.
+    """
     aggregate = fms.groupby(["Model", "Axis", "Replicate"], as_index=False)[
         "FMS"
     ].mean()
@@ -984,8 +1067,7 @@ def plot_aggregate_fms(ax: plt.Axes, fms: pd.DataFrame) -> None:
 
 
 def _mean_sd(ax, x, values, color, rng) -> None:
-    """The mean of `values` at `x` with +/- SD error bars, each value
-    jittered behind it."""
+    """Draw the mean of `values` at `x` with SD error bars over jittered values."""
     ax.scatter(
         x + rng.uniform(-STABILITY_JITTER, STABILITY_JITTER, len(values)),
         values,
@@ -1025,9 +1107,11 @@ def _mean_sd(ax, x, values, color, rng) -> None:
 def plot_sender_receiver_scatter(
     ax: plt.Axes, adata: anndata.AnnData, component: int, eigenstate: int
 ) -> None:
-    """Each cell's sender against receiver weight on `component`, colored by
-    its projection onto `eigenstate`, with the squared Pearson correlation of
-    the two weights across all cells."""
+    """Plot each cell's sender weight against its receiver weight on `component`.
+
+    Cells are colored by their RISE projection onto `eigenstate`. The corner
+    shows the squared Pearson correlation of the two weights across cells.
+    """
     sender = adata.obsm["sc_B"][:, component - 1]
     receiver = adata.obsm["rc_C"][:, component - 1]
     projection = adata.obsm["projections"][:, eigenstate - 1]

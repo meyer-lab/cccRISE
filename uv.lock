@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.14' and platform_machine == 'ARM64' and sys_platform == 'win32'",
@@ -231,13 +231,13 @@ requires-dist = [
     { name = "tensorly", specifier = ">=0.10.0" },
     { name = "tensorly-viz", specifier = ">=0.1.7" },
     { name = "threadpoolctl", specifier = ">=3.5" },
-    { name = "vsparse", specifier = ">=0.2.0" },
+    { name = "vsparse", specifier = ">=0.6.0" },
     { name = "xarray", specifier = ">=2024.1.0" },
 ]
 provides-extras = ["gpu"]
 
 [package.metadata.requires-dev]
-analysis = [{ name = "vsparse", specifier = ">=0.2.0" }]
+analysis = [{ name = "vsparse", specifier = ">=0.6.0" }]
 dev = [
     { name = "panache-cli", specifier = ">=3.10.0" },
     { name = "pre-commit", specifier = ">=4.0" },
@@ -939,11 +939,11 @@ wheels = [
 
 [[package]]
 name = "filelock"
-version = "4.2.1"
+version = "4.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d5/98/771d8ca889f220d7d7e352addf500666368f0fd081c6080a83767580c6e4/filelock-4.2.1.tar.gz", hash = "sha256:c4c937ccac2a813cee448e662a56366cfb374c0f8702e75f295c412cc1c5d5a3", size = 650997, upload-time = "2026-10-17T16:48:14.435Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6c/bf/a895b0b8e83d0a64d134f658e393e83998abfc22bbb8b58181ce55268706/filelock-4.3.0.tar.gz", hash = "sha256:143407310acf479e82d88068e3b9a6486f45fb410c0ed8729fe7359eaabeb6f1", size = 742199, upload-time = "2026-11-22T02:15:03.187Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/28/00/db89d339bc4ecdc8087fa7b8607ba22ffc27bf96286f340c9620bea428b3/filelock-4.2.1-py3-none-any.whl", hash = "sha256:7be2662e9e826b9bba28afc0f843a123280d799a2ea44bb5d35ccec67905ae44", size = 162455, upload-time = "2026-10-17T16:48:12.937Z" },
+    { url = "https://files.pythonhosted.org/packages/68/66/870b527908a06c7ec0e91239bd2c4d0bb22921efd4f915428b4e47d461a6/filelock-4.3.0-py3-none-any.whl", hash = "sha256:f933f39f7e01249a4a49b9abab30edc6d4b874624c3de5dd0b0d137aa8adb979", size = 244553, upload-time = "2026-11-22T02:15:01.667Z" },
 ]
 
 [[package]]
@@ -3605,18 +3605,19 @@ wheels = [
 
 [[package]]
 name = "vsparse"
-version = "0.4.0"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anndata" },
     { name = "hdf5plugin" },
     { name = "numba" },
+    { name = "numcodecs" },
     { name = "numpy" },
     { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/90/36/c4e280f14af925b71c223777389bfa3ad472f4540375880bfe9b50ac6225/vsparse-0.4.0.tar.gz", hash = "sha256:72faa01087fcdd3fd72467638303c53838ff226685b0126cf5c060fc54626742", size = 47657, upload-time = "2026-09-14T17:12:39.176Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/47/fd/69652809616a8a90fa1d292e4ba252eda0fd77807cad16de86ed504e4635/vsparse-0.7.0.tar.gz", hash = "sha256:5e21c7e69116921ba35c155e2d1bf4bd17535d4f0e88728d61daeba9ff23fb1a", size = 96459, upload-time = "2026-11-30T02:42:23.64Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ff/4e/3a167ca192bcb10623cbf403e76798d600e249c7c26f0bd28f24d0ed15b6/vsparse-0.4.0-py3-none-any.whl", hash = "sha256:a294b647dd8fac06746a8d8ffd1a778a31d60a6387d50f5915a406a37d768f2c", size = 54961, upload-time = "2026-09-14T17:12:38.011Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/b2/fa1787fc3ea50ded36922cc97570f5463ad139c05d04ffef659e4a412167/vsparse-0.7.0-py3-none-any.whl", hash = "sha256:2e78f2bb36a07b6523709da4fb7d725ba99fc941b3fc0012be3b39e0bc74382d", size = 104725, upload-time = "2026-11-30T02:42:22.348Z" },
 ]
 
 [[package]]
