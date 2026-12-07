@@ -1,3 +1,5 @@
+"""Load single-cell data and ligand–receptor pairs, and prepare them for CCC-RISE."""
+
 import zlib
 from collections.abc import Iterator, Sequence
 from functools import lru_cache
@@ -68,13 +70,29 @@ def import_ligand_receptor_pairs(
     filename: str | Path = LR_PAIRS_PATH,
     update_interaction_names: bool = True,
 ) -> pd.DataFrame:
-    """Import ligand-receptor pairs from a parquet file with caching.
+    """Load the ligand–receptor (LR) pairs scored by CCC-RISE.
 
-    Each pair's genes come from ``ligand_symbol`` / ``receptor_symbol`` (gene
-    symbols, complex subunits joined by ``&``, as resolved through CellChatDB's
-    complex table) when the file has them. Resources without them fall back to
-    parsing the display label ``interaction_name_2``, which in CellChatDB does
-    not always name the genes (e.g. ``FLT3L - FLT3`` for FLT3LG).
+    The default file is the human CellChatDB resource bundled with cccRISE.
+    Each complex lists its subunits joined by ``&`` (e.g., ``CD74&CD44``).
+    Results are cached, so every call with the same arguments returns the same
+    DataFrame. Copy it before you edit it.
+
+    Parameters
+    ----------
+    filename : str or Path, optional
+        Parquet file of LR pairs. Defaults to the bundled CellChatDB file.
+    update_interaction_names : bool, default=True
+        Fill the ``ligand`` and ``receptor`` columns with uppercase gene
+        symbols. The symbols come from the ``ligand_symbol`` and
+        ``receptor_symbol`` columns when the file has them. Otherwise they are
+        parsed from ``interaction_name_2``, which in CellChatDB does not always
+        name the genes (e.g., ``FLT3L - FLT3`` for FLT3LG).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per LR pair, with the gene symbols in ``ligand`` and
+        ``receptor``.
     """
     df = pd.read_parquet(filename)
     categorical = [c for c in LR_CATEGORICAL_COLUMNS if c in df.columns]
@@ -146,9 +164,31 @@ def import_alad(
     gene_threshold: float = 0.001,
     normalize: bool = True,
 ):
-    """Generate data for ALAD analysis, filtering and scaling as needed.
-    patient ids: dsco_id (patient_id pairs its two known multi-sample
-    patients; see `ALAD_PATIENT_OF`)
+    """Load the ALAD bronchoalveolar lavage (BAL) cohort for CCC-RISE.
+
+    Each BAL sample (``dsco_id``) is one condition. The loader filters and
+    normalizes the counts as `prepare_dataset` does, and adds the cell type
+    labels ``celltype`` and ``broad_cell_type`` to ``obs``. It also adds
+    ``patient_id``, which joins the two patients who each gave two samples
+    (see `ALAD_PATIENT_OF`).
+
+    Parameters
+    ----------
+    filename : str or Path, optional
+        The cohort's raw-count ``.h5ad`` file, stored in vsparse's IVCSC
+        format.
+    gene_threshold : float, default=0.001
+        Minimum mean count of a gene across cells. Genes at or below it are
+        removed.
+    normalize : bool, default=True
+        Normalize and log-transform the counts. If False, filter the cells and
+        genes but keep raw counts.
+
+    Returns
+    -------
+    anndata.AnnData
+        The prepared cohort, with ``obs["condition_unique_idxs"]`` and
+        ``var["means"]`` set.
     """
     if normalize:
         data = vsparse.load_and_normalize(
@@ -278,7 +318,7 @@ def cap_cells_per_condition(
     seed: int = 0,
     eligible: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Mask keeping at most `max_cells` eligible cells of each condition.
+    """Select at most `max_cells` eligible cells from each condition.
 
     A condition with no more than `max_cells` eligible cells keeps all of them;
     a larger one keeps a uniform random subset. Each condition's draw is seeded
@@ -401,7 +441,23 @@ def import_ibdverse(
 
 
 def add_cond_idxs(X, condition_key):
-    """Add unique condition indices to an AnnData object."""
+    """Number the conditions of an AnnData from 0, in sorted label order.
+
+    RISE and CPD order their condition mode by these indices.
+
+    Parameters
+    ----------
+    X : anndata.AnnData
+        Single-cell data. It is modified in place.
+    condition_key : str
+        Column of ``X.obs`` that holds each cell's condition.
+
+    Returns
+    -------
+    anndata.AnnData
+        `X`, with the index of each cell's condition in
+        ``obs["condition_unique_idxs"]``.
+    """
     # Create a copy to avoid modifying a view
     # X = X.copy()
 
@@ -416,13 +472,12 @@ def add_cond_idxs(X, condition_key):
 
 
 def iter_condition_matrices(X: anndata.AnnData) -> Iterator[np.ndarray]:
-    """Yield `X.X` one condition at a time, as mean-centered dense matrices.
+    """Yield the expression matrix one condition at a time, centered and dense.
 
-    Centers by `X.var["means"]` (as set by `prepare_dataset`) if present,
-    matching the centering `parafac2_nd` applies internally, so that
-    projecting these matrices with RISE/PARAFAC2 factors is consistent with
-    the fit. Only one condition is dense at a time, so a single pass costs
-    one condition's worth of memory rather than the whole dataset's.
+    Each matrix has the gene means in ``X.var["means"]`` subtracted, when that
+    column exists. RISE applies the same centering when it fits, so these
+    matrices project consistently onto a RISE fit. Only one condition is dense
+    at a time, so a pass needs memory for one condition, not the whole dataset.
     """
     assert X.X is not None
     X_mat = cast(Any, X.X)
@@ -436,10 +491,10 @@ def iter_condition_matrices(X: anndata.AnnData) -> Iterator[np.ndarray]:
 
 
 def condition_matrices(X: anndata.AnnData) -> list[np.ndarray]:
-    """Every condition of `iter_condition_matrices` at once.
+    """Return every condition matrix of `iter_condition_matrices` in a list.
 
-    Holds the whole dataset dense; prefer `iter_condition_matrices` for a
-    single pass over a large cohort.
+    The list holds the whole dataset dense. For a single pass over a large
+    cohort, use `iter_condition_matrices` instead.
     """
     return list(iter_condition_matrices(X))
 
@@ -447,6 +502,32 @@ def condition_matrices(X: anndata.AnnData) -> list[np.ndarray]:
 def prepare_dataset(
     X: anndata.AnnData, condition_name: str, geneThreshold: float, normalize=False
 ) -> anndata.AnnData:
+    """Filter and normalize raw counts for CCC-RISE.
+
+    The counts come from ``X.raw.X`` when `X` has a raw layer, and from
+    ``X.X`` otherwise. The function keeps cells with more than 10 total counts
+    and genes whose mean count is above `geneThreshold`. It replaces ``X.X``
+    on the object you pass in, so keep a copy if you still need the input.
+
+    Parameters
+    ----------
+    X : anndata.AnnData
+        Single-cell data with non-negative counts in a sparse matrix.
+    condition_name : str
+        Column of ``X.obs`` that holds each cell's condition.
+    geneThreshold : float
+        Minimum mean count of a gene across cells. Genes at or below it are
+        removed.
+    normalize : bool, default=False
+        Scale each cell to the median total count, divide each gene by its
+        total, and apply log10(1000x + 1). If False, keep the filtered counts.
+
+    Returns
+    -------
+    anndata.AnnData
+        The filtered data, with ``obs["condition_unique_idxs"]`` (see
+        `add_cond_idxs`) and the gene means in ``var["means"]``.
+    """
     assert issparse(X.X)
     # Use raw data if available, otherwise use the current X data
     data = cast(Any, csr_array(X.raw.X if X.raw is not None else X.X))

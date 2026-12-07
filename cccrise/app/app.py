@@ -1,6 +1,6 @@
-"""Shiny app for interactively exploring RISE / CCC-RISE decomposition output.
+"""Shiny app to explore CCC-RISE fits.
 
-Run with `cccrise-explorer [--config DATASETS.yaml]`, or, while developing,
+Run it with `cccrise-explorer [--config DATASETS.yaml]`. While developing, run
     [CCCRISE_EXPLORER_DATASETS=DATASETS.yaml] shiny run --reload cccrise/app/app.py
 """
 
@@ -64,7 +64,7 @@ LR_HIGHLIGHT_CHOICES = {
     "10": "Top 10 Pairs",
     "15": "Top 15 Pairs",
     "tukey": "Tukey Outliers (Q3 + 1.5*IQR)",
-    "q3": "Q3 (75th Percentile)",
+    "q3": "Above Q3 (75th Percentile)",
 }
 
 # Statistics offered by `celltype_component_association`.
@@ -144,8 +144,8 @@ DATASET_COMPARISONS: dict[str, dict[str, dict]] = {
 }
 
 NO_CELLS_NOTE = (
-    "this dataset's per-cell tables were neither found nor downloadable; "
-    "build them with `cccrise-explorer-build`."
+    "the per-cell tables of this dataset were not found and could not be "
+    "downloaded. Build them with `cccrise-explorer-build`."
 )
 
 # Flex row whose plots sit side by side, wrapping when the window narrows.
@@ -361,12 +361,12 @@ app_ui = ui.page_sidebar(
         ui.nav_panel(
             "RISE Factors",
             ui.markdown(
-                "Heatmaps of the RISE condition (A) and gene (C) factor "
-                "matrices, each component divided by its largest |loading|. "
-                "Conditions are grouped by the color strips' patient labels, "
-                "then ordered by their most heavily loaded component. Genes "
-                "Shown in C Panel sets how many genes are depicted based on "
-                "those with the largest max |weight| across components."
+                "Heatmaps of the RISE condition (A) and gene (C) factors. "
+                "Each component is divided by its largest absolute loading. "
+                "Conditions are grouped by the color strips, then ordered by "
+                "their most heavily loaded component. Genes Shown in C Panel "
+                "sets how many genes appear. The panel keeps the genes with "
+                "the largest absolute loading on any component."
             ),
             ui.input_slider(
                 "n_genes", "Genes Shown in C Panel", min=10, max=200, value=50, step=5
@@ -376,17 +376,17 @@ app_ui = ui.page_sidebar(
         ui.nav_panel(
             "CPD Factors",
             ui.markdown(
-                "Heatmaps of the condition (A), sender eigen-state (B), "
-                "receiver eigen-state (C), and ligand–receptor pair (D) factor "
-                "matrices, each component divided by its largest |loading|. "
-                "Conditions are grouped by the color strips' patient labels, "
-                "then ordered by their most heavily loaded component. LR "
-                "Factor Trim Threshold drops low-weight ligand–receptor pairs "
-                "from the D panel."
+                "Heatmaps of the CPD condition (A), sender eigen-state (B), "
+                "receiver eigen-state (C), and ligand–receptor (LR) pair (D) "
+                "factors. Each component is divided by its largest absolute "
+                "loading. Conditions are grouped by the color strips, then "
+                "ordered by their most heavily loaded component. LR Factor "
+                "Trim Threshold hides LR pairs whose largest absolute loading "
+                "does not exceed it."
             ),
             ui.input_slider(
                 "lr_weight",
-                "LR Factor Trim Threshold (min |weight|)",
+                "LR Factor Trim Threshold (min |loading|)",
                 min=0.02,
                 max=0.3,
                 value=0.06,
@@ -437,8 +437,8 @@ def server(input, output, session):
     def projections_notice():
         if not dataset().has_projections:
             return ui.markdown(
-                f"⚠️ Per-cell data unavailable: {NO_CELLS_NOTE} Only "
-                "factor matrices are shown."
+                f"Per-cell data are unavailable: {NO_CELLS_NOTE} "
+                "Per-cell views are hidden."
             )
         return None
 
@@ -454,30 +454,32 @@ def server(input, output, session):
         sweeps = load_rank_selection(input.dataset())
         if sweeps.rise is None and sweeps.cpd is None:
             return ui.markdown(
-                "No rank-selection sweeps for this dataset. `cccrise-riserank` "
-                "and `cccrise-cpdrank` produce them, which the dataset's "
-                "`rise_rank_file` and `cpd_rank_file` then name."
+                "This dataset has no rank-selection sweeps. Run "
+                "`cccrise-riserank` and `cccrise-cpdrank`, then set the "
+                "dataset's `rise_rank_file` and `cpd_rank_file` to their output."
             )
-        imputation = (
-            "and k-fold imputation R2X"
+        middle = (
+            "CPD fit R²X and k-fold imputation R²X."
             if sweeps.cpd_imputation is not None
-            else "R2X (no imputation sweep was run for this dataset)"
+            else "CPD fit R²X. This dataset has no imputation sweep."
         )
         notes = [
             (
-                "Rank-selection sweeps: RISE full-data fit R2X and "
-                "bi-cross-validation (BiCV) train and test R2X, CPD fit "
-                f"{imputation}, and CPD component collinearity. Dashed lines "
-                f"mark the RISE rank (**{rise_rank()}**) and CPD rank "
-                f"(**{cpd_rank()}**) of the loaded factors used by the "
-                "remaining tabs."
+                "Left: RISE R²X of the fit on all data, and bi-cross-validation "
+                "(BiCV) R²X of the training block (train) and the held-out "
+                f"block (test). Middle: {middle} Right: the largest absolute "
+                "cosine between two CPD components of each factor, as the "
+                "median and interquartile range over seeded starts. Dashed "
+                f"lines mark the RISE rank (**{rise_rank()}**) and CPD rank "
+                f"(**{cpd_rank()}**) of the loaded factors. The other tabs "
+                "show these factors."
             )
         ]
         if sweeps.cpd_rise_rank is not None and sweeps.cpd_rise_rank != rise_rank():
             notes.append(
-                f"⚠️ The CPD sweep was run on an interaction tensor built at "
-                f"RISE rank {sweeps.cpd_rise_rank}, not the loaded factors' "
-                f"RISE rank {rise_rank()}."
+                f"The CPD sweep used a communication tensor built at RISE "
+                f"rank {sweeps.cpd_rise_rank}. The loaded factors use RISE "
+                f"rank {rise_rank()}."
             )
         return ui.TagList(
             ui.markdown("\n\n".join(notes)),
@@ -643,7 +645,7 @@ def server(input, output, session):
     def patient_status_ui():
         _, _, error = patient_status_result()
         if error is not None:
-            return ui.markdown(f"_Patient status comparison unavailable: {error}_")
+            return ui.markdown(f"_Condition association unavailable: {error}_")
         return scrollable_plot("patient_status_plot", 1200, 500)
 
     @render.plot
@@ -688,11 +690,12 @@ def server(input, output, session):
         sections = [
             ui.h4("Condition Associations"),
             ui.markdown(
-                "ANOVA effect sizes and a per-component boxplot for a "
-                "chosen patient status comparison, computed from the raw "
-                "single-cell data. Comparison selects the patient status "
-                "variable/grouping tested; both panels use the component "
-                "selected in the sidebar."
+                "A one-way ANOVA tests the condition loadings of each CPD "
+                "component against the chosen comparison. The loadings are "
+                "first corrected for read depth. Left: the effect size (η²) "
+                "of every component, starred where the FDR-adjusted p < 0.05. "
+                "Right: the condition loadings of the sidebar component in "
+                "each group. Comparison selects the grouping tested."
             ),
             ui.input_select(
                 "patient_status_comparison",
@@ -704,11 +707,11 @@ def server(input, output, session):
             ui.hr(),
             ui.h4("Ligand–Receptor Pairs"),
             ui.markdown(
-                "Every ligand–receptor pair's weight for the selected "
-                "component, ranked from highest to lowest. Highlight Rule sets "
-                "which pairs get markers and labels; Include Negative Tail "
-                "also marks the low end; Max Callout Labels caps labels per "
-                "side."
+                "The loading of every ligand–receptor (LR) pair on the "
+                "sidebar component, ranked from highest to lowest. Highlight "
+                "Rule sets which pairs are marked and labeled. Include "
+                "Negative Tail marks the lowest pairs by the same rule. Max "
+                "Callout Labels caps the labels on each tail."
             ),
             ui.row(
                 ui.column(
@@ -744,7 +747,7 @@ def server(input, output, session):
         ]
         if not ds.has_projections:
             sections.append(
-                ui.markdown(f"Per-cell weights are unavailable: {NO_CELLS_NOTE}")
+                ui.markdown(f"Per-cell views are unavailable: {NO_CELLS_NOTE}")
             )
             return ui.TagList(*sections)
         return ui.TagList(*sections, *cell_sections(ds))
@@ -755,9 +758,8 @@ def server(input, output, session):
         celltypes = sorted(ds.adata.obs[ds.spec.celltype_col].unique().tolist())
         component_choices = [str(i) for i in range(1, cpd_rank() + 1)]
         no_pacmap = ui.markdown(
-            "_Per-cell PaCMAP coordinates are unavailable: they need a "
-            "factors file from `uv run cccrise-run` without "
-            "`--no-embedding`, then `cccrise-explorer-build`._"
+            "_PaCMAP coordinates are unavailable. Fit with `cccrise-run` "
+            "without `--no-embedding`, then run `cccrise-explorer-build`._"
         )
         width, per_eigenstate, height = EIGENSTATE_HEATMAP_PX
         cap = ds.spec.max_cells_per_condition
@@ -767,9 +769,8 @@ def server(input, output, session):
             else [
                 ui.markdown(
                     f"_Per-cell views below show a random subset of at most "
-                    f"{cap} cells per condition ({ds.adata.n_obs:,} cells), "
-                    "their projections computed from every cell the fit "
-                    "used._"
+                    f"{cap} cells per condition ({ds.adata.n_obs:,} cells). "
+                    "Their RISE projections come from the fit on all cells._"
                 )
             ]
         )
@@ -777,20 +778,21 @@ def server(input, output, session):
             *subset_note,
             ui.h4("Cell-Type–Eigen-state Associations"),
             ui.markdown(
-                "Where cell types sit in the RISE eigen-state space, and which "
-                "eigen-states each cell type loads on: PaCMAP embeddings of "
-                "every cell's eigen-state projections, then a heatmap of each "
-                "cell type's association with every eigen-state."
+                "These views show which eigen-states each cell type occupies. "
+                "PaCMAP embeds the RISE projections of every cell in two "
+                "dimensions. The heatmap shows how strongly each cell type "
+                "associates with each eigen-state."
             ),
             *(
                 [
                     ui.h6("Component Weights, Cell Types, and Groups"),
                     ui.markdown(
-                        "Three PaCMAPs of the cells: colored by their sender "
-                        "or receiver weight for the component selected in the "
-                        "sidebar, by cell type, and by their condition's "
-                        "group. Cell Weight Source switches the first panel "
-                        "between sender and receiver weight."
+                        "Three PaCMAPs of the cells. The first is colored by "
+                        "the sender or receiver weight of each cell on the "
+                        "selected component. The second is colored by cell "
+                        "type, and the third by condition group. "
+                        "Cell Weight Source switches the first panel between "
+                        "sender and receiver weights."
                     ),
                     ui.input_radio_buttons(
                         "weight_source",
@@ -802,12 +804,12 @@ def server(input, output, session):
                     scrollable_plot("projections_plot", *PACMAP_ROW_PX),
                     ui.h6("Eigen-state Projections"),
                     ui.markdown(
-                        "The PaCMAP colored by each cell's projection onto "
-                        "one RISE eigen-state (opposite signs describe "
-                        "different cells), beside the cell type PaCMAP. "
-                        "Eigen-state selects the eigen-state; Color Scale Cap "
-                        "sets the percentile of |projection| the color scale "
-                        "spans, the few cells beyond it saturating."
+                        "The PaCMAP colored by the projection of each cell "
+                        "onto one eigen-state, beside the cell type PaCMAP. "
+                        "Positive and negative projections mark different "
+                        "cells. Eigen-state selects the eigen-state. Color "
+                        "Scale Cap sets the percentile of |projection| at "
+                        "which the colors saturate."
                     ),
                     ui.row(
                         ui.column(
@@ -840,12 +842,12 @@ def server(input, output, session):
             ),
             ui.h6("Cell Type Association with Eigen-states"),
             ui.markdown(
-                "Each cell type's association with every eigen-state, from "
-                "the per-cell projections and independent of the selected "
-                "component. Association Heatmap Stat selects the statistic; "
-                "Top Cell % Threshold, shown only for the enrichment and % "
-                "Top statistics, sets the percentile they use (both count "
-                "only the positive tail)."
+                "How strongly each cell type associates with each "
+                "eigen-state, computed from the RISE projections. The sidebar "
+                "component does not affect it. Association Heatmap Stat "
+                "selects the statistic. For log2 Enrichment and % in Top "
+                "Percentile, Top Cell % Threshold sets the percentile. Both "
+                "count only the positive tail."
             ),
             ui.row(
                 ui.column(
@@ -871,18 +873,18 @@ def server(input, output, session):
             ui.hr(),
             ui.h4("Sender/Receiver Cells"),
             ui.markdown(
-                "Which cell types send and receive each component: a heatmap "
-                "of every cell type's association with every component, then "
-                "the distributions of the selected component's weights by "
-                "cell type."
+                "These views show which cell types send and receive each "
+                "component. The heatmaps cover every component. The "
+                "distributions show the per-cell weights on the sidebar "
+                "component."
             ),
             ui.h6("Cell Type Association with Components"),
             ui.markdown(
-                "Every cell type's association with every component, as "
-                "sender and as receiver, on a shared color scale. "
-                "Association Heatmap Stat selects the statistic; Top Cell % "
-                "Threshold sets the percentile used by the enrichment and % "
-                "Top statistics."
+                "How strongly each cell type associates with each component, "
+                "as sender and as receiver. Both heatmaps share one color "
+                "scale. Association Heatmap Stat selects the statistic. For "
+                "log2 Enrichment and % in Top Percentile, Top Cell % "
+                "Threshold sets the percentile."
             ),
             ui.row(
                 ui.column(
@@ -899,12 +901,12 @@ def server(input, output, session):
             scrollable_plot("assoc_heatmap_plot", 1300, 500),
             ui.h6("Weight Distributions by Cell Type"),
             ui.markdown(
-                "Sender and receiver weight distributions for the component "
-                "selected in the sidebar, by cell type. View Type switches "
-                "between a histogram grid (sender and receiver overlaid, one "
-                "panel per cell type) and boxplots; Log-scale Y Axis applies "
-                "to the histograms; Top Cell % Threshold sets the percentile "
-                "marked on the histograms."
+                "Sender and receiver weights on the selected component, by "
+                "cell type. View Type switches between a histogram grid and "
+                "boxplots. The grid has one panel per cell type, with sender "
+                "and receiver overlaid. Log-scale Y Axis and Top Cell % "
+                "Threshold apply to the histograms only. Dashed lines mark "
+                "the top-percentile thresholds over all cells."
             ),
             ui.row(
                 ui.column(
@@ -931,18 +933,17 @@ def server(input, output, session):
             ui.hr(),
             ui.h4("Sender/Receiver Classification"),
             ui.markdown(
-                "A cell counts as a strong sender (or receiver) if its "
-                "weight for the selected component is at or above the "
-                "chosen percentile across all cells. Left: every cell's "
-                "sender against receiver weight, colored by cell type, "
-                "dashed lines at the threshold. Right: the PaCMAP colored by "
-                "strength category (Both, Sender Only, Receiver Only, "
-                "Neither), beside it colored by cell type. Below: counts of the selected cell type's cells "
-                "in each category, with row/column totals. Cell Type selects "
-                "the cell type counted and enlarged; Strength Threshold "
-                "(percentile) sets the percentile; Selected Cell Type Point "
-                "Size sets how much larger (in diameter) that cell type's "
-                "points are drawn."
+                "A cell is a strong sender if its sender weight on the "
+                "selected component is at or above the chosen percentile over "
+                "all cells. Strong receivers are defined the same way. Left: "
+                "sender against receiver weight for every cell, colored by "
+                "cell type, with dashed lines at the thresholds. Right: the "
+                "PaCMAP colored by strength category, beside the cell type "
+                "PaCMAP. Below: counts of the selected cell type in each "
+                "category, with totals. Cell Type selects the cell type to "
+                "count and enlarge. Strength Threshold sets the percentile. "
+                "Selected Cell Type Point Size sets how much larger that cell "
+                "type's points are drawn."
             ),
             ui.row(
                 ui.column(
@@ -980,13 +981,13 @@ def server(input, output, session):
             ui.hr(),
             ui.h4("Cross-component Comparison"),
             ui.markdown(
-                "Every cell's weights for one component against another's, "
-                "colored by cell type, independent of the sidebar component: "
-                "a 2x2 grid of Component X's sender and receiver weights "
-                "(rows) against Component Y's (columns). Component X and "
-                "Component Y select the two components; Cell Type selects the "
-                "cell type enlarged, and Selected Cell Type Point Size how "
-                "much larger (in diameter) its points are drawn."
+                "Per-cell weights on one component against another, colored "
+                "by cell type. The sidebar component does not apply here. "
+                "Each row plots a sender or receiver weight of Component X on "
+                "the x axis. Each column plots a sender or receiver weight of "
+                "Component Y on the y axis. Cell Type selects the cell type "
+                "to enlarge, and Selected Cell Type Point Size sets by how "
+                "much."
             ),
             ui.row(
                 *(
@@ -1336,7 +1337,7 @@ def server(input, output, session):
             ds.adata,
             np.asarray(ds.adata.obsm["projections"])[:, eigenstate - 1],
             axes[0],
-            f"Eigen-state {eigenstate} Weight",
+            f"Eigen-state {eigenstate} Projection",
             "Projection",
             input.eig_span_percentile(),
         )
@@ -1370,18 +1371,18 @@ def server(input, output, session):
         return ui.TagList(
             ui.markdown("#### Cell Type Loadings Summary"),
             ui.markdown(
-                "Mean sender/receiver loading and % of cells in the top "
-                "percentile, by cell type, for the selected component. Top "
-                "Cell % Threshold sets the percentile used by the '% of "
-                "Cells in Top' columns; mean loading is unaffected by it."
+                "The mean sender and receiver loading of each cell type on "
+                "the selected component. The '% of Cells in Top' columns give "
+                "the percent of each cell type in the top percentile over all "
+                "cells. Top Cell % Threshold sets that percentile."
             ),
             top_perc_slider("summary_top_perc"),
             ui.output_data_frame("celltype_summary_table"),
             ui.hr(),
             ui.markdown("#### Ranked Ligand–Receptor Pairs"),
             ui.markdown(
-                "Every ligand–receptor pair's weight for the selected component, ranked "
-                "from highest to lowest."
+                "The loading of every LR pair on the selected component, "
+                "ranked from highest to lowest."
             ),
             ui.output_data_frame("lr_ranked_table"),
         )
@@ -1428,7 +1429,7 @@ def server(input, output, session):
             {
                 "Rank": np.arange(1, weights.size + 1),
                 "LR Pair": names[order],
-                "Weight": weights[order].round(4),
+                "Loading": weights[order].round(4),
             }
         )
         return render.DataGrid(ranked)

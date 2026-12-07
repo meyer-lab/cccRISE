@@ -1,9 +1,8 @@
-"""Build the per-cell tables the explorer app reads (`DatasetSpec.cells_path`,
-`DatasetSpec.conditions_path`) from each dataset's single-cell data, so the app
-runs without it. Computing the projections needs every cell the fit used
-(each condition's projections are one polar factor), so this loads them all
-once; the app then reads only the tables. Re-run after regenerating a
-dataset's factors:
+"""Build the per-cell tables of the CCC-RISE Explorer from single-cell data.
+
+The RISE projections of each condition need every cell the fit used, so this
+command loads all of them once. The app then reads only the tables and runs
+without the single-cell data. Re-run it after you refit a dataset:
 
     cccrise-explorer-build [--dataset alad ibd]
     cccrise-explorer-build --config DATASETS.yaml [--dataset KEY ...]
@@ -33,8 +32,11 @@ SEED = 0
 
 
 def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
-    """`spec`'s tables, its PaCMAP taken from the factors file `pacmap_from`
-    (a refit of the same cells) if given."""
+    """Write the per-cell and per-condition tables of `spec`.
+
+    Take the PaCMAP from `pacmap_from` if given, a factors file of a refit of
+    the same cells.
+    """
     adata = load_factors_to_anndata(spec.factors_path, adata=spec.load_raw())
     obs = cast(pd.DataFrame, adata.obs)
     # The factors file's condition order, which `condition_read_depths` follows
@@ -123,7 +125,9 @@ def _refit_pacmap(spec: DatasetSpec, path: Path) -> tuple[np.ndarray, float]:
     fit = load_factors_netcdf(spec.factors_path)
     key = "cell_ids_sha256"
     if refit.attrs[key] != fit.attrs[key]:
-        raise ValueError(f"{path} was fit on other cells than {spec.factors_file}.")
+        raise ValueError(
+            f"{path} was not fit on the same cells as {spec.factors_file}."
+        )
     cosine = min(
         float(
             np.min(
@@ -146,15 +150,17 @@ def main() -> None:
         "--config",
         type=Path,
         default=None,
-        help="Datasets config YAML whose datasets to build, instead of the paper's.",
+        help="Datasets config YAML to build instead of the paper's datasets.",
     )
-    parser.add_argument("--dataset", nargs="+", default=None)
+    parser.add_argument(
+        "--dataset", nargs="+", default=None, help="Dataset keys (default: all)."
+    )
     parser.add_argument(
         "--pacmap-from",
         type=Path,
         default=None,
-        help="Factors file of a refit of the same cells whose PaCMAP to use "
-        "(one dataset only).",
+        help="Take the PaCMAP from this factors file, a refit of the same "
+        "cells. Needs a single --dataset.",
     )
     args = parser.parse_args()
     datasets = DATASETS if args.config is None else load_config(args.config)

@@ -1,14 +1,10 @@
-"""One-way ANOVA of CP condition-factor loadings against patient status variables.
+"""Test each CPD component's condition loadings against sample metadata.
 
-Replaces the L1 logistic regression that used to score `X.uns["A"]`.
-Supports multi-level categorical ANOVA, binary collapsed comparisons, subset level
-contrasts (e.g., Control vs. Declined, Control vs. Recovered, Declined vs. Recovered),
-and arbitrary recodings across any patient status column in `obs` (e.g. `ALADstatus`,
-`6monthcondition`, `1yearcondition`, `diagnosisgroup`, `cmvstatus`).
-
-Includes multiple testing correction support (Benjamini-Hochberg FDR,
-Benjamini-Yekutieli, Bonferroni, Holm) and batch execution of multiple association
-specifications on saved decomposition factors (e.g. `bal_alad_factors.nc`).
+A one-way ANOVA compares the condition loadings of a component across groups
+of conditions, such as ALAD status or six-month outcome. The groups can be all
+levels of an ``obs`` column, a subset of them, recoded levels, or two
+collapsed groups. P-values are corrected for multiple testing across
+components.
 """
 
 import copy
@@ -28,8 +24,7 @@ from .utils import correct_conditions
 def get_sample_to_group(
     X: anndata.AnnData, condition_column: str, group_col: str
 ) -> pd.Series:
-    """Map each unique sample to its group label, ordered to match
-    np.unique(X.obs[condition_column])."""
+    """Map each condition to its group label, in sorted condition order."""
     sample_to_group = (
         cast(pd.DataFrame, X.obs)
         .drop_duplicates(subset=[condition_column, group_col])
@@ -54,7 +49,7 @@ def adjust_pvalues(
     p_values: Sequence[float] | np.ndarray,
     method: str | None = "fdr_bh",
 ) -> np.ndarray:
-    """Adjust p-values for multiple hypothesis testing across components.
+    """Correct p-values for multiple testing.
 
     Parameters
     ----------
@@ -71,7 +66,8 @@ def adjust_pvalues(
     Returns
     -------
     np.ndarray
-        Adjusted p-values, preserving NaNs for non-finite inputs.
+        Adjusted p-values. Non-finite inputs become NaN and are left out of
+        the correction.
     """
     ps = np.asarray(p_values, dtype=float)
     if method is None or str(method).lower() in ("none", "raw"):
@@ -125,21 +121,26 @@ def prepare_group_labels(
     other_label: str | None = None,
     condition_order: Sequence[str] | None = None,
 ) -> pd.Series:
-    """Filter, recode, or collapse a condition-to-group mapping Series.
+    """Recode, filter, or collapse the group label of each condition.
+
+    The steps run in order. `mapping` renames the labels first. `levels` then
+    keeps a subset of the renamed labels. Finally, `control_label` and
+    `other_label` collapse the labels into two groups.
 
     Parameters
     ----------
     sample_to_group : pd.Series
-        Raw mapping from sample/condition identifiers to phenotype labels.
-    levels : Sequence[str] | None, optional
-        Subset of group levels to retain. Conditions with other levels are set to NaN.
-    mapping : Mapping[str, str] | None, optional
-        Dictionary mapping original group labels to new categories.
-    control_label, other_label : str | None, optional
-        When both are provided, collapses groups into binary levels:
-        `control_label` is retained, and all other non-null entries become `other_label`.
-    condition_order : Sequence[str] | None, optional
-        Order of conditions to align the index against.
+        Group label of each condition, indexed by condition.
+    levels : Sequence[str], optional
+        Labels to keep. The other conditions get NaN.
+    mapping : Mapping[str, str], optional
+        New label for each original label. Labels missing from it become NaN.
+    control_label, other_label : str, optional
+        Pass both to collapse the labels into two groups. `control_label`
+        stays, and every other label becomes `other_label`. Missing labels,
+        including those removed by `levels`, also become `other_label`.
+    condition_order : Sequence[str], optional
+        Condition order to align the labels to.
 
     Returns
     -------
@@ -177,31 +178,32 @@ def prepare_anova_inputs(
     levels: Sequence[str] | None = None,
     mapping: Mapping[str, str] | None = None,
 ) -> tuple[anndata.AnnData, pd.Series]:
-    """Attach one CP fit's factors to an AnnData object and derive the group
-    label the ANOVA is run against.
+    """Prepare one CPD fit and its group labels for `anova_component_associations`.
+
+    The factors are stored on a copy of `adata`. The condition loadings in
+    ``uns["A"]`` are corrected for read depth (see
+    `utils.correct_conditions`).
 
     Parameters
     ----------
     adata : anndata.AnnData
-        Data the fit came from, carrying `condition_unique_idxs` in `obs`.
+        The single-cell data the fit was made on, with
+        ``obs["condition_unique_idxs"]``.
     factors : list[np.ndarray]
-        Standardized CP factors [A, B, C, D].
-    condition_column, group_column : str
-        Columns in `obs` holding the condition identity and its group label.
-    control_label, other_label : str | None, optional
-        When both are given, `group_column` is collapsed to those two named
-        levels.
-    levels : Sequence[str] | None, optional
-        Subset of group levels to retain.
-    mapping : Mapping[str, str] | None, optional
-        Dictionary mapping original group labels to new categories.
+        The condition, sender, receiver, and LR pair factors of the fit.
+    condition_column : str
+        Column of ``adata.obs`` that holds each cell's condition.
+    group_column : str
+        Column of ``adata.obs`` that holds each condition's group.
+    control_label, other_label, levels, mapping
+        How to recode the groups. See `prepare_group_labels`.
 
     Returns
     -------
-    tuple[anndata.AnnData, pd.Series]
-        A copy carrying the factors in `uns` with `uns["A"]` read-depth
-        corrected, and the group label *name* per condition, aligned to
-        `uns["A"]`'s rows.
+    anndata.AnnData
+        A copy of `adata` with the factors in ``uns``.
+    pd.Series
+        The group label of each condition, in the row order of ``uns["A"]``.
     """
     X = adata.copy()
     X.uns["A"], X.uns["B"], X.uns["C"], X.uns["D"] = factors
@@ -226,43 +228,45 @@ def anova_component_associations(
     correction: str | None = None,
     min_group_size: int = 2,
 ) -> pd.DataFrame:
-    """One-way ANOVA of each CP component's condition loading against the
-    group label.
+    """Test each CPD component's condition loadings across groups by one-way ANOVA.
+
+    Conditions with no group label or a non-finite loading are left out of a
+    component's test.
 
     Parameters
     ----------
     X : anndata.AnnData
-        Carries the condition factor matrix in `uns["A"]`, one row per
-        condition in `condition_unique_idxs` order.
+        Holds the condition factor in ``uns["A"]``, one row per condition.
     sample_to_group : pd.Series
-        Group label name per condition, aligned to `uns["A"]`'s rows.
+        Group label of each condition, in the row order of ``uns["A"]``.
     alpha : float, default=0.05
-        Threshold `Significant` is reported against.
-    control_label : str | None, optional
-        Level `GroupMeanDiff` is measured *from*. Defaults to the
-        alphabetically first level.
-    correction : str | None, optional
-        Multiple hypothesis testing correction across components (e.g., 'fdr_bh',
-        'bonferroni', 'holm', or None). When specified, `Significant` is evaluated
-        against the adjusted p-values in `PAdj`.
+        Significance threshold of the ``Significant`` column.
+    control_label : str, optional
+        Group that ``GroupMeanDiff`` is measured from. Defaults to the first
+        group in sorted order.
+    correction : str, optional
+        Multiple testing correction across components (see `adjust_pvalues`).
+        If None, ``PAdj`` holds the raw p-values.
     min_group_size : int, default=2
-        A component's test is reported as NaN when any group has fewer
-        conditions than this. 1 keeps a single-condition group in the test
-        (it adds between-group but no within-group degrees of freedom).
+        Minimum number of conditions in every group. Below it, the
+        component's test is NaN. With 1, a single-condition group adds
+        between-group but no within-group degrees of freedom.
 
     Returns
     -------
     pd.DataFrame
-        One row per component (1-indexed), columns:
-        - 'Component': component index (1-based)
-        - 'F': ANOVA F-statistic
-        - 'P': raw p-value
-        - 'PAdj': multiple-testing adjusted p-value (or raw p-value if correction is None)
-        - 'EtaSquared': effect size eta^2 (SS_between / SS_total)
-        - 'GroupMeanDiff': signed group mean difference (for binary grouping)
-        - 'Significant': True if PAdj < alpha (or P < alpha when uncorrected)
-        - 'NGroups': number of distinct groups with a sample
-        - 'GroupSizes': count of samples in each group
+        One row per component, with columns:
+
+        - ``Component``: the component, numbered from 1.
+        - ``F`` and ``P``: the F statistic and its raw p-value.
+        - ``PAdj``: the corrected p-value.
+        - ``EtaSquared``: the effect size, between-group over total sum of
+          squares.
+        - ``GroupMeanDiff``: the mean of the other group minus the mean of the
+          control group, for two groups only.
+        - ``Significant``: True when ``PAdj`` is below `alpha`.
+        - ``NGroups`` and ``GroupSizes``: the number of groups and the
+          conditions in each.
     """
     A = np.asarray(X.uns["A"], dtype=float)
     labels = pd.Series(np.asarray(sample_to_group), dtype=object).reset_index(drop=True)
@@ -421,8 +425,10 @@ def _resolve_factors_and_metadata(
 
 
 def read_depth_corrected(adata: anndata.AnnData) -> anndata.AnnData:
-    """A shallow copy of `adata` with `uns["A"]` read-depth corrected
-    (`utils.correct_conditions`)."""
+    """Return a shallow copy of `adata` with read-depth corrected condition loadings.
+
+    The correction is `utils.correct_conditions`.
+    """
     corrected = copy.copy(adata)
     corrected.uns = {**adata.uns, "A": correct_conditions(adata)}
     return corrected
@@ -443,44 +449,46 @@ def run_saved_factors_anova(
     association_name: str | None = None,
     read_depth_correct: bool = True,
 ) -> pd.DataFrame:
-    """Run one-way ANOVA on a saved factors dataset (e.g. bal_alad_factors.nc).
+    """Test every CPD component of a saved fit against one grouping of the conditions.
+
+    Each component's condition loadings are compared across the groups by
+    one-way ANOVA (see `anova_component_associations`). When `factors` is a
+    file or Dataset of a registered dataset and `adata` is None, the
+    single-cell data are loaded automatically.
 
     Parameters
     ----------
     factors : str, Path, xr.Dataset, or anndata.AnnData
-        Path to a saved NetCDF factor dataset, an xarray Dataset, or an AnnData
-        holding decomposition factor matrices in `uns`.
+        A factors file or Dataset, or an AnnData with the factors in ``uns``.
     adata : anndata.AnnData, optional
-        AnnData containing condition and group annotations in `obs`.
+        The single-cell data the fit was made on, with the condition and
+        group columns in ``obs``.
     sample_to_group : pd.Series, optional
-        Pre-extracted condition-to-group mapping Series.
+        Group label of each condition, used instead of `group_column`.
     group_column : str, optional
-        Phenotype group column in `adata.obs`.
+        Column of ``adata.obs`` that holds each condition's group. Defaults to
+        the dataset's group column, or ``ALADstatus`` when it exists.
     condition_column : str, optional
-        Sample/condition column in `adata.obs`.
-    control_label, other_label : str, optional
-        When provided, collapses `group_column` into two binary levels.
-    levels : Sequence[str], optional
-        Subset of group levels to retain (e.g. ['control', 'declined']).
-    mapping : Mapping[str, str], optional
-        Dictionary mapping original group levels to new categories.
+        Column of ``adata.obs`` that holds each cell's condition. Defaults to
+        the column recorded in the factors file.
+    control_label, other_label, levels, mapping
+        How to recode the groups. See `prepare_group_labels`.
     alpha : float, default=0.05
-        Significance threshold for `Significant`.
-    correction : str | None, default="fdr_bh"
-        Multiple testing correction method: "fdr_bh", "bonferroni", "holm", or None.
+        Significance threshold of the ``Significant`` column.
+    correction : str, optional, default="fdr_bh"
+        Multiple testing correction across components (see `adjust_pvalues`).
     association_name : str, optional
-        Optional name to record in an 'Association' column.
+        Name to record in an ``Association`` column, alongside a
+        ``GroupColumn`` column.
     read_depth_correct : bool, default=True
-        Test the read-depth-corrected condition loadings
-        (`utils.correct_conditions`), as `prepare_anova_inputs` does; needs
-        the single-cell data in `X`. False tests `uns["A"]` as is, for
-        matrices that are not component loadings.
+        Test the condition loadings after read-depth correction (see
+        `utils.correct_conditions`). This needs the single-cell data. If
+        False, test ``uns["A"]`` as it is.
 
     Returns
     -------
     pd.DataFrame
-        ANOVA results table per component with F, P, PAdj, EtaSquared,
-        GroupMeanDiff, and Significant flags.
+        One row per component, as returned by `anova_component_associations`.
     """
     factors_adata, cond_col, grp_col = _resolve_factors_and_metadata(
         factors,
@@ -530,35 +538,40 @@ def run_multiple_factors_anova(
     global_correction: bool = False,
     read_depth_correct: bool = True,
 ) -> pd.DataFrame:
-    """Run multiple ANOVA phenotype association tests on a saved factors dataset.
+    """Test every CPD component of a saved fit against several groupings.
+
+    Each association runs the test of `run_saved_factors_anova` on the same
+    fit.
 
     Parameters
     ----------
     factors : str, Path, xr.Dataset, or anndata.AnnData
-        Saved factor dataset or AnnData.
+        A factors file or Dataset, or an AnnData with the factors in ``uns``.
     associations : Sequence[dict[str, Any] | str]
-        List of association configurations. Can be:
-        - Dictionaries with keys like 'name', 'group_column', 'levels', 'mapping',
-          'control_label', 'other_label', 'alpha', 'correction'
-        - Column names (strings) in `adata.obs` to test across all their levels
+        The groupings to test. A string names an ``adata.obs`` column to test
+        across all its levels. A dict needs a ``group_column`` key and can set
+        ``name``, ``levels``, ``mapping``, ``control_label``, ``other_label``,
+        ``alpha``, and ``correction``.
     adata : anndata.AnnData, optional
-        AnnData containing condition annotations in `obs`.
+        The single-cell data the fit was made on.
     condition_column : str, optional
-        Condition column name.
+        Column of ``adata.obs`` that holds each cell's condition.
     alpha : float, default=0.05
-        Default significance threshold for configs that do not specify one.
-    correction : str | None, default="fdr_bh"
-        Default multiple test correction for configs that do not specify one.
+        Significance threshold for associations that set none.
+    correction : str, optional, default="fdr_bh"
+        Multiple testing correction for associations that set none.
     global_correction : bool, default=False
-        If True, applies multiple hypothesis testing correction across all
-        associations and components simultaneously.
+        Correct across all associations and components together, with
+        `correction` and `alpha`.
     read_depth_correct : bool, default=True
-        See `run_saved_factors_anova`.
+        Test read-depth corrected condition loadings. See
+        `run_saved_factors_anova`.
 
     Returns
     -------
     pd.DataFrame
-        Combined DataFrame containing all ANOVA results with an added 'Association' column.
+        One row per association and component, with ``Association`` and
+        ``GroupColumn`` columns.
     """
     factors_adata, cond_col, _ = _resolve_factors_and_metadata(
         factors,

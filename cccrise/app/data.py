@@ -1,4 +1,4 @@
-"""Dataset registry and cached loading for the CCC-RISE explorer app."""
+"""Register and load the datasets of the CCC-RISE Explorer."""
 
 import argparse
 import copy
@@ -38,9 +38,12 @@ RELEASE_TAG = f"v{version('cccrise')}"
 
 @dataclass(frozen=True)
 class ResultsSource:
-    """A directory of results files, read from `local_dir` when present (a
-    repository checkout) and otherwise downloaded from `base_url` once and
-    cached in `cache_dir`."""
+    """A directory of results files.
+
+    Files are read from `local_dir` when present, as in a repository checkout.
+    Otherwise they are downloaded once from `base_url` and cached in
+    `cache_dir`.
+    """
 
     local_dir: Path
     #: None reads `local_dir` only (a user's own results).
@@ -48,8 +51,8 @@ class ResultsSource:
     cache_dir: Path | None = None
 
     def fetch(self, relative: str) -> Path | None:
-        """Local path of the file `relative`, or None if it is neither present
-        nor downloadable."""
+        """Return the local path of the file `relative`, or None if it is
+        neither present nor downloadable."""
         local = self.local_dir / relative
         if local.exists():
             return local
@@ -62,7 +65,7 @@ class ResultsSource:
 
 
 def download(url: str, dest: Path) -> bool:
-    """Download `url` to `dest` (whole or not at all); False if it fails."""
+    """Download `url` to `dest`, whole or not at all. Return False on failure."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     partial = dest.with_name(dest.name + ".part")
     try:
@@ -79,8 +82,7 @@ def download(url: str, dest: Path) -> bool:
 
 
 def prune_cache() -> None:
-    """`cccrise-prune-cache`: delete every results file the app has
-    downloaded (`CACHE_DIR`), for all releases."""
+    """Delete every results file the explorer has downloaded, for all releases."""
     argparse.ArgumentParser(description=prune_cache.__doc__).parse_args()
     shutil.rmtree(CACHE_DIR, ignore_errors=True)
     print(f"Deleted {CACHE_DIR}")
@@ -119,7 +121,7 @@ def sidecar_path(path: Path) -> Path:
 
 @dataclass(frozen=True)
 class DatasetSpec:
-    """Static metadata describing how to load and interpret one dataset."""
+    """Describe how to load and show one dataset."""
 
     key: str
     label: str
@@ -165,11 +167,11 @@ class DatasetSpec:
         if self.default_comparison not in (None, *names):
             raise ValueError(
                 f"{self.key}: default_comparison {self.default_comparison!r} "
-                f"is not one of its associations {names}."
+                f"is not among its associations {names}."
             )
 
     def path(self, relative: str) -> Path:
-        """Local path of the results file `relative` (absolute stays as is)."""
+        """Return the local path of the results file `relative`."""
         return self.results_dir / relative
 
     @property
@@ -177,11 +179,11 @@ class DatasetSpec:
         return self.path(self.factors_file)
 
     def load_raw(self) -> anndata.AnnData:
-        """The single-cell data the fit was made on."""
+        """Load the single-cell data the fit was made on."""
         if self.raw_loader is not None:
             return self.raw_loader()
         if self.adata_file is None:
-            raise ValueError(f"{self.key} sets neither raw_loader nor adata_file.")
+            raise ValueError(f"{self.key}: set raw_loader or adata_file.")
         return anndata.read_h5ad(self.path(self.adata_file))
 
     @property
@@ -271,9 +273,12 @@ PAPER_DATASETS: dict[str, DatasetSpec] = {
 
 
 def load_config(path: Path) -> dict[str, DatasetSpec]:
-    """The datasets of a config YAML (example in `docs/explorer_datasets.yaml`):
-    dataset key -> `DatasetSpec` fields, with files relative to the config and
-    per-cell tables in its `app_data_dir` (default `CONFIG_APP_DATA_DIR`)."""
+    """Load the datasets of a config YAML, keyed by dataset.
+
+    Each entry gives `DatasetSpec` fields. File paths are relative to the
+    config. Per-cell tables go in `app_data_dir` (default: `app-data/` beside
+    the config). See `docs/explorer_datasets.yaml` for an example.
+    """
     base = path.resolve().parent
     return {
         key: config_spec(key, dict(entry), base)
@@ -282,7 +287,7 @@ def load_config(path: Path) -> dict[str, DatasetSpec]:
 
 
 def config_spec(key: str, entry: dict[str, Any], base: Path) -> DatasetSpec:
-    """One config entry's `DatasetSpec`."""
+    """Build the `DatasetSpec` of one config entry."""
     app_data_dir = base / entry.pop("app_data_dir", CONFIG_APP_DATA_DIR)
     strips = entry.pop("condition_strips", None)
     if strips is not None:
@@ -304,8 +309,9 @@ def config_spec(key: str, entry: dict[str, Any], base: Path) -> DatasetSpec:
 
 
 def registered_datasets() -> dict[str, DatasetSpec]:
-    """The paper's datasets whose factors are present, plus (overriding a
-    paper dataset of the same key) those of the `CONFIG_ENV` config."""
+    """Return the paper's datasets whose factors are present, plus those of
+    the `CONFIG_ENV` config. A config dataset replaces a paper dataset with the
+    same key."""
     datasets = {k: s for k, s in PAPER_DATASETS.items() if s.factors_path.exists()}
     if config := os.environ.get(CONFIG_ENV):
         datasets |= load_config(Path(config))
@@ -339,11 +345,13 @@ class LoadedDataset:
 
 @lru_cache(maxsize=4)
 def load_dataset(key: str) -> LoadedDataset:
-    """A dataset's factor matrices (`uns`), plus, from `build_cells`' tables,
-    one obs row per cell with its condition's metadata, its RISE projections,
-    sender/receiver weights and PaCMAP (`obsm`), and the read-depth-corrected
-    condition loadings (`uns["A_corrected"]`); without those tables, only the
-    factor matrices."""
+    """Load the factor matrices of a dataset, plus its per-cell data if built.
+
+    The factor matrices go in `uns`. With the per-cell tables of `build_cells`,
+    obs gets one row per cell with its condition metadata. `obsm` gets the RISE
+    projections, the per-cell sender and receiver weights, and the PaCMAP.
+    `uns["A_corrected"]` gets the condition loadings corrected for read depth.
+    """
     spec = DATASETS[key]
     factors = load_factors_to_anndata(spec.factors_path)
     cells_path = spec.app_data.fetch(spec.cells_file)
@@ -373,13 +381,15 @@ def load_dataset(key: str) -> LoadedDataset:
 
 @lru_cache(maxsize=4)
 def load_factors(key: str) -> xr.Dataset:
-    """A dataset's RISE (`pf2_*`) and CPD (`cp_*`) factor matrices."""
+    """Load the RISE (`pf2_*`) and CPD (`cp_*`) factor matrices of a dataset."""
     return load_factors_netcdf(DATASETS[key].factors_path)
 
 
 def condition_groups(ds: LoadedDataset, columns) -> pd.DataFrame | None:
-    """`columns` of `ds`'s condition-level obs, indexed by condition, or None
-    if the obs lack any (e.g. without `build_cells`' tables)."""
+    """Return the condition-level obs `columns` of `ds`, indexed by condition.
+
+    Return None if obs lacks any of them, e.g., without the per-cell tables.
+    """
     obs = cast(pd.DataFrame, ds.adata.obs)
     if not set(columns) <= set(obs.columns):
         return None
@@ -389,8 +399,10 @@ def condition_groups(ds: LoadedDataset, columns) -> pd.DataFrame | None:
 
 
 def read_depth_corrected(adata: anndata.AnnData) -> anndata.AnnData:
-    """`load_dataset`'s `adata` with its read-depth-corrected condition
-    loadings as `uns["A"]`, for the ANOVA (with `read_depth_correct=False`)."""
+    """Swap the read-depth-corrected condition loadings into `uns["A"]`.
+
+    Pass the result to the ANOVA with `read_depth_correct=False`.
+    """
     out = copy.copy(adata)
     out.uns = {**adata.uns, "A": adata.uns["A_corrected"]}
     return out
@@ -398,9 +410,11 @@ def read_depth_corrected(adata: anndata.AnnData) -> anndata.AnnData:
 
 @dataclass(frozen=True)
 class RankSelection:
-    """A dataset's rank-selection sweeps (`cccrise-riserank` /
-    `cccrise-cpdrank`, or `rank_selection.save_rank_sweep`). Each is None if
-    its file is missing."""
+    """The rank-selection sweeps of a dataset, each None if its file is missing.
+
+    `cccrise-riserank`, `cccrise-cpdrank`, or `rank_selection.save_rank_sweep`
+    write the sweeps.
+    """
 
     rise: pd.DataFrame | None
     #: The CPD sweep's production start (start 0), one row per rank.

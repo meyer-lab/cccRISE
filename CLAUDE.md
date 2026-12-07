@@ -60,3 +60,69 @@ and have an unambiguous pass/fail; they run on every commit. `vulture`,
 `jscpd`, and `xenon` are noisier and require judgment calls (a flagged
 function may be an intentional exception), so they're kept as tools to run
 and reason about manually rather than hard commit gates.
+
+## Writing style for user-facing text
+
+Applies to the README, `docs/`, the Explorer app's text, CLI help, and the
+docstrings of public functions. The style follows the manuscript's
+introduction, results, and discussion, made shorter and plainer, as in
+standard Python package docs.
+
+**Sentences**
+
+- One idea per sentence. Split a sentence that needs more than one comma
+  clause or parenthetical to read.
+- Put the actor first and use an active verb: "RISE projects cells onto
+  eigen-states", "CPD decomposes the communication tensor". In instructions,
+  address the reader with an imperative: "Load the data", "Choose the rank".
+- Make the logic explicit with plain connectives at the start of a sentence:
+  "So", "Thus", "Because", "However", "Instead", "Finally".
+- State results and interpretation separately: what a plot or value shows,
+  then what it means ("... rises with every rank, so it cannot choose a rank
+  on its own").
+- Use plain words: "use", not "leverage"; "shows", not "is indicative of".
+  No marketing adjectives ("powerful", "nuanced", "biologically meaningful",
+  "seamless").
+- Prefer present tense. Use "we" only when describing the paper's analyses.
+
+**Avoid**
+
+- Telegraphic noun stacks and chained possessives ("the fit's cells' gene
+  centering"). Rewrite with a verb or "of".
+- Stacked parentheses, colon chains, and semicolons joining fragments. A
+  parenthetical holds one short item: an abbreviation, a default, a unit, or
+  an "e.g.,"/"i.e.," example.
+- Dangling referents ("which the dataset's file then names"). Name the thing.
+- Restating code that is shown directly beneath the text.
+
+**Terms**
+
+- Define an abbreviation at first use on each page: ligand–receptor (LR),
+  bi-cross-validation (BiCV), factor match score (FMS), Canonical Polyadic
+  Decomposition (CPD).
+- "CCC-RISE" is the method; "cccRISE" is the package.
+- Use the manuscript's vocabulary consistently: eigen-states (shared gene
+  expression programs from RISE), RISE projections (each cell's projection
+  onto the eigen-states), communication tensor (condition × sender eigen-state
+  × receiver eigen-state × LR pair), component (one communication program),
+  condition/sender/receiver/LR pair factors and their loadings, per-cell
+  sender and receiver weights, rank, R²X, starts (seeded initializations).
+  Code names such as `calculate_interaction_tensor` keep their names, but
+  prose says "communication tensor".
+- Write dimensions with ×: "condition × eigen-state × gene tensor".
+
+**Docstrings**
+
+- NumPy style. A one-line summary in the imperative ("Fit RISE to ...").
+  Add a short paragraph only when a reader needs it to use the function.
+- Each parameter description is a sentence fragment that states what the
+  value is and its default behavior. Do not repeat the type in prose.
+
+**Example**
+
+- Before: "Write a CCC-RISE fit (a RISE-fit AnnData and a `fit_ccc_cp` /
+  `run_ccc_rise_workflow` result) as the factors file
+  `load_factors_to_anndata` reads."
+- After: "Save a CCC-RISE fit to a NetCDF factors file. Pass the AnnData the
+  fit was made on and the dict returned by `run_ccc_rise_workflow`. Load the
+  file with `load_factors_to_anndata`."

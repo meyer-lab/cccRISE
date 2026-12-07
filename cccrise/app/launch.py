@@ -1,5 +1,4 @@
-"""`cccrise-explorer`: run the explorer app on the paper's datasets, plus those
-of a config YAML (`data.load_config`).
+"""Run the CCC-RISE Explorer on the paper's datasets and those of a config YAML.
 
 Kept apart from `data` so the config is set before `data` first loads its
 datasets.
@@ -17,9 +16,13 @@ CONFIG_ENV = "CCCRISE_EXPLORER_DATASETS"
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, help="Datasets config YAML.")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument(
+        "--config",
+        type=Path,
+        help="Datasets config YAML (see docs/explorer_datasets.yaml).",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Host to serve on.")
+    parser.add_argument("--port", type=int, default=8000, help="Port to serve on.")
     args = parser.parse_args()
     if args.config is not None:
         os.environ[CONFIG_ENV] = str(args.config.resolve())
