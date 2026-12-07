@@ -9,8 +9,6 @@ Core Functions
 Pre-processing
 ~~~~~~~~~~~~~~
 
-.. py:module:: cccrise.import_data
-
 .. py:function:: prepare_dataset(X: anndata.AnnData, condition_name: str, geneThreshold: float, normalize: bool = False)
    :module: cccrise.import_data
 
@@ -60,8 +58,6 @@ Pre-processing
 Factor Storage & Reconstruction (xarray / NetCDF)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. py:module:: cccrise.factors
-
 .. py:function:: factors_to_xarray(cpd_factors: list[np.ndarray], cpd_weights: np.ndarray, filtered_lr_pairs: pd.DataFrame | list[str] | np.ndarray, condition_names: list[str] | np.ndarray, gene_names: list[str] | np.ndarray | None = None, pf2_factors: list[np.ndarray] | None = None, pf2_weights: np.ndarray | None = None, r2x_cp: float | None = None, r2x_pf2: float | None = None, attrs: dict | None = None)
    :module: cccrise.factors
 
@@ -93,8 +89,6 @@ Factor Storage & Reconstruction (xarray / NetCDF)
    Save a CCC-RISE fit to a NetCDF factors file. Pass the AnnData the fit was made on and the dict returned by ``run_ccc_rise_workflow``. Load the file with ``load_factors_to_anndata``.
 
    The file does not store the RISE projections. Instead, it records a fingerprint of the cells and gene means of the fit, and ``compute_cell_projections`` recomputes the projections from the same data. The PaCMAP embedding cannot be recomputed exactly, so it is stored in float16 when ``adata`` has one.
-
-.. py:module:: cccrise.rank_selection
 
 .. py:function:: save_rank_sweep(path: str | Path, sweep: pd.DataFrame, rise_rank: int | None = None, attrs: dict | None = None)
    :module: cccrise.rank_selection
@@ -134,8 +128,6 @@ Factor Storage & Reconstruction (xarray / NetCDF)
 
 Factorization
 ~~~~~~~~~~~~~
-
-.. py:module:: cccrise.ccc_rise
 
 .. py:function:: run_ccc_rise_workflow(adata: anndata.AnnData, rise_rank: int, lr_pairs: pd.DataFrame, cp_rank: int | None = None, condition_column: str = "sample", random_state: int | None = None, complex_sep: str | None = "&", communication_score: str = "expression_product", hill_k: float = 0.5, backend: str | None = None, compress: bool = False, cp_device: str | None = None, cp_dtype: str = "float32", doEmbedding: bool = False, keep_tensor: bool = False, *, rise_n_iter_max: int, cp_n_iter_max: int, rise_tol: float, cp_tol: float)
    :module: cccrise.ccc_rise
@@ -211,8 +203,6 @@ Factorization
 Analysis Functions
 ~~~~~~~~~~~~~~~~~~
 
-.. py:module:: cccrise.utils
-
 .. py:function:: expression_product_matrix(X1: anndata.AnnData, X2: anndata.AnnData, ligand: str, receptor: str)
    :module: cccrise.utils
 
@@ -255,8 +245,6 @@ Association Testing
 ~~~~~~~~~~~~~~~~~~~
 
 These functions test each CPD component's condition loadings against sample metadata, such as ALAD status or six-month outcome, by one-way ANOVA.
-
-.. py:module:: cccrise.anova
 
 .. py:function:: run_saved_factors_anova(factors: str | Path | xr.Dataset | anndata.AnnData, adata: anndata.AnnData | None = None, sample_to_group: pd.Series | None = None, group_column: str | None = None, condition_column: str | None = None, control_label: str | None = None, other_label: str | None = None, levels: Sequence[str] | None = None, mapping: Mapping[str, str] | None = None, alpha: float = 0.05, correction: str | None = "fdr_bh", association_name: str | None = None, read_depth_correct: bool = True)
    :module: cccrise.anova
