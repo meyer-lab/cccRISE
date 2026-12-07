@@ -243,7 +243,12 @@ def test_blocked_fit_matches_tensorlys_masked_fit(block_rows):
     mask = np.ones_like(tensor)
     mask[1, 2] = mask[3, :, 0] = 0
     tensor *= mask
-    fit = {"n_iter_max": 50, "tol": 1e-10, "device": "cpu", "dtype": "float64"}
+    fit: dict[str, Any] = {
+        "n_iter_max": 50,
+        "tol": 1e-10,
+        "device": "cpu",
+        "dtype": "float64",
+    }
     _, upstream = methods.tensor_cell2cell_fit(tensor, mask, 3, seed=7, **fit)
     _, blocked = methods.tensor_cell2cell_fit(
         tensor, mask, 3, seed=7, block_rows=block_rows, **fit

@@ -20,7 +20,7 @@ The fill-in is written into `tensor` in place, as tensorly reassigns it.
 import tensorly as tl
 from tensorly.cp_tensor import CPTensor, validate_cp_rank
 from tensorly.decomposition._cp import initialize_cp
-from tensorly.tenalg import unfolding_dot_khatri_rao
+from tensorly.tenalg import unfolding_dot_khatri_rao  # ty: ignore[unresolved-import]
 
 
 def blocked_non_negative_parafac(
