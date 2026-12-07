@@ -103,13 +103,18 @@ standard Python package docs.
 - "CCC-RISE" is the method; "cccRISE" is the package.
 - Use the manuscript's vocabulary consistently: eigen-states (shared gene
   expression programs from RISE), RISE projections (each cell's projection
-  onto the eigen-states), communication tensor (condition × sender eigen-state
-  × receiver eigen-state × LR pair), component (one communication program),
+  onto the eigen-states), communication tensor (condition by sender eigen-state
+  by receiver eigen-state by LR pair), component (one communication program),
   condition/sender/receiver/LR pair factors and their loadings, per-cell
   sender and receiver weights, rank, R²X, starts (seeded initializations).
   Code names such as `calculate_interaction_tensor` keep their names, but
   prose says "communication tensor".
-- Write dimensions with ×: "condition × eigen-state × gene tensor".
+- Write dimensions with "by", not ×: "condition by eigen-state by gene
+  tensor", "cells by components".
+- Join two names of equal rank with an en dash (–), not a hyphen:
+  ligand–receptor, cell–cell, Benjamini–Hochberg, Kruskal–Wallis. Keep
+  hyphens in code, identifiers, CLI flags, and compound modifiers
+  ("single-cell", "eigen-state", "read-depth").
 
 **Docstrings**
 

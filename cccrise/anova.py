@@ -57,8 +57,8 @@ def adjust_pvalues(
         Raw p-values.
     method : str | None, default="fdr_bh"
         Correction method:
-        - "fdr_bh" / "bh" / "fdr" / "benjamini_hochberg": Benjamini-Hochberg FDR
-        - "fdr_by" / "by" / "benjamini_yekutieli": Benjamini-Yekutieli FDR
+        - "fdr_bh" / "bh" / "fdr" / "benjamini_hochberg": Benjamini–Hochberg FDR
+        - "fdr_by" / "by" / "benjamini_yekutieli": Benjamini–Yekutieli FDR
         - "bonferroni" / "bonf": Bonferroni family-wise error rate correction
         - "holm" / "holm_bonferroni": Holm-Bonferroni step-down correction
         - None / "none" / "raw": No correction (returns raw p-values)

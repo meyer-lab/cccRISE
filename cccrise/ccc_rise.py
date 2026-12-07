@@ -135,7 +135,7 @@ def calc_communication_score(
     Returns
     -------
     np.ndarray
-        The condition × sender eigen-state × receiver eigen-state × LR pair
+        The condition by sender eigen-state by receiver eigen-state by LR pair
         communication tensor.
     pd.DataFrame
         The rows of `lr_pairs` kept along the tensor's last mode.
@@ -182,7 +182,7 @@ def calc_communication_score(
 
     if not ppi_names:
         raise ValueError(
-            "No ligand-receptor pair matched the expression data, so the "
+            "No ligand–receptor pair matched the expression data, so the "
             "interaction tensor would have a zero-length LR mode. "
             f"First few gene names seen: {list(rnaseq_matrices[0].index[:5])}"
         )
@@ -497,7 +497,7 @@ def calculate_interaction_tensor(
     Returns
     -------
     np.ndarray
-        The condition × sender eigen-state × receiver eigen-state × LR pair
+        The condition by sender eigen-state by receiver eigen-state by LR pair
         communication tensor.
     pd.DataFrame
         The rows of `lr_pairs` kept along the tensor's last mode.
@@ -693,7 +693,7 @@ def calc_communication_score_pseudobulk(
     np.ndarray
         4D interaction tensor of shape (conditions, sender, receiver, n_lr_pairs)
     pd.DataFrame
-        The filtered ligand-receptor pairs that correspond to the tensor's last dimension.
+        The filtered ligand–receptor pairs that correspond to the tensor's last dimension.
     """
     if lr_pairs is None:
         lr_pairs = import_ligand_receptor_pairs()

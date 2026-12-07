@@ -138,7 +138,7 @@ def resample_tensor(
     random_seed: int | None = None,
     return_indices: bool = False,
 ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
-    """Bootstrap the communication tensor's ligand-receptor mode."""
+    """Bootstrap the communication tensor's ligand–receptor mode."""
     rng = np.random.default_rng(random_seed)
     n_lr = interaction_tensors.shape[-1]
     indices = rng.choice(n_lr, size=n_lr, replace=True)
@@ -352,7 +352,7 @@ def binned_expression_product_matrix(
     Returns
     -------
     pd.DataFrame
-        The `n_bins` × `n_bins` block means, with sender blocks as rows.
+        The `n_bins` by `n_bins` block means, with sender blocks as rows.
     """
     assert ligand in X1.var_names, f"{ligand} not in X1"
     assert receptor in X2.var_names, f"{receptor} not in X2"

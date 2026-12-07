@@ -32,7 +32,7 @@ LOADED_PATHS: set[Path] = set()
 def _resolve_lr_symbols(
     filtered_lr_pairs: pd.DataFrame | list[str] | np.ndarray,
 ) -> np.ndarray:
-    """Derive ligand-receptor pair label strings from any of the supported input forms."""
+    """Derive ligand–receptor pair label strings from any of the supported input forms."""
     if not isinstance(filtered_lr_pairs, pd.DataFrame):
         return np.asarray(filtered_lr_pairs)
 
@@ -349,7 +349,7 @@ def compute_cell_projections(
     Returns
     -------
     np.ndarray
-        The cell × eigen-state projections in float32, in the cell order of
+        The cell by eigen-state projections in float32, in the cell order of
         `adata`.
 
     Raises
