@@ -18,7 +18,7 @@ AXES = ("rect",)
 
 def plot(axs):
     (ax,) = axs
-    factor = load_factors_netcdf(SPEC.factors_path())["cp_D"]
+    factor = load_factors_netcdf(SPEC.factors_path())["cpd_D"]
     loadings = factor.values[:, COMPONENT - 1].astype(float)
     names = np.asarray(factor["lr_pair"].values).astype(str)
     plot_ranked_loadings(ax, loadings, N_TOP, point_size=style.POINT_SIZE)

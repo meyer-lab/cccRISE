@@ -64,14 +64,9 @@ def test_cell_cap_is_refused_for_a_loader_without_one():
 
 
 def test_ibd_factor_model_is_committed():
-    from cccrise.factors import IBD_FACTORS_PATH
-
-    assert IBD_FACTORS_PATH == DATASETS["ibd"].factors_path()
-    assert IBD_FACTORS_PATH.name == "ibd_ti_factors.nc"
-    assert (
-        IBD_FACTORS_PATH.exists()
-        or IBD_FACTORS_PATH.with_name(IBD_FACTORS_PATH.name + ".xz").exists()
-    )
+    path = DATASETS["ibd"].factors_path()
+    assert path.name == "ibd_ti_factors.nc"
+    assert path.exists() or path.with_name(path.name + ".xz").exists()
 
 
 def test_ibd_fits_on_cpu_at_any_cap():
@@ -80,7 +75,7 @@ def test_ibd_fits_on_cpu_at_any_cap():
 
 
 def test_ibd_excludes_the_mesenchymal_lineage_and_records_it():
-    from cccrise.import_data import IBD_EXCLUDED_BROAD_CELL_TYPES
+    from cccrise.runners.cohorts import IBD_EXCLUDED_BROAD_CELL_TYPES
 
     assert IBD_EXCLUDED_BROAD_CELL_TYPES == ("Mesenchymal",)
     for spec in (DATASETS["ibd"], DATASETS["ibd"].with_cell_cap(500)):

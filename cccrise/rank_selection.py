@@ -9,28 +9,29 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import tensorly as tl
-from kneed import KneeLocator
 from scipy.optimize import linear_sum_assignment
 from scipy.sparse.csgraph import connected_components
 from tensorly.cp_tensor import cp_to_tensor
 from tensorly.decomposition import parafac
 
+from .utils import clean_memory
+
 Factors = list[np.ndarray]
 
-#: Precision every CP fit runs in unless a caller asks otherwise. On the ALAD
+#: Precision every CPD fit runs in unless a caller asks otherwise. On the ALAD
 #: and IBD tensors, float32 fits stop earlier than float64 ones (the error
 #: change falls below float32 resolution) but reach the same optima at the
 #: selected ranks (per-component FMS 1.000 to the float64 CPU fits).
-CP_DTYPE = "float32"
+CPD_DTYPE = "float32"
 #: Precision of masked (imputation) fits: in float32 the EM fill-in on ALAD
 #: went NaN at CPD rank 8 (float64: imputation R2X 0.311), though it matched
 #: float64 to 1e-4 at ranks 3 and 5.
-MASKED_CP_DTYPE = "float64"
-#: CP fit precisions and devices callers may choose (`fit_cp_on_device`).
-CP_DTYPES = ("float32", "float64")
-CP_DEVICES = ("gpu", "cpu")
-#: CP options every CCC-RISE fit uses, including the rank sweep (`start_sweep`).
-CP_FIT_OPTIONS: dict[str, Any] = {
+MASKED_CPD_DTYPE = "float64"
+#: CPD fit precisions and devices callers may choose (`fit_cpd_on_device`).
+CPD_DTYPES = ("float32", "float64")
+CPD_DEVICES = ("gpu", "cpu")
+#: CPD options every CCC-RISE fit uses, including the rank sweep (`start_sweep`).
+CPD_FIT_OPTIONS: dict[str, Any] = {
     "init": "svd",
     "svd": "randomized_svd",
     "normalize_factors": True,
@@ -47,16 +48,16 @@ def calculate_r2x(weights: np.ndarray, factors: Factors, tensor: np.ndarray) -> 
     Parameters
     ----------
     weights : np.ndarray
-        Component weights from the CP decomposition.
+        Component weights from the CPD.
     factors : list[np.ndarray]
-        List of factor matrices from the CP decomposition.
+        List of factor matrices from the CPD.
     tensor : np.ndarray
         Original data tensor against which reconstruction is evaluated.
 
     Returns
     -------
     float
-        Fraction of variance explained (R2X) by the CP decomposition.
+        Fraction of variance explained (R2X) by the CPD.
     """
     flat = np.asarray(tensor).reshape(-1)
     norm_tensor_sq = float(np.dot(flat, flat))
@@ -72,23 +73,6 @@ def calculate_r2x(weights: np.ndarray, factors: Factors, tensor: np.ndarray) -> 
         norm_tensor_sq - 2 * float(weights @ inner) + float(weights @ gram @ weights)
     )
     return float(1.0 - norm_residual_sq / norm_tensor_sq)
-
-
-def kneedle_elbow(x, y) -> int | None:
-    """Find the elbow of a convex, decreasing curve with Kneedle.
-
-    Tensor-cell2cell chooses its rank the same way. The function runs offline
-    Kneedle (Satopaa et al. 2011) through `kneed.KneeLocator` with
-    sensitivity 1. It returns None when Kneedle finds no elbow.
-    """
-    elbow = KneeLocator(
-        np.asarray(x, float),
-        np.asarray(y, float),
-        S=1.0,
-        curve="convex",
-        direction="decreasing",
-    ).elbow
-    return None if elbow is None else int(elbow)
 
 
 def max_mode_cosines(factors: Factors) -> list[float]:
@@ -248,7 +232,7 @@ def _worst_collinear_pair(
     best_signs: list[float] = []
     for i in range(rank):
         for j in range(i + 1, rank):
-            signs = [cos_by_mode[m][i, j] for m in range(4)]
+            signs = [cos_by_mode[m][i, j] for m in range(len(factors))]
             count = int(sum(abs(s) > threshold for s in signs))
             if count > best_count:
                 best_count = count
@@ -263,14 +247,16 @@ def _worst_collinear_pair(
     return best_count, canceling, best_pair
 
 
-def cp_backend(device: str | None = None) -> str:
+def cpd_backend(device: str | None = None) -> str:
     """Return the tensorly backend of a CPD fit on `device`.
 
     The backend is 'cupy' for 'gpu' and 'numpy' for 'cpu'. For None, it is
     'cupy' when CuPy can see a GPU.
     """
-    if device not in (None, *CP_DEVICES):
-        raise ValueError(f"device must be one of {CP_DEVICES} or None; got {device!r}.")
+    if device not in (None, *CPD_DEVICES):
+        raise ValueError(
+            f"device must be one of {CPD_DEVICES} or None; got {device!r}."
+        )
     if device == "cpu" or (device is None and not _gpu_available()):
         return "numpy"
     _real_conj_on_cupy()
@@ -306,51 +292,51 @@ def _real_conj_on_cupy() -> None:
         )
 
 
-def fit_cp_on_device(
+def fit_cpd_on_device(
     tensor: np.ndarray,
     rank: int,
     device: str | None = None,
-    dtype: str = CP_DTYPE,
+    dtype: str = CPD_DTYPE,
     mask: np.ndarray | None = None,
     **parafac_kwargs,
 ) -> tuple[np.ndarray, Factors]:
     """Fit CPD with tensorly's `parafac` on a chosen device and precision.
 
     If `device` is None, the fit runs on the GPU when there is one (see
-    `cp_backend`). `tensor` is cast to `dtype` before it moves to the device,
+    `cpd_backend`). `tensor` is cast to `dtype` before it moves to the device,
     so the device never holds a float64 copy of a float32 fit. The weights
     and factors are returned as float64 NumPy arrays.
     """
-    with tl.backend_context(cp_backend(device)):
-        cp = parafac(
+    with tl.backend_context(cpd_backend(device)):
+        cpd = parafac(
             tl.tensor(np.asarray(tensor, dtype=dtype)),
             rank,
             mask=None if mask is None else tl.tensor(np.asarray(mask, dtype=dtype)),
             **parafac_kwargs,
         )
         return (
-            tl.to_numpy(cp.weights).astype(float),
-            [tl.to_numpy(f).astype(float) for f in cp.factors],
+            tl.to_numpy(cpd.weights).astype(float),
+            [tl.to_numpy(f).astype(float) for f in cpd.factors],
         )
 
 
-def masked_cp_reconstruction(
+def masked_cpd_reconstruction(
     tensor: np.ndarray,
     observed: np.ndarray,
     rank: int,
     device: str | None = None,
-    dtype: str = MASKED_CP_DTYPE,
+    dtype: str = MASKED_CPD_DTYPE,
     **parafac_kwargs,
 ) -> np.ndarray:
     """Reconstruct a tensor from a CPD fit to its `observed` entries only.
 
     The masked fit in tensorly fills the unobserved entries from the current
     model at each iteration. They are set to zero first, because the SVD
-    start and the first iteration read them. See `fit_cp_on_device` for
+    start and the first iteration read them. See `fit_cpd_on_device` for
     `device` and `dtype`.
     """
     return cp_to_tensor(
-        fit_cp_on_device(
+        fit_cpd_on_device(
             np.where(observed, tensor, 0.0),
             rank,
             device,
@@ -361,19 +347,19 @@ def masked_cp_reconstruction(
     )
 
 
-def cp_imputation_r2x(
+def cpd_imputation_r2x(
     tensor: np.ndarray,
     rank: int,
     n_folds: int = 10,
     random_state: int | None = None,
     device: str | None = None,
-    dtype: str = MASKED_CP_DTYPE,
+    dtype: str = MASKED_CPD_DTYPE,
     **parafac_kwargs,
 ) -> float:
     """Compute the imputation R²X of a CPD model by k-fold entry masking.
 
     The entries are split into `n_folds` random folds. A CPD fit to the other
-    folds predicts each fold (see `masked_cp_reconstruction`). R²X then
+    folds predicts each fold (see `masked_cpd_reconstruction`). R²X then
     compares all the predictions with the whole tensor at once. So every
     entry is scored exactly once, and the result does not depend on which few
     dominant entries a single random hold-out happens to draw.
@@ -383,7 +369,7 @@ def cp_imputation_r2x(
     imputed = np.empty_like(tensor, dtype=float)
     for k in range(n_folds):
         held_out = fold == k
-        imputed[held_out] = masked_cp_reconstruction(
+        imputed[held_out] = masked_cpd_reconstruction(
             tensor,
             ~held_out,
             rank,
@@ -395,17 +381,17 @@ def cp_imputation_r2x(
     return float(1.0 - np.sum((tensor - imputed) ** 2) / np.sum(tensor**2))
 
 
-def cp_imputation_sweep(
+def cpd_imputation_sweep(
     tensor: np.ndarray,
     ranks: list[int],
     n_repeats: int = 3,
     n_folds: int = 10,
     random_state: int = 0,
     device: str | None = None,
-    dtype: str = MASKED_CP_DTYPE,
+    dtype: str = MASKED_CPD_DTYPE,
     **parafac_kwargs,
 ) -> pd.DataFrame:
-    """Compute `cp_imputation_r2x` at every rank for several fold splits.
+    """Compute `cpd_imputation_r2x` at every rank for several fold splits.
 
     Repeat ``r`` uses the same split at every rank, seeded with
     ``random_state + r``. The returned table has the columns ``Rank``,
@@ -416,7 +402,7 @@ def cp_imputation_sweep(
             "Rank": rank,
             "Repeat": r,
             "Seed": random_state + r,
-            "ImputationR2X": cp_imputation_r2x(
+            "ImputationR2X": cpd_imputation_r2x(
                 tensor,
                 rank,
                 n_folds,
@@ -440,31 +426,29 @@ def start_sweep(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fit CPD at every rank from several seeded starts.
 
-    Each start is a CPD fit with `CP_FIT_OPTIONS` and one seed from `seeds`.
+    Each start is a CPD fit with `CPD_FIT_OPTIONS` and one seed from `seeds`.
     Pass `n_iter_max`, `tol`, `device`, and `dtype` through `fit_kwargs` (see
-    `fit_cp_on_device`).
+    `fit_cpd_on_device`).
 
     Returns
     -------
     pd.DataFrame
         One row per fit, with columns ``Rank``, ``Start``, ``Seed``,
         ``FitR2X``, ``MaxCosA`` to ``MaxCosD``, and ``Seconds``. ``MaxCosA``
-        to ``MaxCosD`` hold the largest |cosine| between two components in
+        to ``MaxCosD`` hold the largest absolute cosine between two components in
         the condition, sender, receiver, and LR pair factors. Start 0 uses the
         first seed.
     pd.DataFrame
         One row per pair of starts at a rank, with columns ``Rank``,
         ``SeedA``, ``SeedB``, and ``FMS``. Pass it to `distinct_minima`.
     """
-    from .factors import clean_memory  # factors imports this module
-
     fits, agreement = [], []
     for rank in ranks:
         factors_by_seed: dict[int, Factors] = {}
         for start, seed in enumerate(seeds):
             began = time.perf_counter()
-            weights, factors = fit_cp_on_device(
-                tensor, rank, random_state=seed, **fit_kwargs, **CP_FIT_OPTIONS
+            weights, factors = fit_cpd_on_device(
+                tensor, rank, random_state=seed, **fit_kwargs, **CPD_FIT_OPTIONS
             )
             factors_by_seed[seed] = factors
             # Each fit moves its own copy of the tensor to the device; without

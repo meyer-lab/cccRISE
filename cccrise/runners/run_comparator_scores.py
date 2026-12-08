@@ -62,7 +62,6 @@ import pandas as pd
 import xarray as xr
 from scipy.stats import spearmanr
 
-from .. import covariation
 from ..anova import _resolve_factors_and_metadata, run_multiple_factors_anova
 from ..comparators import scores
 from ..comparators.scores import Components
@@ -78,6 +77,7 @@ from ..factors import load_factors_netcdf, load_factors_to_anndata
 from ..figures.figure3._common import ASSOCIATIONS as ALAD_ASSOCIATIONS
 from ..figures.figure4._common import ASSOCIATIONS as IBD_ASSOCIATIONS
 from ..import_data import import_ligand_receptor_pairs
+from ..validation import covariation
 from ._cli import add_dataset_argument, dataset_metadata, parse_command, resolve_dataset
 from .datasets import (
     COMPARATOR_FITS_DIR,
@@ -134,7 +134,7 @@ def column_profiles(
 
 
 def fit_rank_rows(fits: dict[str, xr.Dataset]) -> pd.DataFrame:
-    """The rank each CP fit was written at (a Tucker fit has a core instead)."""
+    """The rank each CPD fit was written at (a Tucker fit has a core instead)."""
     return pd.DataFrame(
         [
             {"Method": method, "Rank": int(fit.attrs["rank"])}
@@ -343,7 +343,7 @@ def association_rows(spec: DatasetSpec, fits, comparators) -> pd.DataFrame:
     """Every component's outcome associations, cccRISE's (its own fit, as
     Figure 3) and each comparator's (module docstring)."""
     reference, _, _ = _resolve_factors_and_metadata(
-        spec.factors_path(), condition_column=spec.condition_column
+        spec.factors_path(), adata=spec.load(), condition_column=spec.condition_column
     )
     frames = [condition_associations(reference, spec).assign(Method="cccRISE")]
     for other in comparators:
@@ -501,7 +501,7 @@ def _all_tables(spec: DatasetSpec, labellings) -> dict:
     factors = load_factors_netcdf(spec.factors_path())
     cccrise_context = (
         covariation.cccrise_tensor(spec.factors_path(), adata, spec.condition_column),
-        *(factors[k].to_numpy().astype(float) for k in ("cp_B", "cp_C", "cp_D")),
+        *(factors[k].to_numpy().astype(float) for k in ("cpd_B", "cpd_C", "cpd_D")),
     )
     return {
         labelling: score_labelling(spec, adata, cells, labelling, cccrise_context)

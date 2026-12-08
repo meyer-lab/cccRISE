@@ -14,7 +14,7 @@ from typing import Any
 
 import anndata
 
-from ..import_data import (
+from .cohorts import (
     IBD_EXCLUDED_BROAD_CELL_TYPES,
     IBD_FULL_COHORT_IVCSC,
     import_alad,
@@ -223,9 +223,6 @@ class DatasetSpec:
 
     def cpd_start_fms_filename(self) -> str:
         return f"cpd_start_fms_{self.output_key}.parquet"
-
-    def cpd_ridge_filename(self) -> str:
-        return f"cpd_ridge_{self.output_key}.parquet"
 
     def stability_filename(self) -> str:
         return f"component_stability_{self.output_key}.parquet"

@@ -8,11 +8,10 @@ import pandas as pd
 from pacmap import PaCMAP
 from parafac2.parafac2 import parafac2_nd, store_pf2
 from tensorly.cp_tensor import cp_flip_sign, cp_normalize
-from tensorly.decomposition import parafac
 
 from .ccc import (
-    build_context_ccc_tensor,
-    get_genes_from_complexes,
+    build_interaction_tensor,
+    resolve_subunit_indices,
 )
 from .import_data import (
     add_cond_idxs,
@@ -20,75 +19,21 @@ from .import_data import (
     iter_condition_matrices,
 )
 from .rank_selection import (
-    CP_DTYPE,
-    CP_FIT_OPTIONS,
+    CPD_DTYPE,
+    CPD_FIT_OPTIONS,
     Factors,
     calculate_r2x,
     cpd_component_collinearity,
-    fit_cp_on_device,
+    fit_cpd_on_device,
 )
 
 #: PARAFAC2 options every CCC-RISE fit uses, including `bicv` in `run_rise_rank`.
 RISE_FIT_OPTIONS: dict[str, Any] = {"normalize_slices": True, "fix_B_identity": True}
-#: RISE compression options for runs with `compress=True` (CP is never
+#: RISE compression options for runs with `compress=True` (CPD is never
 #: compressed). parafac2's default, passed explicitly so `fit_rise` and `bicv`
 #: (`compression_kwarg`, which must be non-empty for `bicv` to compress once
 #: per fold) provably match.
 RISE_COMPRESSION_OPTIONS: dict[str, Any] = {"n_power_iter": 20}
-
-
-def _matrices_to_rnaseq_dataframes(
-    projected_matrices: list[np.ndarray],
-    gene_names: list[str],
-    gene_means: np.ndarray | None,
-) -> list[pd.DataFrame]:
-    """Optionally re-add gene means, then convert projected matrices to
-    genes x cells DataFrames for `build_context_ccc_tensor`."""
-    if gene_means is not None:
-        means_row = np.asarray(gene_means).reshape(1, -1)
-        projected_matrices = [
-            np.clip(matrix + means_row, 0.0, None) for matrix in projected_matrices
-        ]
-
-    return [
-        pd.DataFrame(
-            matrix.T,
-            index=pd.Index(gene_names),
-            columns=pd.Index([f"rank_{j}" for j in range(matrix.shape[0])]),
-        )
-        for matrix in projected_matrices
-    ]
-
-
-def _rename_lr_columns(lr_pairs: pd.DataFrame) -> pd.DataFrame:
-    """Rename ligand/receptor columns to Cell2Cell's A/B convention, if present."""
-    if "ligand" in lr_pairs.columns and "receptor" in lr_pairs.columns:
-        return lr_pairs.rename(columns={"ligand": "A", "receptor": "B"})
-    return lr_pairs
-
-
-def _apply_complex_aggregation(
-    rnaseq_matrices: list[pd.DataFrame],
-    lr_pairs_renamed: pd.DataFrame,
-    complex_sep: str | None,
-    complex_agg_method: str,
-    verbose: bool,
-) -> list[pd.DataFrame]:
-    """Aggregate multimeric complex subunits into single rows, if requested."""
-    if complex_sep is None:
-        return [df.copy() for df in rnaseq_matrices]
-
-    if verbose:
-        print("Getting expression values for protein complexes")
-    _, _, _, _, complexes = get_genes_from_complexes(
-        ppi_data=lr_pairs_renamed,
-        complex_sep=complex_sep,
-        interaction_columns=("A", "B"),
-    )
-    return [
-        add_complexes_to_expression(rnaseq, complexes, agg_method=complex_agg_method)
-        for rnaseq in rnaseq_matrices
-    ]
 
 
 def calc_communication_score(
@@ -102,7 +47,7 @@ def calc_communication_score(
     hill_k: float = 0.5,
     verbose: bool = False,
 ) -> tuple[np.ndarray, pd.DataFrame]:
-    """Score ligand–receptor (LR) communication between eigen-states using Tensor-cell2cell's `build_context_ccc_tensor`.
+    """Score ligand–receptor (LR) communication between eigen-states.
 
     Parameters
     ----------
@@ -151,51 +96,46 @@ def calc_communication_score(
     if gene_names is None:
         gene_names = [f"gene_{i}" for i in range(projected_matrices[0].shape[1])]
 
-    rnaseq_matrices = _matrices_to_rnaseq_dataframes(
-        projected_matrices, gene_names, gene_means
-    )
-    lr_pairs_renamed = _rename_lr_columns(lr_pairs)
-    mod_rnaseq_matrices = _apply_complex_aggregation(
-        rnaseq_matrices, lr_pairs_renamed, complex_sep, complex_agg_method, verbose
-    )
+    matrices = [np.asarray(m, dtype=float) for m in projected_matrices]
+    if gene_means is not None:
+        means_row = np.asarray(gene_means, dtype=float).reshape(1, -1)
+        matrices = [np.clip(m + means_row, 0.0, None) for m in matrices]
 
-    # Generate communication tensor for all contexts
-    tensors, _, _, ppi_names, _ = build_context_ccc_tensor(
-        rnaseq_matrices=mod_rnaseq_matrices,
-        ppi_data=lr_pairs_renamed,
-        how="inner",
-        communication_score=communication_score,
-        hill_k=hill_k,
-        complex_sep=complex_sep,
-        upper_letter_comparison=False,
-        interaction_columns=("A", "B"),
-        group_ppi_by=None,
-        group_ppi_method="gmean",
-        verbose=verbose,
+    gene_index = {g: i for i, g in enumerate(gene_names)}
+    lig_idx, lig_mask, lig_valid = resolve_subunit_indices(
+        lr_pairs["ligand"], gene_index, complex_sep
     )
-
-    # Filter the original lr_pairs to match the pairs used in the tensor
-    lr_pair_names = (
-        lr_pairs["ligand"].astype(str) + "^" + lr_pairs["receptor"].astype(str)
+    rec_idx, rec_mask, rec_valid = resolve_subunit_indices(
+        lr_pairs["receptor"], gene_index, complex_sep
     )
-    filtered_lr_pairs = lr_pairs[lr_pair_names.isin(ppi_names)].reset_index(drop=True)
-
-    if not ppi_names:
+    keep = lig_valid & rec_valid
+    if not np.any(keep):
         raise ValueError(
             "No ligand–receptor pair matched the expression data, so the "
             "interaction tensor would have a zero-length LR mode. "
-            f"First few gene names seen: {list(rnaseq_matrices[0].index[:5])}"
+            f"First few gene names seen: {gene_names[:5]}"
         )
 
-    # Transpose to the expected format
-    # From: (context, ppi_idx, rank, rank)
-    # To:   (context, rank, rank, ppi_idx)
-    interaction_tensor = np.transpose(np.asarray(tensors), (0, 2, 3, 1))
+    if verbose:
+        print(f"Building communication tensor for {int(keep.sum())} LR pairs")
 
+    interaction_tensor = build_interaction_tensor(
+        matrices,
+        lig_idx[keep],
+        lig_mask[keep],
+        lig_valid[keep],
+        rec_idx[keep],
+        rec_mask[keep],
+        rec_valid[keep],
+        complex_agg_method=complex_agg_method,
+        communication_score=communication_score,
+        hill_k=hill_k,
+    )
+    filtered_lr_pairs = lr_pairs.loc[keep].reset_index(drop=True)
     return interaction_tensor, filtered_lr_pairs
 
 
-def validate_cp_rank(cp_rank: int, tensor_shape: tuple[int, ...]) -> None:
+def validate_cpd_rank(cpd_rank: int, tensor_shape: tuple[int, ...]) -> None:
     """Reject a CPD rank larger than the smallest mode of the tensor.
 
     Above that rank, the SVD initialization in tensorly runs a full SVD of a
@@ -208,14 +148,14 @@ def validate_cp_rank(cp_rank: int, tensor_shape: tuple[int, ...]) -> None:
     Raises
     ------
     ValueError
-        If `cp_rank` exceeds the smallest mode of `tensor_shape`.
+        If `cpd_rank` exceeds the smallest mode of `tensor_shape`.
     """
     smallest_mode = min(tensor_shape)
-    if cp_rank > smallest_mode:
+    if cpd_rank > smallest_mode:
         raise ValueError(
-            f"cp_rank={cp_rank} exceeds the smallest mode of the communication "
+            f"cpd_rank={cpd_rank} exceeds the smallest mode of the communication "
             f"tensor (shape {tuple(tensor_shape)}, smallest mode {smallest_mode}). "
-            f"Use cp_rank <= {smallest_mode}, or raise the binding mode -- for "
+            f"Use cpd_rank <= {smallest_mode}, or raise the binding mode -- for "
             "the communication tensor that means more conditions or a larger "
             "rise_rank."
         )
@@ -225,7 +165,7 @@ def run_ccc_rise_workflow(
     adata: anndata.AnnData,
     rise_rank: int,
     lr_pairs: pd.DataFrame,
-    cp_rank: int | None = None,
+    cpd_rank: int | None = None,
     condition_column: str = "sample",
     random_state: int | None = None,
     complex_sep: str | None = "&",
@@ -233,28 +173,28 @@ def run_ccc_rise_workflow(
     hill_k: float = 0.5,
     backend: str | None = None,
     compress: bool = False,
-    cp_device: str | None = None,
-    cp_dtype: str = CP_DTYPE,
-    doEmbedding: bool = False,
+    cpd_device: str | None = None,
+    cpd_dtype: str = CPD_DTYPE,
+    do_embedding: bool = False,
     keep_tensor: bool = False,
     *,
-    rise_n_iter_max: int,
-    cp_n_iter_max: int,
-    rise_tol: float,
-    cp_tol: float,
+    rise_n_iter_max: int = 300,
+    cpd_n_iter_max: int = 4000,
+    rise_tol: float = 1e-8,
+    cpd_tol: float = 1e-12,
 ) -> dict[str, Any]:
     """Run CCC-RISE on prepared single-cell data.
 
     RISE projects the cells onto eigen-states (`fit_rise`). The function then
     scores LR communication between eigen-states to build the communication
-    tensor. Finally, CPD decomposes the tensor into components (`fit_ccc_cp`).
+    tensor. Finally, CPD decomposes the tensor into components (`fit_ccc_cpd`).
 
     The results are written into `adata`, so pass a copy to keep the input
     unchanged. ``uns`` gets the RISE factors, the CPD factors ``A`` to ``D``,
     the component ``weights``, the ``lr_pairs`` labels, and the CPD R²X as
     ``r2x``. ``obsm`` gets the RISE projections, the per-cell sender and
     receiver weights (``sc_B`` and ``rc_C``), and the PaCMAP embedding when
-    `doEmbedding` is True.
+    `do_embedding` is True.
 
     Parameters
     ----------
@@ -264,7 +204,7 @@ def run_ccc_rise_workflow(
         Number of eigen-states.
     lr_pairs : pd.DataFrame
         LR pairs to score, with ``ligand`` and ``receptor`` columns.
-    cp_rank : int, optional
+    cpd_rank : int, optional
         Number of CPD components. Defaults to `rise_rank`.
     condition_column : str, default="sample"
         Column of ``adata.obs`` that holds each cell's condition.
@@ -283,29 +223,33 @@ def run_ccc_rise_workflow(
     compress : bool, default=False
         Fit RISE in a compressed gene and cell subspace (see `fit_rise`). CPD
         is never compressed.
-    cp_device : str, optional
+    cpd_device : str, optional
         Device of the CPD fit ('gpu' or 'cpu'). If None, the GPU is used when
         there is one.
-    cp_dtype : str, default='float32'
+    cpd_dtype : str, default='float32'
         Precision of the CPD fit ('float32' or 'float64').
-    doEmbedding : bool, default=False
+    do_embedding : bool, default=False
         Fit a PaCMAP embedding of the RISE projections.
     keep_tensor : bool, default=False
         Return the communication tensor.
-    rise_n_iter_max, cp_n_iter_max : int
-        Maximum iterations of the RISE and CPD fits.
-    rise_tol, cp_tol : float
-        Convergence tolerances of the RISE and CPD fits.
+    rise_n_iter_max : int, default=300
+        Maximum iterations of the RISE fit.
+    cpd_n_iter_max : int, default=4000
+        Maximum iterations of the CPD fit.
+    rise_tol : float, default=1e-8
+        Convergence tolerance of the RISE fit.
+    cpd_tol : float, default=1e-12
+        Convergence tolerance of the CPD fit.
 
     Returns
     -------
     dict[str, Any]
         The fit, with keys ``adata``, ``tensor`` (None unless `keep_tensor`),
-        ``filtered_lr_pairs``, ``cp_weights``, ``cp_factors``, ``r2x_rise``,
-        ``r2x_cp``, and ``diagnostics``. ``cp_factors`` lists the condition,
+        ``filtered_lr_pairs``, ``cpd_weights``, ``cpd_factors``, ``r2x_rise``,
+        ``r2x_cpd``, and ``diagnostics``. ``cpd_factors`` lists the condition,
         sender, receiver, and LR pair factors, standardized as in
         `standardize_cc_pf2`. ``diagnostics`` reports CPD component
-        collinearity (see `fit_cp`).
+        collinearity (see `fit_cpd`).
     """
     adata = add_cond_idxs(adata, condition_column)
     adata, r2x_rise = fit_rise(
@@ -317,26 +261,26 @@ def run_ccc_rise_workflow(
         backend=backend,
         compress=compress,
     )
-    fit = fit_ccc_cp(
+    fit = fit_ccc_cpd(
         adata,
         lr_pairs,
-        cp_rank if cp_rank is not None else rise_rank,
+        cpd_rank if cpd_rank is not None else rise_rank,
         complex_sep=complex_sep,
         communication_score=communication_score,
         hill_k=hill_k,
         random_state=random_state,
-        cp_device=cp_device,
-        cp_dtype=cp_dtype,
-        cp_n_iter_max=cp_n_iter_max,
-        cp_tol=cp_tol,
+        cpd_device=cpd_device,
+        cpd_dtype=cpd_dtype,
+        cpd_n_iter_max=cpd_n_iter_max,
+        cpd_tol=cpd_tol,
     )
-    cp_weights, cp_factors = fit["cp_weights"], fit["cp_factors"]
+    cpd_weights, cpd_factors = fit["cpd_weights"], fit["cpd_factors"]
     adata = save_ccc_rise_results(
-        adata, cp_factors, cp_weights, fit["filtered_lr_pairs"]
+        adata, cpd_factors, cpd_weights, fit["filtered_lr_pairs"]
     )
-    adata.uns["r2x"] = fit["r2x_cp"]
+    adata.uns["r2x"] = fit["r2x_cpd"]
     adata = add_cell_embeddings(
-        adata, cp_factors[1], cp_factors[2], doEmbedding, random_state
+        adata, cpd_factors[1], cpd_factors[2], do_embedding, random_state
     )
     return fit | {
         "adata": adata,
@@ -345,19 +289,19 @@ def run_ccc_rise_workflow(
     }
 
 
-def fit_ccc_cp(
+def fit_ccc_cpd(
     adata: anndata.AnnData,
     lr_pairs: pd.DataFrame,
-    cp_rank: int,
+    cpd_rank: int,
     complex_sep: str | None = "&",
     communication_score: str = "expression_product",
     hill_k: float = 0.5,
     random_state: int | None = None,
-    cp_device: str | None = None,
-    cp_dtype: str = CP_DTYPE,
+    cpd_device: str | None = None,
+    cpd_dtype: str = CPD_DTYPE,
     *,
-    cp_n_iter_max: int,
-    cp_tol: float,
+    cpd_n_iter_max: int,
+    cpd_tol: float,
 ) -> dict[str, Any]:
     """Build the communication tensor from a RISE fit and decompose it by CPD.
 
@@ -368,8 +312,8 @@ def fit_ccc_cp(
     Returns
     -------
     dict[str, Any]
-        The fit, with keys ``tensor``, ``filtered_lr_pairs``, ``cp_weights``,
-        ``cp_factors``, ``r2x_cp``, and ``diagnostics`` (see `fit_cp`).
+        The fit, with keys ``tensor``, ``filtered_lr_pairs``, ``cpd_weights``,
+        ``cpd_factors``, ``r2x_cpd``, and ``diagnostics`` (see `fit_cpd`).
     """
     tensor, filtered_lr_pairs = calculate_interaction_tensor(
         adata,
@@ -378,21 +322,21 @@ def fit_ccc_cp(
         communication_score=communication_score,
         hill_k=hill_k,
     )
-    cp_weights, cp_factors, r2x_cp, diagnostics = fit_cp(
+    cpd_weights, cpd_factors, r2x_cpd, diagnostics = fit_cpd(
         tensor,
-        cp_rank,
-        n_iter_max=cp_n_iter_max,
-        tol=cp_tol,
+        cpd_rank,
+        n_iter_max=cpd_n_iter_max,
+        tol=cpd_tol,
         random_state=random_state,
-        device=cp_device,
-        dtype=cp_dtype,
+        device=cpd_device,
+        dtype=cpd_dtype,
     )
     return {
         "tensor": tensor,
         "filtered_lr_pairs": filtered_lr_pairs,
-        "cp_weights": cp_weights,
-        "cp_factors": cp_factors,
-        "r2x_cp": r2x_cp,
+        "cpd_weights": cpd_weights,
+        "cpd_factors": cpd_factors,
+        "r2x_cpd": r2x_cpd,
         "diagnostics": diagnostics,
     }
 
@@ -527,18 +471,18 @@ def calculate_interaction_tensor(
     )
 
 
-def fit_cp(
+def fit_cpd(
     tensor: np.ndarray,
     rank: int,
     n_iter_max: int,
     tol: float,
     random_state: int | None = None,
     device: str | None = None,
-    dtype: str = CP_DTYPE,
+    dtype: str = CPD_DTYPE,
 ) -> tuple[np.ndarray, Factors, float, dict[str, Any]]:
     """Decompose a communication tensor by CPD at one rank.
 
-    CPD is fit with `CP_FIT_OPTIONS`, and the factors are then standardized
+    CPD is fit with `CPD_FIT_OPTIONS`, and the factors are then standardized
     by `standardize_cc_pf2`.
 
     Parameters
@@ -547,7 +491,7 @@ def fit_cp(
         The communication tensor.
     rank : int
         Number of components. It cannot exceed the smallest mode of `tensor`
-        (see `validate_cp_rank`).
+        (see `validate_cpd_rank`).
     n_iter_max : int
         Maximum iterations.
     tol : float
@@ -573,8 +517,8 @@ def fit_cp(
         ``MaxModesCollinear`` and ``WorstPairCanceling`` (see
         `rank_selection.cpd_component_collinearity`).
     """
-    validate_cp_rank(rank, tensor.shape)
-    weights, factors = fit_cp_on_device(
+    validate_cpd_rank(rank, tensor.shape)
+    weights, factors = fit_cpd_on_device(
         tensor,
         rank,
         device,
@@ -582,7 +526,7 @@ def fit_cp(
         n_iter_max=n_iter_max,
         tol=tol,
         random_state=random_state,
-        **CP_FIT_OPTIONS,
+        **CPD_FIT_OPTIONS,
     )
     diagnostics = _cpd_diagnostics(weights, factors, rank)
     r2x = calculate_r2x(weights, factors, tensor)
@@ -593,7 +537,7 @@ def fit_cp(
 def _cpd_diagnostics(
     weights: np.ndarray, factors: Factors, rank: int
 ) -> dict[str, Any]:
-    """CP fit collinearity at the fixed rank.
+    """CPD fit collinearity at the fixed rank.
 
     Lets a wide replicate spread traceable to a degenerate fit be told apart
     from genuine component instability.
@@ -651,152 +595,22 @@ def standardize_cc_pf2(
     tuple[np.ndarray, list[np.ndarray]]
         The standardized weights and factors.
     """
-    # Order components by condition variance
-    gini = np.var(factors[0], axis=0) / np.mean(factors[0], axis=0)
-    gini_idx = np.argsort(gini)
-    factors = [f[:, gini_idx] for f in factors]
+    # Order components by condition variance-to-mean ratio (index of dispersion)
+    means = np.mean(factors[0], axis=0)
+    dispersion = np.divide(
+        np.var(factors[0], axis=0),
+        means,
+        out=np.full(means.shape, np.inf, dtype=float),
+        where=means != 0,
+    )
+    order = np.argsort(dispersion)
+    factors = [f[:, order] for f in factors]
     if weights is not None:
-        weights = weights[gini_idx]
+        weights = weights[order]
 
     weights, factors = cp_flip_sign(cp_normalize((weights, factors)), mode=1)
 
     return weights, factors
-
-
-def calc_communication_score_pseudobulk(
-    pseudobulk_matrices_df: list[pd.DataFrame],
-    gene_names: list[str] | None = None,
-    lr_pairs: pd.DataFrame | None = None,
-    complex_sep: str | None = "&",
-    complex_agg_method: str = "min",
-    verbose: bool = False,
-) -> tuple[np.ndarray, pd.DataFrame]:
-    """Score ligand–receptor communication between pseudobulk cell groups.
-
-    Parameters
-    ----------
-    pseudobulk_matrices_df : list[pd.DataFrame]
-        List of dataframes of shape (genes, groupby)
-    gene_names : list[str], optional
-        List of gene names corresponding to columns in the matrices
-    lr_pairs : pd.DataFrame, optional
-        DataFrame with 'ligand' and 'receptor' columns
-    complex_sep : str, default="&"
-        Symbol that separates the protein subunits in a multimeric complex
-    complex_agg_method : str, default="min"
-        Method to aggregate expression values for complexes
-    verbose : bool, default=False
-        Print verbose output
-
-    Returns
-    -------
-    np.ndarray
-        4D interaction tensor of shape (conditions, sender, receiver, n_lr_pairs)
-    pd.DataFrame
-        The filtered ligand–receptor pairs that correspond to the tensor's last dimension.
-    """
-    if lr_pairs is None:
-        lr_pairs = import_ligand_receptor_pairs()
-
-    if gene_names is None:
-        gene_names = [f"gene_{i}" for i in range(pseudobulk_matrices_df[0].shape[1])]
-
-    # Rename columns to match Cell2Cell convention
-    if "ligand" in lr_pairs.columns and "receptor" in lr_pairs.columns:
-        lr_pairs_renamed = lr_pairs.rename(columns={"ligand": "A", "receptor": "B"})
-        interaction_columns = ("A", "B")
-    else:
-        lr_pairs_renamed = lr_pairs
-        interaction_columns = ("A", "B")
-
-    # Generate expression values for protein complexes in PPI data
-    if complex_sep is not None:
-        if verbose:
-            print("Getting expression values for protein complexes")
-        _, _, _, _, complexes = get_genes_from_complexes(
-            ppi_data=lr_pairs_renamed,
-            complex_sep=complex_sep,
-            interaction_columns=interaction_columns,
-        )
-        mod_rnaseq_matrices = [
-            add_complexes_to_expression(
-                rnaseq, complexes, agg_method=complex_agg_method
-            )
-            for rnaseq in pseudobulk_matrices_df
-        ]
-    else:
-        mod_rnaseq_matrices = [df.copy() for df in pseudobulk_matrices_df]
-
-    tensors, _, _, ppi_names, _ = build_context_ccc_tensor(
-        rnaseq_matrices=mod_rnaseq_matrices,
-        ppi_data=lr_pairs_renamed,
-        how="inner",
-        communication_score="expression_product",
-        complex_sep=complex_sep,
-        upper_letter_comparison=True,
-        interaction_columns=interaction_columns,
-        group_ppi_by=None,
-        group_ppi_method="gmean",
-        verbose=verbose,
-    )
-
-    # Only keep ppi_names to match the pairs used in the tensor in the interaction symbol column of the lr_pairs DataFrame
-    lr_pair_names = (
-        lr_pairs["ligand"].astype(str) + "^" + lr_pairs["receptor"].astype(str)
-    )
-    filtered_lr_pairs = lr_pairs[lr_pair_names.isin(ppi_names)].reset_index(drop=True)
-
-    # Convert to numpy and transpose to expected format
-    # From: (context, ppi_idx, sender, receiver)
-    # To:   (context, sender, receiver, ppi_idx)
-    interaction_tensor = np.array(tensors)
-    interaction_tensor = np.transpose(interaction_tensor, (0, 2, 3, 1))
-
-    return interaction_tensor, filtered_lr_pairs
-
-
-def pseudobulk_cp_decomposition(
-    interaction_tensors: np.ndarray,
-    cp_rank: int,
-    n_iter_max: int,
-    tol: float | None = None,
-    random_state: int | None = None,
-) -> tuple[np.ndarray, list[np.ndarray], float]:
-    """Decompose a pseudobulk communication tensor by CPD.
-
-    Parameters
-    ----------
-    interaction_tensors : np.ndarray
-        The interaction tensors to decompose.
-    cp_rank : int
-        The rank for the CP decomposition.
-    n_iter_max : int
-        The maximum number of iterations for the decomposition.
-    tol: float | None
-        Tolerance for convergence.
-    random_state : int | None
-        Random seed for reproducibility.
-    Returns
-    -------
-    tuple[np.ndarray, list[np.ndarray], float]
-        A tuple containing the CP weights, CP factors, and the R2X value.
-    """
-    # CP decomposition
-    cp_weights, cp_factors = parafac(
-        interaction_tensors,
-        cp_rank,
-        n_iter_max=n_iter_max,
-        tol=tol,
-        init="svd",  # Use SVD initialization
-        svd="randomized_svd",
-        normalize_factors=True,
-        random_state=random_state,
-    )
-
-    # Calculate R2X for the CP decomposition of the interaction tensor
-    r2x = calculate_r2x(cp_weights, cp_factors, interaction_tensors)
-
-    return cp_weights, cp_factors, r2x
 
 
 def save_ccc_rise_results(
@@ -819,59 +633,3 @@ def save_ccc_rise_results(
     X.uns["weights"] = weights  # Component weights
 
     return X
-
-
-def add_complexes_to_expression(rnaseq_data, complexes, agg_method="min"):
-    """Add a row for each multimeric complex to a gene expression matrix.
-
-    A complex's expression combines its subunits by `agg_method`. A complex
-    with any subunit missing from the matrix gets zero expression.
-
-    Parameters
-    ----------
-    rnaseq_data : pandas.DataFrame
-        Gene expression data for RNA-seq experiment. Columns are
-        cell-types/tissues/samples and rows are genes.
-
-    complexes : dict
-        Dictionary where keys are the complex names in the list of PPIs, while
-        values are list of subunits for the respective complex names.
-
-    agg_method : str, default='min'
-        Method to aggregate the expression value of multiple genes in a
-        complex.
-
-        - 'min' : Minimum expression value among all genes.
-        - 'mean' : Average expression value among all genes.
-        - 'gmean' : Geometric mean expression value among all genes.
-
-    Returns
-    -------
-    tmp_rna : pandas.DataFrame
-        A copy of `rnaseq_data` with one added row per complex.
-    """
-    tmp_rna = rnaseq_data.copy()
-    for k, v in complexes.items():
-        if isinstance(v, set):
-            v = list(v)
-        elif isinstance(v, list):
-            pass  # No need to convert, already a list
-        else:
-            raise TypeError(
-                "Values in the `complexes`dictionary must be sets or lists."
-            )
-        if all(g in tmp_rna.index for g in v):
-            df = tmp_rna.loc[v, :]
-            if agg_method == "min":
-                tmp_rna.loc[k] = df.min().values.tolist()
-            elif agg_method == "mean":
-                tmp_rna.loc[k] = df.mean().values.tolist()
-            elif agg_method == "gmean":
-                tmp_rna.loc[k] = df.apply(
-                    lambda x: np.exp(np.mean(np.log(x)))
-                ).values.tolist()
-            else:
-                raise ValueError(f"{agg_method} is not a valid agg_method")
-        else:
-            tmp_rna.loc[k] = [0] * tmp_rna.shape[1]
-    return tmp_rna

@@ -14,26 +14,26 @@ import pytest
 from tensorly.cp_tensor import cp_to_tensor
 from tensorly.decomposition import parafac
 
-from cccrise.ccc_rise import CP_FIT_OPTIONS
+from cccrise.ccc_rise import CPD_FIT_OPTIONS
 from cccrise.rank_selection import (
     calculate_r2x,
-    cp_backend,
-    cp_imputation_sweep,
+    cpd_backend,
     cpd_component_collinearity,
+    cpd_imputation_sweep,
     distinct_minima,
-    fit_cp_on_device,
-    masked_cp_reconstruction,
+    fit_cpd_on_device,
+    masked_cpd_reconstruction,
     max_mode_cosines,
     save_rank_sweep,
 )
 
-IMPUTATION_FIT: dict[str, Any] = {**CP_FIT_OPTIONS, "n_iter_max": 500, "tol": 1e-10}
+IMPUTATION_FIT: dict[str, Any] = {**CPD_FIT_OPTIONS, "n_iter_max": 500, "tol": 1e-10}
 
 
-def _simulate_cp_tensor(
+def _simulate_cpd_tensor(
     shape: tuple[int, ...], rank: int, noise_std: float = 0.05, random_state: int = 0
 ) -> np.ndarray:
-    """Simulate a plain CP tensor of a known true rank, plus noise."""
+    """Simulate a plain CPD tensor of a known true rank, plus noise."""
     rng = np.random.default_rng(random_state)
     factors = [rng.normal(size=(dim, rank)) for dim in shape]
     tensor = cp_to_tensor((np.ones(rank), factors))
@@ -41,15 +41,15 @@ def _simulate_cp_tensor(
     return tensor
 
 
-def _cp_fit(tensor: np.ndarray, rank: int, n_iter_max: int = 2000, tol: float = 1e-12):
-    """Fit CP with the production options, from one seeded start."""
+def _cpd_fit(tensor: np.ndarray, rank: int, n_iter_max: int = 2000, tol: float = 1e-12):
+    """Fit CPD with the production options, from one seeded start."""
     weights, factors = parafac(
         tensor,
         rank=rank,
         n_iter_max=n_iter_max,
         tol=tol,
         random_state=0,
-        **CP_FIT_OPTIONS,
+        **CPD_FIT_OPTIONS,
     )
     return weights, factors, calculate_r2x(weights, factors, tensor)
 
@@ -92,8 +92,8 @@ def test_cpd_component_collinearity_rank_below_two_is_trivial():
 
 
 def test_calculate_r2x_matches_the_reconstruction():
-    tensor = _simulate_cp_tensor((5, 6, 6, 9), rank=2, noise_std=0.5, random_state=4)
-    weights, factors, r2x = _cp_fit(tensor, 2, n_iter_max=100, tol=1e-8)
+    tensor = _simulate_cpd_tensor((5, 6, 6, 9), rank=2, noise_std=0.5, random_state=4)
+    weights, factors, r2x = _cpd_fit(tensor, 2, n_iter_max=100, tol=1e-8)
     residual = tensor - cp_to_tensor((weights, factors))
     assert r2x == pytest.approx(1 - np.sum(residual**2) / np.sum(tensor**2), abs=1e-10)
 
@@ -159,18 +159,18 @@ def test_distinct_minima_ties_have_no_fmax():
 # =============================================================================
 
 
-def test_cp_backend_picks_the_device():
-    assert cp_backend("cpu") == "numpy"
+def test_cpd_backend_picks_the_device():
+    assert cpd_backend("cpu") == "numpy"
     with pytest.raises(ValueError, match="device"):
-        cp_backend("tpu")
+        cpd_backend("tpu")
 
 
 def test_float32_and_float64_fits_agree():
     from cccrise.validation.stability import per_component_fms
 
-    tensor = _simulate_cp_tensor((8, 9, 9, 20), rank=3, random_state=7)
+    tensor = _simulate_cpd_tensor((8, 9, 9, 20), rank=3, random_state=7)
     fits = {
-        dtype: fit_cp_on_device(
+        dtype: fit_cpd_on_device(
             tensor, 3, "cpu", dtype, random_state=0, **IMPUTATION_FIT
         )
         for dtype in ("float32", "float64")
@@ -187,46 +187,32 @@ def test_float32_and_float64_fits_agree():
 # =============================================================================
 
 
-def test_masked_cp_reconstruction_imputes_a_low_rank_tensor():
+def test_masked_cpd_reconstruction_imputes_a_low_rank_tensor():
     """Held-out entries of a noise-free low-rank tensor are recovered, and the
     values at those entries never reach the fit."""
-    tensor = _simulate_cp_tensor((8, 9, 9, 20), rank=3, noise_std=0.0, random_state=1)
+    tensor = _simulate_cpd_tensor((8, 9, 9, 20), rank=3, noise_std=0.0, random_state=1)
     observed = np.random.default_rng(0).uniform(size=tensor.shape) > 0.2
-    recon = masked_cp_reconstruction(tensor, observed, 3, **IMPUTATION_FIT)
+    recon = masked_cpd_reconstruction(tensor, observed, 3, **IMPUTATION_FIT)
     np.testing.assert_allclose(recon[~observed], tensor[~observed], atol=1e-4)
 
     corrupted = np.where(observed, tensor, 1e3)
     np.testing.assert_allclose(
-        masked_cp_reconstruction(corrupted, observed, 3, **IMPUTATION_FIT), recon
+        masked_cpd_reconstruction(corrupted, observed, 3, **IMPUTATION_FIT), recon
     )
 
 
-def test_cp_imputation_peaks_at_the_true_rank():
+def test_cpd_imputation_peaks_at_the_true_rank():
     true_rank = 3
-    tensor = _simulate_cp_tensor(
+    tensor = _simulate_cpd_tensor(
         (10, 12, 12, 30), rank=true_rank, noise_std=1.0, random_state=5
     )
-    df = cp_imputation_sweep(
+    df = cpd_imputation_sweep(
         tensor, [1, 2, 3, 6], n_repeats=2, n_folds=5, l2_reg=0.1, **IMPUTATION_FIT
     )
     assert len(df) == 2 * 4 and set(df["Repeat"]) == {0, 1}
     r2x = df.groupby("Rank")["ImputationR2X"]
     assert r2x.mean().idxmax() == true_rank
     assert (r2x.std() < 0.01).all()
-
-
-def test_ridge_comparison_matches_a_weak_ridge_to_the_unregularized_fit():
-    from cccrise.runners.run_cpd_rank import ridge_comparison
-
-    tensor = _simulate_cp_tensor((8, 9, 9, 20), rank=3, random_state=2)
-    df, fits = ridge_comparison(tensor, [2, 3], 1e-3, device="cpu", **IMPUTATION_FIT)
-    assert len(fits[3]) == 2
-    assert df.groupby("Rank").size().to_dict() == {2: 2, 3: 3}
-    at_true_rank = df[df["Rank"] == 3]
-    assert (at_true_rank["RidgeComponentFMS"] > 0.99).all()
-    np.testing.assert_allclose(
-        at_true_rank["RidgeFitR2X"], at_true_rank["NoRidgeFitR2X"], atol=1e-3
-    )
 
 
 #: Canonical-fit provenance `_run_cpd_rank` stands in for the factors sidecar.
@@ -239,12 +225,11 @@ CANONICAL_PROVENANCE: dict[str, Any] = {
     "lr_pairs_annotated": 36,
     "r2x_pf2": 0.1,
 }
-CORE_COMPARISON = {"CoreFitR2X": 0.5, "CoreFMS": 1.0, "CoreRidgeFMS": 0.99}
 
 
 def _run_cpd_rank(tensor: np.ndarray, output_path, **kwargs):
     """`run_cpd_rank_selection` on `tensor` in place of the canonical ALAD
-    tensor, with the canonical fit's provenance and core comparison stubbed."""
+    tensor, with the canonical fit's provenance stubbed."""
     from dataclasses import replace
     from unittest.mock import patch
 
@@ -252,16 +237,15 @@ def _run_cpd_rank(tensor: np.ndarray, output_path, **kwargs):
     from cccrise.runners.datasets import DATASETS
 
     with (
-        patch.object(runner, "canonical_tensor", return_value=(tensor, None)),
+        patch.object(runner, "canonical_tensor", return_value=tensor),
         patch.object(runner, "read_metadata", return_value=CANONICAL_PROVENANCE),
-        patch.object(runner, "core_comparison", return_value=CORE_COMPARISON),
         # DATASETS["alad"] points at the real (private, multi-GB) BAL
         # source file, which isn't present in CI; only the mocked tensor
         # above should matter here, so stub out the hash of that file.
         patch("cccrise.runners._cli.sha256_file", return_value="0" * 64),
     ):
         # CPU: the GPU extra (CuPy) isn't installed in CI.
-        kwargs.setdefault("cp_device", "cpu")
+        kwargs.setdefault("cpd_device", "cpu")
         return runner.run_cpd_rank_selection(
             replace(DATASETS["alad"], backend=None), output_path=output_path, **kwargs
         )
@@ -269,17 +253,16 @@ def _run_cpd_rank(tensor: np.ndarray, output_path, **kwargs):
 
 def _run_start_sweep(tmp_path, true_rank: int = 3):
     """`_run_cpd_rank` over ranks 1-4 from three seeded starts (seeds 7-9),
-    without imputation or the ridge comparison."""
-    tensor = _simulate_cp_tensor((24, 10, 10, 36), rank=true_rank, random_state=22)
+    without imputation."""
+    tensor = _simulate_cpd_tensor((24, 10, 10, 36), rank=true_rank, random_state=22)
     return _run_cpd_rank(
         tensor,
         tmp_path / "cpd.parquet",
         ranks=[1, 2, 3, 4],
         n_starts=3,
-        cp_n_iter_max=2000,
-        cp_tol=1e-12,
+        cpd_n_iter_max=2000,
+        cpd_tol=1e-12,
         imputation_repeats=0,
-        compare_ridge=False,
         random_state=7,
     )
 
@@ -293,7 +276,7 @@ def test_runner_fits_every_rank_from_seeded_starts(tmp_path):
     assert df.loc[df["Rank"] == 1, "MaxCosA"].isna().all()
     assert df.loc[df["Rank"] > 1, [f"MaxCos{m}" for m in "ABCD"]].notna().all().all()
     text = sidecar.read_text()
-    for field in ("n_starts: 3", "cp_dtype: float32", "cp_backend: numpy"):
+    for field in ("n_starts: 3", "cpd_dtype: float32", "cpd_backend: numpy"):
         assert field in text
     assert "compress" not in text
 
@@ -318,16 +301,15 @@ def test_runner_writes_per_split_imputation(tmp_path, monkeypatch):
     import cccrise.runners.run_cpd_rank as runner
 
     monkeypatch.setitem(runner.IMPUTATION_OPTIONS, "n_folds", 3)
-    tensor = _simulate_cp_tensor((8, 6, 6, 12), rank=2, noise_std=0.3, random_state=3)
+    tensor = _simulate_cpd_tensor((8, 6, 6, 12), rank=2, noise_std=0.3, random_state=3)
     _df, out, sidecar = _run_cpd_rank(
         tensor,
         tmp_path / "cpd.parquet",
         ranks=[1, 2, 3],
-        cp_n_iter_max=200,
-        cp_tol=1e-8,
+        cpd_n_iter_max=200,
+        cpd_tol=1e-8,
         n_starts=1,
         imputation_repeats=2,
-        compare_ridge=False,
     )
     from cccrise.runners.datasets import DATASETS
     from cccrise.runners.provenance import sidecar_path
@@ -338,30 +320,6 @@ def test_runner_writes_per_split_imputation(tmp_path, monkeypatch):
     assert imputation.groupby("Rank")["ImputationR2X"].mean().idxmax() == 2
     assert "imputation_repeats: 2" in sidecar.read_text()
     assert sidecar_path(path).exists()
-
-
-def test_runner_ridge_comparison_adds_one_row_per_component(tmp_path):
-    from cccrise.figures.common import per_rank
-    from cccrise.runners.datasets import DATASETS
-
-    tensor = _simulate_cp_tensor((8, 6, 6, 12), rank=2, noise_std=0.3, random_state=3)
-    _df, out, sidecar = _run_cpd_rank(
-        tensor,
-        tmp_path / "cpd.parquet",
-        ranks=[1, 2, 3],
-        n_starts=1,
-        cp_n_iter_max=200,
-        cp_tol=1e-8,
-        imputation_repeats=0,
-    )
-    ridge = pd.read_parquet(out.with_name(DATASETS["alad"].cpd_ridge_filename()))
-    assert ridge.groupby("Rank").size().to_dict() == {1: 1, 2: 2, 3: 3}
-    assert list(per_rank(ridge)["Rank"]) == [1, 2, 3]
-    assert ridge["RidgeComponentFMS"].between(0.0, 1.0 + 1e-9).all()
-    # The canonical core fit is compared at its own rank only.
-    core_rows = ridge[list(CORE_COMPARISON)].notna().all(axis=1)
-    assert set(ridge.loc[core_rows, "Rank"]) == {2}
-    assert "compare_ridge: true" in sidecar.read_text()
 
 
 def test_saved_sweep_keeps_its_rise_rank_start_fms_and_attrs(tmp_path):

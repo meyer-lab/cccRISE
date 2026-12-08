@@ -15,7 +15,7 @@ from functools import cache
 import numpy as np
 import pandas as pd
 
-from ... import covariation
+from ...validation import covariation
 from .. import common, style
 from ._common import METHOD_COLORS, cohort_bar, load
 from ._data import LABELLINGS

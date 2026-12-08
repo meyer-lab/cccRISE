@@ -1,7 +1,6 @@
 """Plot style of the explorer app's plots: sizes and colors of the paper's figures,
-copied here so the explorer app's plots keeps its own and the paper's figures can change
-separately. Colors reference the explorer's scheme (`cccrise/app/colors.py`)
-but are defined independently."""
+copied here so the explorer app's plots keep their own and the paper's figures can change
+separately."""
 
 import seaborn as sns
 from matplotlib.colors import to_hex
@@ -128,3 +127,24 @@ CONDITION_STRIPS = {
         ),
     },
 }
+
+# Explorer categorical palette (Set2 extended with Set3).
+TEAL, ORANGE, BLUE, PINK, GREEN, YELLOW, TAN, _ = (
+    to_hex(c) for c in sns.color_palette("Set2")
+)
+LIGHT_GREY = "#dddddd"
+
+SENDER = ORANGE
+RECEIVER = BLUE
+HIGHLIGHT = TEAL
+MUTED = LIGHT_GREY
+
+# Set2 without its grey, which is reserved for "none"/"neither" categories.
+_EXPLORER_CATEGORICAL = [TEAL, ORANGE, BLUE, PINK, GREEN, YELLOW, TAN] + [
+    to_hex(c) for c in sns.color_palette("Set3")
+]
+
+
+def categorical_colors(n: int) -> list[str]:
+    """`n` categorical colors, repeating only past the Set2 + Set3 pool."""
+    return [_EXPLORER_CATEGORICAL[i % len(_EXPLORER_CATEGORICAL)] for i in range(n)]

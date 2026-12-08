@@ -22,28 +22,27 @@ from .anova import (
 )
 from .ccc_rise import run_ccc_rise_workflow
 from .factors import (
-    ALAD_FACTORS_PATH,
-    clean_memory,
     factors_to_xarray,
     load_factors_netcdf,
     load_factors_to_anndata,
     save_factors_netcdf,
 )
-from .tensor import run_pseudobulk_workflow
+from .import_data import import_ligand_receptor_pairs, prepare_dataset
+from .utils import clean_memory
 
 __all__ = [
-    "ALAD_FACTORS_PATH",
     "adjust_pvalues",
     "anova_component_associations",
     "clean_memory",
     "factors_to_xarray",
+    "import_ligand_receptor_pairs",
     "load_factors_netcdf",
     "load_factors_to_anndata",
     "prepare_anova_inputs",
+    "prepare_dataset",
     "prepare_group_labels",
     "run_ccc_rise_workflow",
     "run_multiple_factors_anova",
-    "run_pseudobulk_workflow",
     "run_saved_factors_anova",
     "save_factors_netcdf",
 ]

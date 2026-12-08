@@ -98,8 +98,8 @@ def staccato(
 
     Comparing against cccRISE
     ---------------------------
-    STACCato is Tucker, not CP: its four factor matrices don't share a rank
-    and aren't tied together component-by-component the way cccRISE's CP
+    STACCato is Tucker, not CPD: its four factor matrices don't share a rank
+    and aren't tied together component-by-component the way cccRISE's CPD
     factors are. Figure 5 therefore compares its LR pair factor's columns
     (``W2``) with cccRISE's LR pair loadings (cos^2 and span containment,
     ``scores.containment``), and gives each LR column sample, sender and

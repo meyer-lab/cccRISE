@@ -66,7 +66,7 @@ def draw(
     rel_cutoff: float = REL_CUTOFF,
     forced_labels: dict[int, tuple[str, ...]] | None = None,
 ):
-    """`dataset`'s CP factor matrices on `axs` (one per mode), conditions
+    """`dataset`'s CPD factor matrices on `axs` (one per mode), conditions
     grouped by their `groups` (obs indexed by condition) under `strips`
     (`common.condition_strips`), the eigenstate axes ticked at
     `eigenstate_ticks` and the `top_lr_fraction` of LR pairs shown, those at

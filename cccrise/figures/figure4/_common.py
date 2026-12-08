@@ -1,5 +1,5 @@
 """The dataset Figure 4 and its supplements draw -- the IBDverse terminal
-ileum cohort (the registry's `ibd` entry: RISE 60 / CP 6, mesenchymal lineage
+ileum cohort (the registry's `ibd` entry: RISE 60 / CPD 6, mesenchymal lineage
 excluded, at most 2,000 cells per biopsy) -- the `cccrise-cohort` tables that
 summarize its biopsies and cell types, the `cccrise-ibd-programs` tables
 behind the program panels, the inflammation-status associations tested
@@ -64,8 +64,6 @@ MAP_GROUPS = {
     "EC": common.style.CATEGORICAL[0],
     "Tuft": common.style.CATEGORICAL[2],
 }
-#: The inflammatory programs' colors, off the status and baseline colors
-PROGRAM_COLORS = {1: common.style.CATEGORICAL[4], 5: common.style.CATEGORICAL[5]}
 #: The hormone programs' colors in line plots
 HORMONE_COLORS = {3: common.style.COLORS["up"], 4: common.style.COLORS["emphasis"]}
 #: Per-biopsy shares are over biopsies with at least this many classified cells
@@ -134,7 +132,7 @@ def map_group(group: pd.Series) -> pd.Series:
 @cache
 def samples() -> pd.DataFrame:
     """One row per biopsy, in the fit's condition order: its sample-level
-    metadata, cell count, read depth, and raw and read-depth-corrected CP
+    metadata, cell count, read depth, and raw and read-depth-corrected CPD
     loadings (`run_cohort.sample_table`)."""
     return _load("cohort_samples")
 
@@ -151,7 +149,7 @@ def factors() -> xr.Dataset:
 
 
 def corrected_loadings(factor: str) -> pd.DataFrame:
-    """Condition factor `factor` (`cp_A` or `pf2_A`), read-depth corrected
+    """Condition factor `factor` (`cpd_A` or `pf2_A`), read-depth corrected
     as the ANOVA tests it (`utils.correct_by_read_depth`), one row per
     biopsy in `samples` order and one column per component (1-indexed)."""
     A = factors()[factor]
@@ -170,9 +168,9 @@ def condition_adata(values: pd.DataFrame | np.ndarray) -> anndata.AnnData:
 
 
 @cache
-def association_table(factor: str = "cp_A") -> pd.DataFrame:
+def association_table(factor: str = "cpd_A") -> pd.DataFrame:
     """One-way ANOVA of every component's read-depth-corrected `factor`
-    loading (`cp_A` or `pf2_A`) against every association, FDR-corrected
+    loading (`cpd_A` or `pf2_A`) against every association, FDR-corrected
     across all associations and components, as `figure3._common` tests ALAD's."""
     return run_multiple_factors_anova(
         condition_adata(corrected_loadings(factor)),

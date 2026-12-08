@@ -2,7 +2,7 @@
 
 The sizes and colors copy the paper's figure style, so that the tutorial and
 the paper can change separately. Colors follow the Explorer's scheme
-(`cccrise/app/colors.py`) but are defined independently.
+(`cccrise/app/style.py`) but are defined independently.
 """
 
 import matplotlib.pyplot as plt

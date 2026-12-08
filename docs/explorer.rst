@@ -6,9 +6,9 @@ The CCC-RISE Explorer is a Shiny app for browsing CCC-RISE fits. By default, it 
 Running the Explorer
 --------------------
 
-Install cccRISE, which includes ``shiny``, and launch the app::
+Install cccRISE with its ``explorer`` extra (which includes ``shiny``) and launch the app::
 
-    pip install git+https://github.com/meyer-lab/cccRISE.git@main
+    pip install "cccrise[explorer] @ git+https://github.com/meyer-lab/cccRISE.git@main"
     cccrise-explorer
 
 Then open http://127.0.0.1:8000 in a browser. Use ``--port`` to serve on another port, or ``--host 0.0.0.0`` to serve to other machines on your network. The first time you select a dataset, the app takes a few seconds to load its per-cell tables.
@@ -50,14 +50,14 @@ A datasets config file describes your fit. Download the example config, :downloa
 1. Fit CCC-RISE as in the :doc:`tutorial`. Save the rank selection sweeps, the prepared cells, and the fit::
 
        save_rank_sweep("results/rise_rank.parquet", rise_sweep)
-       save_rank_sweep("results/cpd_rank.parquet", cp_sweep, rise_rank=rise_rank, start_fms=start_fms)
+       save_rank_sweep("results/cpd_rank.parquet", cpd_sweep, rise_rank=rise_rank, start_fms=start_fms)
 
        adata = prepare_dataset(adata, condition_name="sample", ...)
        adata.write_h5ad("results/my_cohort.h5ad")
-       fit = run_ccc_rise_workflow(adata, ..., condition_column="sample", doEmbedding=True)
+       fit = run_ccc_rise_workflow(adata, ..., condition_column="sample", do_embedding=True)
        save_ccc_rise_fit("results/my_cohort_factors.nc", adata, fit, "sample")
 
-   The ``.h5ad`` must hold exactly the cells, genes, and pre-processing that the fit used. ``doEmbedding=True`` stores the PaCMAP embedding drawn by the Component Explorer tab. The rank selection sweeps must be named in the config (``rise_rank_file`` and ``cpd_rank_file``) to show them on the Rank Selection tab.
+   The ``.h5ad`` must hold exactly the cells, genes, and pre-processing that the fit used. ``do_embedding=True`` stores the PaCMAP embedding drawn by the Component Explorer tab. The rank selection sweeps must be named in the config (``rise_rank_file`` and ``cpd_rank_file``) to show them on the Rank Selection tab.
 
 2. Build the per-cell tables that the app reads. Do this once per fit. The app does not need the ``.h5ad`` afterward::
 
@@ -79,7 +79,7 @@ Using the Explorer
 The sidebar selects the **Dataset** and the **CPD Component** shown by every per-component view. The tabs follow the steps of the tutorial:
 
 - **Rank Selection**: the RISE bi-cross-validation (BiCV) and CPD rank sweeps.
-- **RISE Factors**: the RISE condition, eigen-state, and gene factors.
+- **RISE Factors**: the RISE condition and gene factors.
 - **CPD Factors**: the condition, sender, receiver, and ligand–receptor (LR) pair factors.
 - **Component Explorer**: views for interpreting the communication program of one component.
 - **Summary Tables**: sortable tables of the mean sender and receiver weight of each cell type, and of the LR pairs ranked by loading.

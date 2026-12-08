@@ -22,9 +22,7 @@ import yaml
 from cccrise.app import style
 from cccrise.ccc_rise import add_cell_embeddings
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
-from cccrise.import_data import import_alad
 from cccrise.rank_selection import distinct_minima
-from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
 from cccrise.utils import correct_by_read_depth
 
 #: Where downloaded results files are cached.
@@ -229,7 +227,7 @@ class DatasetSpec:
         return list(dict.fromkeys(c for c in columns if c is not None))
 
 
-#: Outcome associations tested against every CP component: `name` labels the
+#: Outcome associations tested against every CPD component: `name` labels the
 #: row, `group_column` is the condition-level `obs` column, and the optional
 #: `levels` / `mapping` / `control_label` / `other_label` regroup it (see
 #: `anova.prepare_group_labels`).
@@ -336,11 +334,23 @@ IBD_ASSOCIATIONS: list[dict[str, Any]] = [
 ]
 
 
+def _load_paper_alad() -> anndata.AnnData:
+    from cccrise.runners.cohorts import import_alad
+
+    return import_alad()
+
+
+def _load_paper_ibd() -> anndata.AnnData:
+    from cccrise.runners.datasets import DATASETS
+
+    return DATASETS["ibd"].load()
+
+
 PAPER_DATASETS: dict[str, DatasetSpec] = {
     "alad": DatasetSpec(
         key="alad",
         label="ALAD Lung Transplant",
-        raw_loader=import_alad,
+        raw_loader=_load_paper_alad,
         celltype_col="broad_cell_type",
         condition_col="dsco_id",
         group_col="ALADstatus",
@@ -359,7 +369,7 @@ PAPER_DATASETS: dict[str, DatasetSpec] = {
         key="ibd",
         label="IBDverse Crohn's Disease",
         # The capped, mesenchyme-excluded cohort the canonical IBD fit used
-        raw_loader=RUNNER_DATASETS["ibd"].load,
+        raw_loader=_load_paper_ibd,
         celltype_col="broad_cell_type",
         condition_col="sanger_sample_id",
         group_col="inflammation_status",
@@ -488,7 +498,7 @@ def load_dataset(key: str) -> LoadedDataset:
 
 @lru_cache(maxsize=4)
 def load_factors(key: str) -> xr.Dataset:
-    """Load the RISE (`pf2_*`) and CPD (`cp_*`) factor matrices of a dataset."""
+    """Load the RISE (`pf2_*`) and CPD (`cpd_*`) factor matrices of a dataset."""
     return load_factors_netcdf(DATASETS[key].factors_path)
 
 

@@ -45,4 +45,4 @@ excluded_rows:
 rows: 1933
 sha256: 0a4968d6c21d437cea9af4880cbb663927bb5960a0d2748547cb821aa1baa10c
 replaces_sha256: 276adf699edd3b00ca3af2be93e429780de3cdbf381ad8395c4d1776f7e9f68c
-builder: scratchpad/lr_clean/build_v1_clean.py (git-excluded)
+builder: cccrise.import_data.build_ligand_receptor_pairs on the source's interaction and complex tables

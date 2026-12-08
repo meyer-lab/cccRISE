@@ -6,9 +6,9 @@
 # the command that writes it with this repository's code.
 
 shared:
-  cp_device: auto
-  cp_dtype: float32
-  cp_backend: cupy
+  cpd_device: auto
+  cpd_dtype: float32
+  cpd_backend: cupy
 files:
   pb_alad_coarse.nc:
     sha256: 15c9c7946862369e2df539cbfd34ffc1ddb6eb1048a8a6d5d8d8e4c407bfb893
@@ -42,7 +42,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7, 8]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -104,7 +104,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -157,7 +157,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -257,7 +257,7 @@ files:
     pb:
       ranks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
       start_seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
-      cp_fit_options:
+      cpd_fit_options:
         init: svd
         svd: randomized_svd
         normalize_factors: true
@@ -662,7 +662,8 @@ files:
     generated: '2026-11-19T10:45:25+00:00'
   tc2c_ibd_fine.nc:
     sha256: 20a6d7cc29d455e88fd197035eda9bd6f4124b6a6a7d954f661f022b5775e923
-    command: uv run cccrise-comparators
+    command: uv run cccrise-comparators --dataset ibd --labellings fine --methods tc2c --tc2c-block-rows
+      8
     dataset: ibd
     dataset_label: IBDverse Crohn's Disease Terminal Ileum (<= 2000 cells per condition, seed
       0)
@@ -757,9 +758,6 @@ files:
       tol: 1.0e-12
       device: null
       dtype: float32
-      scratch_workaround: 'masked fits by scratchpad/comparators_ibd/lean_masked_tc2c.py:
-        tensorly''s non_negative_parafac with its fill-in, MTTKRP and error built in sample-row
-        blocks (same values; different summation order), because tensorly''s own does not
-        fit in 24 GB on this tensor'
+      block_rows: 8
     git_sha: 9c938632496251cd077bc8032f480d2164461584
     generated: '2026-11-19T21:34:39+00:00'

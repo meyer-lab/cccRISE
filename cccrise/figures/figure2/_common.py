@@ -1,5 +1,5 @@
 """The granularity component shared by Figure 2's panels and its cmp. 5
-supplements: the CP component that splits a cell type into sender and
+supplements: the CPD component that splits a cell type into sender and
 receiver subpopulations, the label-free sender and receiver groups its
 per-cell weights define, and their gene expression."""
 
@@ -14,7 +14,7 @@ from ...runners.datasets import DATASETS
 from ...validation.nichenet import top_pairs
 from .. import common, style
 
-# The CP component that splits a cell type into sender and receiver
+# The CPD component that splits a cell type into sender and receiver
 # subpopulations
 GRANULARITY_DATASET = "alad"
 GRANULARITY_COMPONENT = 6
@@ -178,7 +178,7 @@ def split_cells(
 
 def top_pair_genes() -> list[str]:
     """Ligand then receptor genes (complexes split) of the component's top LR
-    pairs: those `cp_factor_matrices` labels (NicheNet's relative-loading rule
+    pairs: those `cpd_factor_matrices` labels (NicheNet's relative-loading rule
     over every pair)."""
     adata = common.get_cell_projections(GRANULARITY_DATASET)
     names = pd.Series(np.asarray(adata.uns["lr_pairs"]).astype(str)).str.split("^")

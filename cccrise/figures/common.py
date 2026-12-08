@@ -55,14 +55,12 @@ from ..anova import (
     prepare_group_labels,
 )
 from ..factors import (
-    ALAD_FACTORS_PATH,
     DATA_DIR,
-    LOADED_PATHS,
-    clean_memory,
     load_factors_to_anndata,
+    track_loaded_factors,
 )
-from ..import_data import import_alad
 from ..rank_selection import distinct_minima
+from ..runners.cohorts import import_alad
 from ..runners.datasets import (
     ALAD_PROGRAMS_DIR,
     DATASETS,
@@ -71,9 +69,12 @@ from ..runners.datasets import (
 )
 from ..runners.provenance import read_metadata
 from ..utils import (
+    clean_memory,
     correct_conditions,
 )
 from . import style
+
+ALAD_FACTORS_PATH = DATASETS["alad"].factors_path()
 
 __all__ = [
     "ALAD_FACTORS_PATH",
@@ -124,7 +125,7 @@ def load_runner_output(
         hint = hint or (
             "    uv run cccrise-riserank --dataset <dataset> --ranks 1:51\n"
             "    uv run cccrise-cpdrank  --dataset <dataset>\n"
-            "    uv run cccrise-stability --dataset <dataset> --rise-rank <N> --cp-rank <K>"
+            "    uv run cccrise-stability --dataset <dataset> --rise-rank <N> --cpd-rank <K>"
         )
         raise FileNotFoundError(
             f"{path} not found. Produce it with the matching runner, e.g.\n{hint}"
@@ -157,25 +158,12 @@ def production_fits(sweep: pd.DataFrame) -> pd.DataFrame:
     return sweep[sweep["Start"] == 0]
 
 
-def load_cpd_ridge(dataset: str) -> pd.DataFrame:
-    """`cccrise-cpdrank`'s ridge comparison for `dataset`: one row per (rank,
-    component), with per-rank columns repeated (see `per_rank`)."""
-    return load_runner_output(
-        DATASETS[dataset].cpd_ridge_filename(), RANK_SELECTION_DIR
-    )
-
-
 def load_cpd_imputation(dataset: str) -> pd.DataFrame:
     """`cccrise-cpdrank`'s imputation R2X for `dataset`: one row per (rank,
     fold split)."""
     return load_runner_output(
         DATASETS[dataset].cpd_imputation_filename(), RANK_SELECTION_DIR
     )
-
-
-def per_rank(sweep: pd.DataFrame) -> pd.DataFrame:
-    """One row per rank of a `load_cpd_ridge` table."""
-    return sweep.drop_duplicates("Rank")
 
 
 def selected_ranks(dataset: str) -> tuple[int, int]:
@@ -848,7 +836,8 @@ def genFigure():
     _SOURCE["panel"] = panel or f"figure{figure}"
     if panel is None:  # a panel dropped from the figure leaves no data behind
         shutil.rmtree(_SOURCE["dir"], ignore_errors=True)
-    fig = build_figure(figure, panel)
+    with track_loaded_factors(_SOURCE["inputs"]):
+        fig = build_figure(figure, panel)
     output_dir.mkdir(parents=True, exist_ok=True)
     # No bbox_inches="tight": figures are drawn at their final print size.
     path = output_dir / f"{panel or f'figure{figure}'}.{extension}"
@@ -871,7 +860,7 @@ def _record_figure(figure: str, fig: Figure) -> None:
     record_panel_letters(figure, fig)
     _SOURCE["dir"].mkdir(parents=True, exist_ok=True)
     (_SOURCE["dir"] / SOURCE_INPUTS).write_text(
-        yaml.safe_dump(sorted(str(p) for p in _SOURCE["inputs"] | LOADED_PATHS))
+        yaml.safe_dump(sorted(str(p) for p in _SOURCE["inputs"]))
     )
 
 
@@ -1067,7 +1056,7 @@ def plot_cpd_fit_r2x(
     color: str = style.COLORS["fit"],
     marker: str | None = "o",
 ):
-    """Full-tensor CP fit R2X against CPD rank, from `cccrise-cpdrank`."""
+    """Full-tensor CPD fit R2X against CPD rank, from `cccrise-cpdrank`."""
     ax.plot(sweep["Rank"], sweep["FitR2X"], marker=marker, color=color, label="Fit")
     mark_rank(ax, rank)
     ax.set_xlabel("CPD rank")
@@ -1089,7 +1078,7 @@ def plot_cpd_imputation_r2x(repeats: pd.DataFrame, ax: plt.Axes):
 # Drawn from `cccrise-cpdrank`'s seeded starts: fit R2X across starts, each
 # mode's collinearity, and the distinct minima the starts reach.
 
-CP_MODES = {"A": "Condition", "B": "Sender", "C": "Receiver", "D": "LR pair"}
+CPD_MODES = {"A": "Condition", "B": "Sender", "C": "Receiver", "D": "LR pair"}
 KNEEDLE_EDGE = "#e34948"
 #: Whether a start reaches its rank's most common solution -> color, label
 SOLUTION_COLORS = {True: style.CATEGORICAL[0], False: style.COLORS["muted"]}
@@ -1121,7 +1110,7 @@ def rank_axis(ax: plt.Axes, ranks) -> None:
 
 
 def plot_r2x_starts(ax: plt.Axes, dataset: str, rank: int | None = None) -> None:
-    """`plot_r2x_sweep` of `dataset`'s CP sweep."""
+    """`plot_r2x_sweep` of `dataset`'s CPD sweep."""
     plot_r2x_sweep(ax, load_cpd_rank(dataset), rank)
 
 
@@ -1228,12 +1217,12 @@ def plot_start_boxes(
 def plot_collinearity_medians(
     ax: plt.Axes,
     dataset: str,
-    modes: Sequence[str] = tuple(CP_MODES),
+    modes: Sequence[str] = tuple(CPD_MODES),
     rank: int | None = None,
     part: int | None = None,
     key_rank: bool = True,
 ) -> None:
-    """Per CPD rank and mode in `modes` (`CP_MODES` keys), the largest |cosine|
+    """Per CPD rank and mode in `modes` (`CPD_MODES` keys), the largest |cosine|
     between two components: the median over the seeded starts in an
     interquartile-range band, keyed at the lower right with `rank`'s line if
     `key_rank`. `part` is `source_data`'s."""
@@ -1248,8 +1237,8 @@ def plot_collinearity_medians(
             median,
             by_rank.quantile(0.25),
             by_rank.quantile(0.75),
-            style.CATEGORICAL[list(CP_MODES).index(mode)],
-            CP_MODES[mode],
+            style.CATEGORICAL[list(CPD_MODES).index(mode)],
+            CPD_MODES[mode],
             marker="o",
             markersize=style.MARKER_SIZE,
         )
@@ -1264,7 +1253,7 @@ def plot_collinearity_medians(
 def _collinearity_sweep(
     dataset: str, modes: Sequence[str], part: int | None
 ) -> pd.DataFrame:
-    """`dataset`'s CP sweep from rank 2 (one component has no pair), its
+    """`dataset`'s CPD sweep from rank 2 (one component has no pair), its
     `modes`' collinearity saved as source data: the LR pair mode's apart, as
     panels drawing only it share it with those drawing every mode."""
     sweep = load_cpd_rank(dataset)
@@ -1434,7 +1423,7 @@ def plot_association_effect_sizes(
     emphasis_color: str = style.COLORS["emphasis"],
     muted_color: str = style.COLORS["muted"],
 ) -> None:
-    """Eta-squared per CP component for one association, starred where the
+    """Eta-squared per CPD component for one association, starred where the
     adjusted p is below `SIG_ALPHA`. Significant bars are emphasized, or only
     `highlight_component` when given."""
     rows = table.sort_values("Component")
@@ -1614,8 +1603,6 @@ def _anova_stats(anova_df: pd.DataFrame | None, component: int) -> str:
 # Cell type granularity: eigenstate and per-cell sender/receiver weights
 # =============================================================================
 
-STRONG_CELL_PERCENTILE = 90  # Shiny explorer's default Strength Threshold
-
 
 @functools.cache
 def get_cell_projections(dataset: str) -> anndata.AnnData:
@@ -1629,7 +1616,7 @@ def get_cell_projections(dataset: str) -> anndata.AnnData:
 def plot_component_eigenstate_loadings(
     adata: anndata.AnnData, component: int, ax: plt.Axes, labeled: Sequence[int]
 ) -> None:
-    """A CP component's sender (B) and receiver (C) loading on each RISE
+    """A CPD component's sender (B) and receiver (C) loading on each RISE
     eigenstate, with only the `labeled` eigenstates' ticks labeled."""
     sender, receiver = (np.asarray(adata.uns[k])[:, component - 1] for k in "BC")
     eigenstates = np.arange(1, len(sender) + 1)
@@ -1648,51 +1635,6 @@ def plot_component_eigenstate_loadings(
     ax.legend(loc="upper left")
 
 
-def plot_celltype_scatter(
-    adata: anndata.AnnData,
-    dataset: str,
-    x: np.ndarray,
-    y: np.ndarray,
-    ax: plt.Axes,
-    highlight: Sequence[str] = (),
-    thresholds: bool = True,
-) -> None:
-    """Per-cell `x` vs. `y` colored by cell type, the most abundant types
-    drawn beneath, the `highlight` cell types enlarged on top, and, with
-    `thresholds`, dashed lines at each axis's `STRONG_CELL_PERCENTILE`."""
-    celltypes = adata.obs[DATASETS[dataset].celltype_column].astype(str).to_numpy()
-    colors = style.CELL_TYPE_COLORS[dataset]
-    counts = pd.Series(celltypes).value_counts()
-    order = np.argsort(-counts[celltypes].to_numpy(), kind="stable")
-    ax.scatter(
-        x[order],
-        y[order],
-        c=[colors[c] for c in celltypes[order]],
-        s=style.POINT_SIZE_CELL,
-        linewidths=0,
-        rasterized=True,
-    )
-    for celltype in highlight:
-        is_highlight = celltypes == celltype
-        ax.scatter(
-            x[is_highlight],
-            y[is_highlight],
-            c=colors[celltype],
-            s=style.POINT_SIZE_BACKGROUND,
-            linewidths=0,
-            rasterized=True,
-        )
-    if not thresholds:
-        return
-    for values, line in ((x, ax.axvline), (y, ax.axhline)):
-        line(
-            np.percentile(values, STRONG_CELL_PERCENTILE),
-            color=style.COLORS["reference"],
-            linestyle=style.LINE_STYLE_REFERENCE,
-            linewidth=style.LINE_WIDTH_THIN,
-        )
-
-
 def celltype_handles(dataset: str) -> list[Patch]:
     """Legend handles of `dataset`'s cell type colors."""
     return [
@@ -1702,7 +1644,7 @@ def celltype_handles(dataset: str) -> list[Patch]:
 
 
 # =============================================================================
-# Factor matrix heatmaps (CP: Figure 2; RISE: its factor supplement)
+# Factor matrix heatmaps (CPD: Figure 2; RISE: its factor supplement)
 # =============================================================================
 
 # Row labels overlaid on a factor heatmap: below FONT_SIZE_DENSE so the names

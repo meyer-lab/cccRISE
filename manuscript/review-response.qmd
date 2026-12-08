@@ -148,7 +148,7 @@ Briefly, we now use a bi-cross-validation (BiCV) scheme to select RISE rank and 
 In addition to providing a benchmark for the rank selection, the internal BiCV scheme also provides a more reliable estimate of RISE's performance as it is exposed only to the molecular data and not to the sample labels.
 Further, selecting the decomposition rank based on an external prediction limited the use of our approach to applications where such a prediction was available, which the new rank selection scheme avoids.
 Our response to Reviewer #2 Comment #4 discusses the new rank selection procedure in depth and Reviewer #1 Comment #5 expands upon the limitations of our earlier approach.
-The new rank selection results are displayed in {{< fig 2 rise-rank-selection cp-rank-selection.3 >}} and {{< fig ibd-rank-selection >}} and the procedure is described in Methods section *Rank Selection*.
+The new rank selection results are displayed in {{< fig 2 rise-rank-selection cpd-rank-selection.3 >}} and {{< fig ibd-rank-selection >}} and the procedure is described in Methods section *Rank Selection*.
 
 > 5. Small samples and no independent validation of the classifier.
 >    The COVID cohort has 12 samples; fitting an 18-component L1 logistic regression at the patient level is prone to overfitting.
@@ -161,10 +161,10 @@ The twelve-sample COVID-19 cohort has been replaced as the primary demonstration
 We have also changed how condition associations are tested.
 In data not shown here, L1-penalized logistic regression proved unstable in exactly the way this comment anticipates: with collinear components, the penalty selects arbitrarily among them, and the selected regularization strength varies from resample to resample, so the identity of the "predictive" components changed with rank and with the bootstrap draw.
 We therefore opted to test component--condition associations by ANOVA, applied identically to both datasets, with multiple-testing correction across components and outcomes.
-We describe the new association testing in {{< fig 3 outcome-association >}}; {{< fig alad-associations cp-associations >}}; {{< fig ibd-associations cp-associations status-loadings >}}, and Methods section *Clinical Association Testing*.
+We describe the new association testing in {{< fig 3 outcome-association >}}; {{< fig alad-associations cpd-associations >}}; {{< fig ibd-associations cpd-associations status-loadings >}}, and Methods section *Clinical Association Testing*.
 
 On the negative result: with the rank selection overhaul and new association testing method, this result has flipped.
-Now, in the ALAD cohort, a single component shows a graded, statistically significant association with six-month outcome after correction, and the same component is significantly associated with six-month and one-year death, as shown in {{< fig 3 outcome-association >}} and {{< fig alad-associations cp-associations >}}.
+Now, in the ALAD cohort, a single component shows a graded, statistically significant association with six-month outcome after correction, and the same component is significantly associated with six-month and one-year death, as shown in {{< fig 3 outcome-association >}} and {{< fig alad-associations cpd-associations >}}.
 Instead, we did not find any communication programs associated with ALAD status.
 We state this result explicitly in the Results section and attribute it to the weak clinical definition of ALAD.
 
@@ -306,7 +306,7 @@ For ALAD, both the BiCV and the collinearity clearly indicate an optimal rank.
 For IBD, CPD collinearity provides a similarly specific choice, while BiCV plateaus instead of turning over, but still shows a clear point at which additional components do not improve predictive performance.
 Both criteria are computed by the same runner, with the same parameters, for both datasets, and both depend only on the molecular data.
 The multi-replicate nature of these rank selection procedures also serves as a sensitivity analysis under a parameter sweep, where the parameter is rank.
-The new rank selection procedure is showcased in {{< fig 2 rise-rank-selection cp-rank-selection.3 >}} and {{< fig ibd-rank-selection >}} and described in detail in Methods sections *Quantification and Statistical Analysis* and *Rank Selection*.
+The new rank selection procedure is showcased in {{< fig 2 rise-rank-selection cpd-rank-selection.3 >}} and {{< fig ibd-rank-selection >}} and described in detail in Methods sections *Quantification and Statistical Analysis* and *Rank Selection*.
 
 We now also use the Factor Match Score (FMS) to compare individual fits during sensitivity analyses.
 At the final rank, as selected by the above procedures, components are refit under two perturbations---leave-one-patient-out jackknife and re-initializing with a different random seed---and each component is matched to a reference fit by Hungarian assignment and scored by FMS.

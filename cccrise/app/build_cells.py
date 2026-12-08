@@ -37,7 +37,11 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     Take the PaCMAP from `pacmap_from` if given, a factors file of a refit of
     the same cells.
     """
-    adata = load_factors_to_anndata(spec.factors_path, adata=spec.load_raw())
+    adata = load_factors_to_anndata(
+        spec.factors_path,
+        adata=spec.load_raw(),
+        condition_column=spec.condition_col,
+    )
     obs = cast(pd.DataFrame, adata.obs)
     # The factors file's condition order, which `condition_read_depths` follows
     names = load_factors_netcdf(spec.factors_path).coords["condition"].values
@@ -114,7 +118,7 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
 #: Smallest cosine between a refit's factor components and the fit's that
 #: `--pacmap-from` accepts
 MIN_REFIT_COSINE = 0.999
-FACTOR_MATRICES = ("pf2_A", "pf2_C", "cp_A", "cp_B", "cp_C", "cp_D")
+FACTOR_MATRICES = ("pf2_A", "pf2_C", "cpd_A", "cpd_B", "cpd_C", "cpd_D")
 
 
 def _refit_pacmap(spec: DatasetSpec, path: Path) -> tuple[np.ndarray, float]:

@@ -13,10 +13,6 @@ HINT = "    uv run cccrise-comparator-scores --dataset <dataset>"
 #: The cohorts a panel may draw together, in order.
 DATASET_LABELS = {"alad": "ALAD", "ibd": "IBD"}
 DATASET_COLORS = {"alad": style.CATEGORICAL[6], "ibd": style.CATEGORICAL[5]}
-#: Each cell-type labelling's color: an indigo, light for coarse and deep for
-#: fine, a hue no cohort, method, cell type or direction uses. Not drawn yet:
-#: kept, by request, for marking labellings in later figures.
-LABELLING_COLORS = {"coarse": "#a3a6e8", "fine": "#3b3fa8"}
 LABELLING_NAMES = {"coarse": "Coarse", "fine": "Fine"}
 
 

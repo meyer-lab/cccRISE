@@ -1,10 +1,10 @@
 """Each annotation-pooled comparator's own rank selection and fit.
 
-- **Pseudobulk CPD** is fit exactly as cccRISE's CP (`ccc_rise.CP_FIT_OPTIONS`
-  through `rank_selection.fit_cp_on_device`), and its rank sweep is cccRISE's
+- **Pseudobulk CPD** is fit exactly as cccRISE's CPD (`ccc_rise.CPD_FIT_OPTIONS`
+  through `rank_selection.fit_cpd_on_device`), and its rank sweep is cccRISE's
   (`runners.run_cpd_rank.start_sweep`), so the two differ only in what they
   decompose.
-- **Tensor-cell2cell**: non-negative CP, its rank the Kneedle elbow of the
+- **Tensor-cell2cell**: non-negative CPD, its rank the Kneedle elbow of the
   normalized error averaged over `TC2C_RUNS` random starts per rank
   1..`TC2C_UPPER_RANKS` (by dataset and labelling), as its package's
   ``run_tensor_cell2cell_pipeline``. On the masked tensor the package forces
@@ -32,14 +32,15 @@ import numpy as np
 import pandas as pd
 import tensorly as tl
 import xarray as xr
+from kneed import KneeLocator
 from tensorly.decomposition import non_negative_parafac
 
 from ..rank_selection import (
-    CP_DTYPE,
+    CPD_DTYPE,
     Factors,
-    cp_backend,
-    kneedle_elbow,
+    cpd_backend,
 )
+from .blocked_cpd import blocked_non_negative_parafac
 from .staccato import staccato
 from .tensors import PooledTensor
 
@@ -85,31 +86,46 @@ def tensor_cell2cell_fit(
     n_iter_max: int,
     tol: float,
     device: str | None = None,
-    dtype: str = CP_DTYPE,
+    dtype: str = CPD_DTYPE,
     init: str = "random",
+    block_rows: int | None = None,
 ) -> tuple[np.ndarray, Factors]:
     """One Tensor-cell2cell fit from the `init` start (``"random"``, seeded
     by `seed`, or ``"svd"``, the package's truncated SVD), in `dtype` on
-    `device` (`rank_selection.cp_backend`): NumPy weights and factors.
+    `device` (`rank_selection.cpd_backend`): NumPy weights and factors.
 
     It is fit in Tensor-cell2cell's mode order (`TC2C_ORDER`), so the random
-    start of a seed, and with it the fit, is upstream's."""
+    start of a seed, and with it the fit, is upstream's. With `block_rows`, a
+    masked random-start fit is built that many sample rows at a time
+    (`blocked_cpd.blocked_non_negative_parafac`: the same updates, in memory a
+    GPU holds for IBD's fine tensor)."""
     to_upstream = [MODES.index(m) for m in TC2C_ORDER]
-    with tl.backend_context(cp_backend(device)):
-        cp = non_negative_parafac(
-            tl.tensor(np.transpose(tensor, to_upstream).astype(dtype)),
-            rank,
-            init=init,
-            svd="truncated_svd",
-            mask=None
+    with tl.backend_context(cpd_backend(device)):
+        data = tl.tensor(np.transpose(tensor, to_upstream).astype(dtype))
+        on_device = (
+            None
             if mask is None
-            else tl.tensor(np.transpose(mask, to_upstream).astype(dtype)),
-            tol=tol,
-            n_iter_max=n_iter_max,
-            random_state=seed,
+            else tl.tensor(np.transpose(mask, to_upstream).astype(dtype))
         )
-        factors = dict(zip(TC2C_ORDER, cp.factors, strict=True))
-        weights = tl.to_numpy(cp.weights).astype(np.float64)
+        if block_rows is None:
+            cpd = non_negative_parafac(
+                data,
+                rank,
+                init=init,
+                svd="truncated_svd",
+                mask=on_device,
+                tol=tol,
+                n_iter_max=n_iter_max,
+                random_state=seed,
+            )
+        elif on_device is None or init != "random":
+            raise ValueError("block_rows fits only masked tensors from random starts.")
+        else:
+            cpd = blocked_non_negative_parafac(
+                data, rank, on_device, block_rows, n_iter_max, tol, random_state=seed
+            )
+        factors = dict(zip(TC2C_ORDER, cpd.factors, strict=True))
+        weights = tl.to_numpy(cpd.weights).astype(np.float64)
         return weights, [tl.to_numpy(factors[m]).astype(np.float64) for m in MODES]
 
 
@@ -232,6 +248,23 @@ def starts_factors(starts: xr.Dataset) -> dict[int, dict[int, Factors]]:
     return factors_by_rank
 
 
+def kneedle_elbow(x, y) -> int | None:
+    """Find the elbow of a convex, decreasing curve with Kneedle.
+
+    Tensor-cell2cell chooses its rank the same way. The function runs offline
+    Kneedle (Satopaa et al. 2011) through `kneed.KneeLocator` with
+    sensitivity 1. It returns None when Kneedle finds no elbow.
+    """
+    elbow = KneeLocator(
+        np.asarray(x, float),
+        np.asarray(y, float),
+        S=1.0,
+        curve="convex",
+        direction="decreasing",
+    ).elbow
+    return None if elbow is None else int(elbow)
+
+
 def tensor_cell2cell_rank(elbow: pd.DataFrame) -> int | None:
     """Tensor-cell2cell's rank: the Kneedle elbow of the mean error by rank."""
     mean = elbow.groupby("Rank")["Error"].mean()
@@ -292,7 +325,7 @@ def fit_dataset(
     **attrs,
 ) -> xr.Dataset:
     """A fit with every mode labelled: ``<mode>_factor`` per mode of `MODES`
-    and the CP ``weights`` (components along ``component``) or Tucker
+    and the CPD ``weights`` (components along ``component``) or Tucker
     ``core`` (each mode's components along ``<mode>_component``)."""
     labels = _mode_labels(pooled)
     rank = "component" if core is None else None

@@ -22,16 +22,16 @@ group_key: inflammation_status
 dataset_notes: 'Krzak et al. Nat Genet 2026 terminal-ileum cohort: 343 samples, 232 healthy
   and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types matching
   the published DGE tables; `broad_cell_type` holds 8 lineages, of which the mesenchymal one
-  (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+  (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
 rise_n_iter_max: 300
-cp_n_iter_max: 4000
+cpd_n_iter_max: 4000
 rise_tol: 1.0e-08
 normalize_slices: true
 fix_B_identity: true
-cp_tol: 1.0e-12
+cpd_tol: 1.0e-12
 random_state: 42
 complex_sep: '&'
-cp_fit_options:
+cpd_fit_options:
   init: svd
   svd: randomized_svd
   normalize_factors: true
@@ -47,7 +47,7 @@ resulting_dims:
   lr_pairs: 1332
 interaction_tensor_shape: [343, 60, 60, 1332]
 r2x_pf2: 0.03451037029778936
-r2x_cp: 0.566894814232274
+r2x_cpd: 0.566894814232274
 rank_selection:
   rise:
     rank: 60
@@ -57,13 +57,11 @@ rank_selection:
     rank: 6
     sweep_file: cccrise/data/rank_selection_results/cpd_rank_ibd.parquet
     notes: 'Starts-only sweep on the clean LR resource (ranks 1-11, 10 starts): LR mode first
-      collinear at rank 7 (max |cos| 0.993), so CP 6 is kept, as before.'
-cp_device: auto
-cp_backend: cupy
-cp_dtype: float32
-generated_by: 'scratchpad/lr_clean/cp_refit.py (not in the repo): ccc_rise.fit_ccc_cp (seed
-  42, SVD start, float32, the CPD sweep''s production start) on the communication tensor rebuilt
-  from cccrise/data/Human-2020-Jin-LR-pairs.parquet and the RISE fit stored here, which it
-  keeps (RISE does not read the LR list; RISE fields above are that fit''s).'
+      collinear at rank 7 (max |cos| 0.993), so CPD 6 is kept, as before.'
+cpd_device: auto
+cpd_backend: cupy
+cpd_dtype: float32
+generated_by: 'cccrise.runners.run_ccc_rise.run_pipeline: uv run cccrise-run --dataset ibd
+  --rise-rank 60 --cpd-rank 6 --no-embedding'
 git_sha: e83d081981439f7c882718162b0cf9e3bc48f2db-dirty
 generated: '2026-11-19T06:09:23+00:00'

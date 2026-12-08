@@ -2,7 +2,7 @@
 components in each CPD mode, per rank, IBD cohort.
 
 IBD CPD collinearity of every mode across ten seeded SVD starts per rank,
-from ``uv run cccrise-cpdrank``; `cp_collinearity` shows the LR pair mode's
+from ``uv run cccrise-cpdrank``; `cpd_collinearity` shows the LR pair mode's
 per start."""
 
 from ... import common

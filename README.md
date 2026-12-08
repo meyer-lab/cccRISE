@@ -32,21 +32,21 @@ from cccrise import run_ccc_rise_workflow
 from cccrise.import_data import import_ligand_receptor_pairs, prepare_dataset
 
 adata = prepare_dataset(
-    adata, condition_name="sample", geneThreshold=0.001, normalize=True
+    adata, condition_name="sample", gene_threshold=0.001, normalize=True
 )
 lr_pairs = import_ligand_receptor_pairs()  # CellChatDB LR pairs
 
 fit = run_ccc_rise_workflow(
     adata=adata,
     rise_rank=20,
-    cp_rank=6,
+    cpd_rank=6,
     lr_pairs=lr_pairs,
     condition_column="sample",
     rise_n_iter_max=300,
-    cp_n_iter_max=4000,
+    cpd_n_iter_max=4000,
     rise_tol=1e-8,
-    cp_tol=1e-12,
-    doEmbedding=True,
+    cpd_tol=1e-12,
+    do_embedding=True,
     random_state=42,
 )
 adata = fit["adata"]
@@ -56,15 +56,15 @@ adata = fit["adata"]
 
 | Key                            | Contents                                                              |
 | ------------------------------ | --------------------------------------------------------------------- |
-| `uns["A"]`                     | Condition factor (conditions × components)                            |
-| `uns["B"]`, `uns["C"]`         | Sender and receiver eigen-state factors (eigen-states × components)   |
-| `uns["D"]`                     | LR pair factor (LR pairs × components)                                |
+| `uns["A"]`                     | Condition factor (conditions by components)                           |
+| `uns["B"]`, `uns["C"]`         | Sender and receiver eigen-state factors (eigen-states by components)  |
+| `uns["D"]`                     | LR pair factor (LR pairs by components)                               |
 | `uns["weights"]`               | Component weights                                                     |
 | `uns["lr_pairs"]`              | Names of the LR pairs that were scored                                |
 | `uns["r2x"]`                   | Variance explained (R²X) by CPD                                       |
 | `obsm["projections"]`          | RISE projections of each cell onto the eigen-states                   |
 | `obsm["sc_B"]`, `obsm["rc_C"]` | Per-cell sender and receiver weights on each component                |
-| `obsm["PaCMAP"]`               | 2D PaCMAP embedding of the RISE projections (with `doEmbedding=True`) |
+| `obsm["PaCMAP"]`               | 2D PaCMAP embedding of the RISE projections (with `do_embedding=True`) |
 
 The [tutorial](https://meyer-lab.github.io/cccRISE/tutorial.html) covers the full workflow: pre-processing, rank selection, stability checks, and interpretation of a component.
 

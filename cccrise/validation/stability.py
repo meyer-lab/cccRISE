@@ -3,17 +3,17 @@ Component and association stability of the CCC-RISE pipeline at fixed RISE and
 CPD ranks.
 
 This analysis evaluates whether the identified components recovered at those fixed
-ranks are stable and reproducible and whether each CP component's association with
+ranks are stable and reproducible and whether each CPD component's association with
 the phenotype survives the same perturbations. Two axes perturb the fit:
 `JACKKNIFE_AXIS` leaves one patient out per replicate, every patient in turn, and
 `SEED_AXIS` refits the identical cohort from a different random seed, the
 reproducibility ceiling the jackknife is read against.
 
 One replicate loop serves all three analyses: a replicate prepares the data
-once, refits RISE and CP once, scores RISE and CPD component stability from
-those fits, and then re-runs the component--phenotype ANOVA on the same CP fit.
+once, refits RISE and CPD once, scores RISE and CPD component stability from
+those fits, and then re-runs the component--phenotype ANOVA on the same CPD fit.
 Each replicate's ANOVA statistics are carried over onto the reference
-component its CP component was matched to by the CPD factor match score, so a
+component its CPD component was matched to by the CPD factor match score, so a
 component's association statistics and its FMS always describe the same
 replicate component. A component that could not be re-identified (low FMS)
 produces a wide association distribution for a reason that has nothing to do
@@ -29,7 +29,7 @@ This module computes and tracks two distinct categories of metrics:
    numerical conditioning of an *individual* model fit on a specific dataset:
    - `R2X`: Variance explained (reconstruction quality) of the RISE or CPD fit.
    - `MaxModesCollinear` & `WorstPairCanceling`: Collinearity and degenerate
-     canceling pairs between CP component vectors within a fit.
+     canceling pairs between CPD component vectors within a fit.
    These diagnostics are replicate-level scalars that characterize the fit
    itself, allowing users to verify that replicate factorizations converged
    to valid, non-degenerate solutions.
@@ -76,18 +76,71 @@ from scipy.stats import norm
 
 from ..anova import anova_component_associations, prepare_anova_inputs
 from ..ccc_rise import (
-    CP_DTYPE,
+    CPD_DTYPE,
     add_cell_embeddings,
     run_ccc_rise_workflow,
     save_ccc_rise_results,
 )
-from ..factors import clean_memory, load_factors_netcdf
+from ..factors import load_factors_netcdf
 from ..rank_selection import per_component_fms
-from ..utils import (
-    jackknife_units,
-    leave_out_patient,
-    replicate_seed,
-)
+from ..utils import clean_memory
+
+
+def jackknife_units(data: anndata.AnnData, patient_name: str) -> np.ndarray:
+    """List the patients that jackknife refits leave out, in sorted order.
+
+    Because the order is fixed, jackknife replicate ``i`` always leaves out
+    the same patient. Pass each patient to `leave_out_patient`.
+    """
+    return np.unique(np.asarray(data.obs[patient_name]).astype(str))
+
+
+def leave_out_patient(
+    data: anndata.AnnData, patient_name: str, patient: str
+) -> anndata.AnnData:
+    """Remove every cell of one patient for a jackknife refit.
+
+    The patient loses all of their conditions. No cells are resampled, so the
+    other conditions keep their cells and labels.
+
+    Parameters
+    ----------
+    data : anndata.AnnData
+        Prepared single-cell data.
+    patient_name : str
+        Column of ``data.obs`` that holds each cell's patient.
+    patient : str
+        The patient to leave out, e.g., from `jackknife_units`.
+
+    Returns
+    -------
+    anndata.AnnData
+        A copy without the patient's cells. Its gene means in ``var["means"]``
+        are recomputed from the remaining cells, because RISE centers the data
+        with them and the communication scores add them back.
+
+    Raises
+    ------
+    ValueError
+        If no cell belongs to `patient`.
+    """
+    keep = np.asarray(data.obs[patient_name]).astype(str) != str(patient)
+    if keep.all():
+        raise ValueError(f"No cells of patient {patient!r} in {patient_name!r}.")
+    left = data[keep].copy()
+    left.var["means"] = np.asarray(cast(Any, left.X).mean(axis=0)).ravel()
+    return left
+
+
+def replicate_seed(random_state: int, replicate: int) -> int:
+    """Return the seed of one refit, ``random_state * 1000 + replicate + 1``.
+
+    Use the same seed for the RISE and CPD fits of a refit. The ``+ 1`` keeps
+    `random_state` itself for the original fit, so no refit starts from the
+    same point as the original.
+    """
+    return random_state * 1000 + replicate + 1
+
 
 Factors = list[np.ndarray]
 
@@ -102,7 +155,7 @@ CPD_SKIP_MODES: tuple[int, ...] = (1, 2)
 #: The condition mode of both stages.
 CONDITION_MODE = 0
 
-#: Modes `align_to_reference_components` matches two CP fits over by default:
+#: Modes `align_to_reference_components` matches two CPD fits over by default:
 #: the ligand-receptor mode alone, the one mode whose coordinates mean the same
 #: thing in two fits with separately-fit RISE factors and different rosters.
 LR_MATCH_MODES: tuple[int, ...] = (3,)
@@ -160,10 +213,10 @@ def align_to_reference_components(
     values: np.ndarray,
     modes: tuple[int, ...] = LR_MATCH_MODES,
 ) -> pd.DataFrame:
-    """Relabel one CP fit's per-component values by the reference fit's
+    """Relabel one CPD fit's per-component values by the reference fit's
     component numbering, correcting for sign.
 
-    CP fixes neither component order nor component sign across separate fits,
+    CPD fixes neither component order nor component sign across separate fits,
     so a per-component quantity is not comparable between two fits until each
     of the second fit's components has been identified with a reference
     component and re-expressed in that component's orientation. Optimal
@@ -181,7 +234,7 @@ def align_to_reference_components(
     Parameters
     ----------
     reference_factors : list[np.ndarray]
-        The reference fit's CP factors [A, B, C, D]; its component numbering
+        The reference fit's CPD factors [A, B, C, D]; its component numbering
         is the one every aligned fit is expressed in.
     factors : list[np.ndarray]
         The fit being aligned, sharing `reference_factors`' dimensions along
@@ -240,14 +293,14 @@ def align_to_reference_components(
 def top_lr_pairs(
     lr_factor: np.ndarray, lr_symbols: np.ndarray, top_n: int = 3
 ) -> pd.DataFrame:
-    """The ligand-receptor pairs each component of one CP fit loads onto most
+    """The ligand-receptor pairs each component of one CPD fit loads onto most
     strongly -- a human-readable label for what a component "is", without
     hand-picking an example pair up front.
 
     Parameters
     ----------
     lr_factor : np.ndarray
-        The CP fit's LR-pair factor matrix (D), shape (n_lr_pairs, rank).
+        The CPD fit's LR-pair factor matrix (D), shape (n_lr_pairs, rank).
     lr_symbols : np.ndarray
         LR pair symbols matching `lr_factor`'s row order.
     top_n : int, default=3
@@ -301,13 +354,13 @@ def anova_data(
 
 def component_anova(
     data: anndata.AnnData,
-    cp_factors: Factors,
+    cpd_factors: Factors,
     condition_column: str,
     group_column: str,
     control_label: str | None = None,
     other_label: str | None = None,
 ) -> pd.DataFrame:
-    """One-way ANOVA of each CP component's condition loading against
+    """One-way ANOVA of each CPD component's condition loading against
     `group_column`; see `anova.anova_component_associations`.
 
     A group left with a single condition by a replicate (e.g. ALAD's
@@ -318,9 +371,9 @@ def component_anova(
     Parameters
     ----------
     data : anndata.AnnData
-        `anova_data` of the cohort the CP fit's condition mode indexes.
-    cp_factors : list[np.ndarray]
-        CP factors [A, B, C, D].
+        `anova_data` of the cohort the CPD fit's condition mode indexes.
+    cpd_factors : list[np.ndarray]
+        CPD factors [A, B, C, D].
     condition_column, group_column : str
         Columns in `obs` holding the condition identity and its group label.
     control_label, other_label : str | None, optional
@@ -329,7 +382,7 @@ def component_anova(
         `anova.prepare_anova_inputs`.
     """
     X, sample_to_group = prepare_anova_inputs(
-        data, cp_factors, condition_column, group_column, control_label, other_label
+        data, cpd_factors, condition_column, group_column, control_label, other_label
     )
     return anova_component_associations(
         X,
@@ -394,7 +447,7 @@ def fit_stability_pipeline(
     lr_pairs: pd.DataFrame,
     condition_column: str,
     rise_rank: int,
-    cp_rank: int,
+    cpd_rank: int,
     group_column: str | None = None,
     control_label: str | None = None,
     other_label: str | None = None,
@@ -404,16 +457,16 @@ def fit_stability_pipeline(
     random_state: int = 42,
     backend: str | None = None,
     compress: bool = False,
-    cp_device: str | None = None,
-    cp_dtype: str = CP_DTYPE,
+    cpd_device: str | None = None,
+    cpd_dtype: str = CPD_DTYPE,
     numbering_reference: xr.Dataset | Path | None = None,
     *,
     rise_n_iter_max: int,
-    cp_n_iter_max: int,
+    cpd_n_iter_max: int,
     rise_tol: float,
-    cp_tol: float,
+    cpd_tol: float,
 ) -> dict[str, Any]:
-    """Run RISE, build the communication tensor, and fit CP over `adata`.
+    """Run RISE, build the communication tensor, and fit CPD over `adata`.
 
     `adata` is written into by `parafac2.store_pf2`, so callers must hand
     over a copy they do not need pristine -- which is what
@@ -428,29 +481,29 @@ def fit_stability_pipeline(
         Ligand-receptor pairs to score.
     condition_column : str
         Column in `obs` holding the condition (patient) identity.
-    rise_rank, cp_rank : int
-        Ranks for the RISE and CP stages.
+    rise_rank, cpd_rank : int
+        Ranks for the RISE and CPD stages.
     group_column : str | None, default=None
-        Condition-level phenotype column the CP components are tested against
+        Condition-level phenotype column the CPD components are tested against
         (`component_anova`); no ANOVA is run when None.
     control_label, other_label : str | None, optional
         Values of `group_column` collapsed to the reference and other level;
         both None tests every level. See `anova.prepare_anova_inputs`.
     rise_n_iter_max, rise_tol : int, float
         Fitting controls for RISE.
-    cp_n_iter_max, cp_tol
-        Fitting controls for CP.
+    cpd_n_iter_max, cpd_tol
+        Fitting controls for CPD.
     complex_sep, communication_score, hill_k
         Communication-tensor options; see `ccc_rise.calc_communication_score`.
     random_state : int, default=42
-        Seed for the RISE fit and the CP fit. The ANOVA is deterministic.
+        Seed for the RISE fit and the CPD fit. The ANOVA is deterministic.
     backend : str | None, default=None
         Backend the RISE fit runs on ('cpu', 'cupy', 'mlx', or None to
         auto-detect); passed straight through to `ccc_rise.fit_rise`.
     compress : bool, default=False
         Fit RISE compressed; see `ccc_rise.run_ccc_rise_workflow`.
-    cp_device, cp_dtype
-        Device and precision of the CP fits; see `ccc_rise.fit_cp`.
+    cpd_device, cpd_dtype
+        Device and precision of the CPD fits; see `ccc_rise.fit_cpd`.
     numbering_reference : xr.Dataset | Path | None, optional
         Core factors fit to relabel components into (`relabel_workflow_fit`);
         the reference pass sets it, replicates are matched to that reference.
@@ -464,20 +517,20 @@ def fit_stability_pipeline(
         adata,
         rise_rank,
         lr_pairs,
-        cp_rank=cp_rank,
+        cpd_rank=cpd_rank,
         condition_column=condition_column,
         rise_n_iter_max=rise_n_iter_max,
         rise_tol=rise_tol,
-        cp_n_iter_max=cp_n_iter_max,
-        cp_tol=cp_tol,
+        cpd_n_iter_max=cpd_n_iter_max,
+        cpd_tol=cpd_tol,
         complex_sep=complex_sep,
         communication_score=communication_score,
         hill_k=hill_k,
         random_state=random_state,
         backend=backend,
         compress=compress,
-        cp_device=cp_device,
-        cp_dtype=cp_dtype,
+        cpd_device=cpd_device,
+        cpd_dtype=cpd_dtype,
     )
     if numbering_reference is not None:
         fit = relabel_workflow_fit(fit, numbering_reference, condition_column)
@@ -495,7 +548,7 @@ def stability_fit(
     other_label: str | None = None,
 ) -> dict[str, Any]:
     """`fit_stability_pipeline`'s result, from a RISE-fit `adata` and a
-    `ccc_rise.fit_ccc_cp` / `run_ccc_rise_workflow` result. With
+    `ccc_rise.fit_ccc_cpd` / `run_ccc_rise_workflow` result. With
     `group_column`, also carries the fit's `anova_data` and its per-component
     `component_anova` table ('anova_data' and 'anova' are None otherwise).
     """
@@ -504,7 +557,7 @@ def stability_fit(
         data = anova_data(adata, condition_column, group_column)
         anova = component_anova(
             data,
-            fit["cp_factors"],
+            fit["cpd_factors"],
             condition_column,
             group_column,
             control_label,
@@ -516,13 +569,13 @@ def stability_fit(
             adata.uns["Pf2_B"],
             np.asarray(adata.varm["Pf2_C"]),
         ],
-        "cp_weights": fit["cp_weights"],
-        "cp_factors": fit["cp_factors"],
+        "cpd_weights": fit["cpd_weights"],
+        "cpd_factors": fit["cpd_factors"],
         "condition_labels": _condition_labels(adata, condition_column),
         "gene_names": np.asarray(adata.var_names),
         "lr_symbols": fit["filtered_lr_pairs"]["interaction_symbol"].to_numpy(),
         "r2x_rise": float(adata.uns["r2x_pf2"]),
-        "r2x_cp": fit["r2x_cp"],
+        "r2x_cpd": fit["r2x_cpd"],
         "cpd_diagnostics": fit["diagnostics"],
         "anova_data": data,
         "anova": anova,
@@ -538,7 +591,7 @@ def stability_fit(
 # runner's compressed reference, say) can number the same components
 # differently. Validation runners relabel their reference fit into the core
 # fit's numbering here, matching components by FMS (RISE on the condition and
-# gene modes, CP on the condition and ligand-receptor modes). Relabeling is a
+# gene modes, CPD on the condition and ligand-receptor modes). Relabeling is a
 # pure permutation; the fits themselves are unchanged.
 
 
@@ -546,15 +599,17 @@ def relabel_workflow_fit(
     fit: dict[str, Any], core: xr.Dataset | Path, condition_column: str
 ) -> dict[str, Any]:
     """Relabel a `ccc_rise.run_ccc_rise_workflow` result, in place, into the
-    core fit's RISE and CP numbering, and return it."""
+    core fit's RISE and CPD numbering, and return it."""
     core = _as_dataset(core)
     adata = fit["adata"]
     rise_order = relabel_rise(adata, core, condition_column)
-    relabel_cp_fit(fit, core, rise_order)
+    relabel_cpd_fit(fit, core, rise_order)
     save_ccc_rise_results(
-        adata, fit["cp_factors"], fit["cp_weights"], fit["filtered_lr_pairs"]
+        adata, fit["cpd_factors"], fit["cpd_weights"], fit["filtered_lr_pairs"]
     )
-    add_cell_embeddings(adata, fit["cp_factors"][1], fit["cp_factors"][2], False, None)
+    add_cell_embeddings(
+        adata, fit["cpd_factors"][1], fit["cpd_factors"][2], False, None
+    )
     return fit
 
 
@@ -586,10 +641,10 @@ def relabel_rise(
     return order
 
 
-def relabel_cp_fit(
+def relabel_cpd_fit(
     fit: dict[str, Any], core: xr.Dataset | Path, rise_order: np.ndarray | None
 ) -> np.ndarray:
-    """Permute a `ccc_rise.fit_ccc_cp` result's CP components, in place, into
+    """Permute a `ccc_rise.fit_ccc_cpd` result's CPD components, in place, into
     the core fit's numbering; returns the order applied.
 
     `rise_order` is a RISE relabeling applied to the fit's AnnData *after* its
@@ -600,16 +655,16 @@ def relabel_cp_fit(
     core = _as_dataset(core)
     lr_symbols = fit["filtered_lr_pairs"]["interaction_symbol"].to_numpy()
     _check_core_axis(core, "lr_pair", lr_symbols)
-    factors = list(fit["cp_factors"])
+    factors = list(fit["cpd_factors"])
     if rise_order is not None:
         factors[1], factors[2] = factors[1][rise_order], factors[2][rise_order]
         if fit.get("tensor") is not None:
             fit["tensor"] = fit["tensor"][:, rise_order][:, :, rise_order]
     order = _core_match_order(
-        [core[f"cp_{mode}"].values for mode in "ABCD"], factors, CPD_SKIP_MODES
+        [core[f"cpd_{mode}"].values for mode in "ABCD"], factors, CPD_SKIP_MODES
     )
-    fit["cp_factors"] = [f[:, order] for f in factors]
-    fit["cp_weights"] = fit["cp_weights"][order]
+    fit["cpd_factors"] = [f[:, order] for f in factors]
+    fit["cpd_weights"] = fit["cpd_weights"][order]
     return order
 
 
@@ -648,7 +703,7 @@ def stability_replicates(
     lr_pairs: pd.DataFrame,
     condition_column: str,
     rise_rank: int,
-    cp_rank: int,
+    cpd_rank: int,
     group_column: str | None = None,
     control_label: str | None = None,
     other_label: str | None = None,
@@ -661,21 +716,21 @@ def stability_replicates(
     random_state: int = 42,
     backend: str | None = None,
     compress: bool = False,
-    cp_device: str | None = None,
-    cp_dtype: str = CP_DTYPE,
+    cpd_device: str | None = None,
+    cpd_dtype: str = CPD_DTYPE,
     *,
     rise_n_iter_max: int,
-    cp_n_iter_max: int,
+    cpd_n_iter_max: int,
     rise_tol: float,
-    cp_tol: float,
+    cpd_tol: float,
 ) -> pd.DataFrame:
-    """Per-component stability of both stages, and of the CP components'
+    """Per-component stability of both stages, and of the CPD components'
     phenotype associations, across replicate refits, in long form.
 
     Every replicate prepares the data, refits RISE at `rise_rank`, and matches
     the resulting components onto the reference's; the communication tensor
-    built from that same fit is then decomposed at `cp_rank` and matched in
-    turn, and the same CP fit's ANOVA against `group_column` is carried onto
+    built from that same fit is then decomposed at `cpd_rank` and matched in
+    turn, and the same CPD fit's ANOVA against `group_column` is carried onto
     its matched components (`_attach_anova`). Every match holds out the
     eigen-state modes, and on `JACKKNIFE_AXIS` the condition mode
     (`axis_skip_modes`). `JACKKNIFE_AXIS` leaves one patient out per
@@ -696,10 +751,10 @@ def stability_replicates(
         Ligand-receptor pairs to score.
     condition_column : str
         Column in `obs` holding the condition (patient) identity.
-    rise_rank, cp_rank : int
-        Ranks for the RISE and CP stages.
+    rise_rank, cpd_rank : int
+        Ranks for the RISE and CPD stages.
     group_column : str | None, default=None
-        Condition-level phenotype column the CP components are tested against;
+        Condition-level phenotype column the CPD components are tested against;
         no ANOVA is run when None.
     control_label, other_label : str | None, optional
         Values of `group_column` collapsed to the reference and other level;
@@ -715,8 +770,8 @@ def stability_replicates(
         patient.
     rise_n_iter_max, rise_tol : int, float
         Fitting controls for RISE.
-    cp_n_iter_max, cp_tol
-        Fitting controls for CP.
+    cpd_n_iter_max, cpd_tol
+        Fitting controls for CPD.
     complex_sep, communication_score, hill_k
         Communication-tensor options.
     random_state : int, default=42
@@ -727,8 +782,8 @@ def stability_replicates(
         `fit_stability_pipeline`.
     compress : bool, default=False
         Fit RISE compressed; see `ccc_rise.run_ccc_rise_workflow`.
-    cp_device, cp_dtype
-        Device and precision of the CP fits; see `ccc_rise.fit_cp`.
+    cpd_device, cpd_dtype
+        Device and precision of the CPD fits; see `ccc_rise.fit_cpd`.
 
     Returns
     -------
@@ -750,18 +805,18 @@ def stability_replicates(
         "control_label": control_label,
         "other_label": other_label,
         "rise_rank": rise_rank,
-        "cp_rank": cp_rank,
+        "cpd_rank": cpd_rank,
         "rise_n_iter_max": rise_n_iter_max,
         "rise_tol": rise_tol,
-        "cp_n_iter_max": cp_n_iter_max,
-        "cp_tol": cp_tol,
+        "cpd_n_iter_max": cpd_n_iter_max,
+        "cpd_tol": cpd_tol,
         "complex_sep": complex_sep,
         "communication_score": communication_score,
         "hill_k": hill_k,
         "backend": backend,
         "compress": compress,
-        "cp_device": cp_device,
-        "cp_dtype": cp_dtype,
+        "cpd_device": cpd_device,
+        "cpd_dtype": cpd_dtype,
     }
     unit_column = patient_column or condition_column
     patients = jackknife_units(adata, unit_column)
@@ -829,11 +884,11 @@ def _replicate_block(
         fit["r2x_rise"],
     )
     cpd = _stage_block(
-        reference["cp_factors"],
-        fit["cp_factors"],
+        reference["cpd_factors"],
+        fit["cpd_factors"],
         STAGE_CPD,
         axis,
-        fit["r2x_cp"],
+        fit["r2x_cpd"],
         fit["cpd_diagnostics"],
         fit["anova"],
     )
@@ -860,7 +915,7 @@ def _check_rosters(reference: dict[str, Any], fit: dict[str, Any], axis: str) ->
     if not np.array_equal(fit["lr_symbols"], reference["lr_symbols"]):
         raise ValueError(
             "Replicate and reference fits retained different ligand-receptor "
-            "pairs, so their CP ligand-receptor factor rows are not "
+            "pairs, so their CPD ligand-receptor factor rows are not "
             "comparable and component matching would be meaningless."
         )
     if axis != JACKKNIFE_AXIS and not np.array_equal(
@@ -1025,7 +1080,7 @@ def summarize_anova_stability(
     ci_level: float = 95.0,
     alpha: float = 0.05,
 ) -> pd.DataFrame:
-    """One row per CP component: its effect-size distribution on one axis, and
+    """One row per CPD component: its effect-size distribution on one axis, and
     how reliably the association and its direction survive the replicates.
 
     Three things are reported side by side rather than collapsed into one
@@ -1035,7 +1090,7 @@ def summarize_anova_stability(
     Benjamini-Hochberg corrected across the replicate's components
     (`FracSignificant`); and
     whether the component was even re-identifiable across replicates
-    (`MedianFMS`/`MinFMS`), which is a CP identifiability question rather than
+    (`MedianFMS`/`MinFMS`), which is a CPD identifiability question rather than
     a question about the phenotype.
 
     There is deliberately no "interval excludes zero" column: eta-squared is a

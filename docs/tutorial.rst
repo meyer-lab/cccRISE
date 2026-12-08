@@ -12,7 +12,7 @@ Install cccRISE from GitHub::
 
     pip install git+https://github.com/meyer-lab/cccRISE.git@main
 
-The package is all you need to run CCC-RISE on your own data. To run this tutorial, you also need a copy of the repository. It holds the tutorial's plotting code (``docs/tutorial_plotting.py`` and ``docs/tutorial_style.py``) and the ``docs/data/`` directory. See `Running the Tutorial Code`_.
+The cccRISE package is all you need to run CCC-RISE on your own data. To run this tutorial, you also need a clone of the repository (see `Running the Tutorial Code`_).
 
 Pre-processing the Dataset
 --------------------------
@@ -32,32 +32,29 @@ Import and Prepare the Dataset
 
 - ``X``: AnnData object containing raw count data in sparse matrix format
 - ``condition_name``: Name of the column in ``X.obs`` that specifies experimental conditions for each cell
-- ``geneThreshold``: Minimum mean expression threshold for gene filtering (genes with mean expression below this value are removed)
+- ``gene_threshold``: Minimum mean expression threshold for gene filtering (genes with mean expression at or below this value are removed)
 - ``normalize``: If True, normalizes and log-transforms the counts (default: False)
 
 It then:
 
 - Removes cells with 10 or fewer total counts.
-- Removes genes whose mean count is at or below ``geneThreshold``.
+- Removes genes whose mean count is at or below ``gene_threshold``.
 - With ``normalize=True``, scales each cell to the median total count, scales each gene by its total, and applies log₁₀(1000x + 1).
 - Adds ``obs["condition_unique_idxs"]`` and stores each gene's mean in ``var["means"]``.
 
-Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``import_alad`` reads the cohort, annotates cell types, and filters and normalizes the counts like ``prepare_dataset``::
+Load the tutorial data with each BAL sample (``dsco_id``) as a condition::
 
     import anndata
     from cccrise.import_data import (
-        import_alad,
         import_ligand_receptor_pairs,
         prepare_dataset,
     )
 
     SUBSET = False  # see Running the Tutorial Code
 
-    if SUBSET:
-        X = anndata.read_h5ad("data/alad_tutorial_subset.h5ad")
-        X = prepare_dataset(X, condition_name="dsco_id", geneThreshold=0.001, normalize=True)
-    else:
-        X = import_alad("data/BAL-scRNAseq.raw.h5ad")
+    path = "data/alad_tutorial_subset.h5ad" if SUBSET else "data/BAL-scRNAseq.raw.h5ad"
+    X = anndata.read_h5ad(path)
+    X = prepare_dataset(X, condition_name="dsco_id", gene_threshold=0.001, normalize=True)
     X_raw = X.copy()  # the prepared cells, before any fit
     lr_pairs = import_ligand_receptor_pairs()
 
@@ -160,23 +157,23 @@ Fit RISE at the chosen rank and build the communication tensor. Then, fit CPD at
 
     X, _ = fit_rise(X, rise_rank, n_iter_max=300, tolerance=1e-8, random_state=42)
     tensor, _ = calculate_interaction_tensor(X, lr_pairs)
-    cp_sweep, start_fms = start_sweep(
+    cpd_sweep, start_fms = start_sweep(
         tensor, list(range(1, rise_rank + 1)), list(range(42, 52)), n_iter_max=4000, tol=1e-12
     )
-    minima = distinct_minima(start_fms, cp_sweep.set_index(["Rank", "Seed"])["FitR2X"])
+    minima = distinct_minima(start_fms, cpd_sweep.set_index(["Rank", "Seed"])["FitR2X"])
 
 Two conditions dictate the optimal rank. First, the LR pair factors of two components should not be collinear (\|cosine\| of 0.9 or more). Second, every start should reach the same solution. Choose the largest rank that meets both and lies below the first collinear rank::
 
     agree = minima.query("Order == 1").set_index("Rank")["Starts"] == 10
-    collinear = cp_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= 0.9
+    collinear = cpd_sweep.groupby("Rank")["MaxCosD"].max().fillna(0) >= 0.9
     first_collinear = collinear.index[collinear].min() if collinear.any() else np.inf
-    cp_rank = int(agree.index[agree & (agree.index < first_collinear)].max())
-    save_rank_sweep("cpd_rank.parquet", cp_sweep, rise_rank=rise_rank, start_fms=start_fms)
+    cpd_rank = int(agree.index[agree & (agree.index < first_collinear)].max())
+    save_rank_sweep("cpd_rank.parquet", cpd_sweep, rise_rank=rise_rank, start_fms=start_fms)
 
     fig, ax = plotting.subplots(3, "square")
-    plotting.plot_cpd_fit_r2x(plotting.production_fits(cp_sweep), ax[0], rank=cp_rank)
-    plotting.plot_start_boxes(ax[1], cp_sweep.query("Rank > 1"), "MaxCosD", minima, rank=cp_rank)
-    plotting.plot_minima_table(ax[2], minima, rank=cp_rank)
+    plotting.plot_cpd_fit_r2x(plotting.production_fits(cpd_sweep), ax[0], rank=cpd_rank)
+    plotting.plot_start_boxes(ax[1], cpd_sweep.query("Rank > 1"), "MaxCosD", minima, rank=cpd_rank)
+    plotting.plot_minima_table(ax[2], minima, rank=cpd_rank)
     plt.show()
 
 .. image:: _static/tutorial_images/cpd_rank.png
@@ -201,39 +198,39 @@ With both ranks chosen, run the full workflow. ``run_ccc_rise_workflow`` fits RI
     fit = run_ccc_rise_workflow(
         adata=X,
         rise_rank=rise_rank,
-        cp_rank=cp_rank,
+        cpd_rank=cpd_rank,
         lr_pairs=lr_pairs,
         rise_n_iter_max=300,
-        cp_n_iter_max=4000,
+        cpd_n_iter_max=4000,
         rise_tol=1e-8,
-        cp_tol=1e-12,
+        cpd_tol=1e-12,
         condition_column="dsco_id",
         random_state=42,
-        doEmbedding=True,
+        do_embedding=True,
     )
-    X, r2x = fit["adata"], fit["r2x_cp"]
+    X, r2x = fit["adata"], fit["r2x_cpd"]
 
     print(f"Variance Explained (R²X): {r2x:.4f}")
 
 **Parameters**
 
 - ``adata``: the prepared AnnData.
-- ``rise_rank``, ``cp_rank``: the RISE and CPD ranks. ``cp_rank`` defaults to ``rise_rank``.
+- ``rise_rank``, ``cpd_rank``: the RISE and CPD ranks. ``cpd_rank`` defaults to ``rise_rank``.
 - ``lr_pairs``: the LR pairs to score.
 - ``condition_column``: the condition column in ``obs`` (default ``"sample"``).
-- ``rise_n_iter_max``, ``cp_n_iter_max``, ``rise_tol``, ``cp_tol``: the iteration limits and convergence tolerances of the two fits. These are required.
+- ``rise_n_iter_max``, ``cpd_n_iter_max``, ``rise_tol``, ``cpd_tol``: the iteration limits and convergence tolerances of the two fits (keyword-only, with defaults ``300``, ``4000``, ``1e-8``, and ``1e-12``).
 - ``random_state``: the seed for RISE, CPD, and PaCMAP (default None).
-- ``communication_score``, ``hill_k``: the LR scoring function (default ``"expression_product"``) and the constant of the Hill score (used only for ``"hill"``; default 0.5).
+- ``communication_score``, ``hill_k``: the LR scoring function (default ``"expression_product"``) and the constant of the Hill score (used only for ``"expression_hill"``; default 0.5).
 - ``complex_sep``: the separator of complex subunits in ``lr_pairs`` (default ``"&"``).
-- ``doEmbedding``: compute a PaCMAP embedding of the RISE projections for plotting (default False).
+- ``do_embedding``: compute a PaCMAP embedding of the RISE projections for plotting (default False).
 - ``backend``: the RISE backend, ``"cpu"``, ``"cupy"``, or ``"mlx"``. The default (None) detects one.
 - ``compress``: fit RISE in a compressed subspace of genes and cells (default False). CPD is never compressed.
-- ``cp_device``, ``cp_dtype``: the device and precision of the CPD fit. The default uses the GPU if there is one, in float32.
+- ``cpd_device``, ``cpd_dtype``: the device and precision of the CPD fit. The default uses the GPU if there is one, in float32.
 - ``keep_tensor``: return the communication tensor (default False).
 
 **Outputs**
 
-The function returns a dict with the keys ``adata``, ``tensor`` (None unless ``keep_tensor``), ``filtered_lr_pairs``, ``cp_weights``, ``cp_factors``, ``r2x_rise``, ``r2x_cp``, and ``diagnostics``. The diagnostics report the collinearity of the CPD components. The AnnData stores the factors in ``uns`` and the per-cell results in ``obsm``:
+The function returns a dict with the keys ``adata``, ``tensor`` (None unless ``keep_tensor``), ``filtered_lr_pairs``, ``cpd_weights``, ``cpd_factors``, ``r2x_rise``, ``r2x_cpd``, and ``diagnostics``. The diagnostics report the collinearity of the CPD components. The AnnData stores the factors in ``uns`` and the per-cell results in ``obsm``:
 
 - ``uns["A"]``: condition factor (conditions by components).
 - ``uns["B"]``, ``uns["C"]``: sender and receiver eigen-state factors (eigen-states by components).
@@ -243,7 +240,7 @@ The function returns a dict with the keys ``adata``, ``tensor`` (None unless ``k
 - ``uns["r2x"]``: R²X of the CPD fit.
 - ``obsm["projections"]``: RISE projections of each cell (cells by eigen-states).
 - ``obsm["sc_B"]``, ``obsm["rc_C"]``: per-cell sender and receiver weights (cells by components).
-- ``obsm["PaCMAP"]``: PaCMAP embedding (cells by 2), None unless ``doEmbedding=True``.
+- ``obsm["PaCMAP"]``: PaCMAP embedding (cells by 2), added only when ``do_embedding=True``.
 
 Saving and Loading Factor Models with NetCDF
 --------------------------------------------
@@ -265,11 +262,15 @@ There are many ways to evaluate a fit's robustness, which are described in the p
 
     import pandas as pd
     from cccrise.rank_selection import per_component_fms
-    from cccrise.utils import jackknife_units, leave_out_patient, replicate_seed
+    from cccrise.validation.stability import (
+        jackknife_units,
+        leave_out_patient,
+        replicate_seed,
+    )
 
     def model_factors(adata, fit):
         rise = [adata.uns["Pf2_A"], adata.uns["Pf2_B"], np.asarray(adata.varm["Pf2_C"])]
-        return {"RISE": rise, "CPD": fit["cp_factors"]}
+        return {"RISE": rise, "CPD": fit["cpd_factors"]}
 
     # Factor modes left out of each model's comparison on each kind of refit
     skip_modes = {
@@ -290,12 +291,12 @@ There are many ways to evaluate a fit's robustness, which are described in the p
             refit = run_ccc_rise_workflow(
                 adata=data,
                 rise_rank=rise_rank,
-                cp_rank=cp_rank,
+                cpd_rank=cpd_rank,
                 lr_pairs=lr_pairs,
                 rise_n_iter_max=300,
-                cp_n_iter_max=4000,
+                cpd_n_iter_max=4000,
                 rise_tol=1e-8,
-                cp_tol=1e-12,
+                cpd_tol=1e-12,
                 condition_column="dsco_id",
                 random_state=replicate_seed(42, replicate),
             )
@@ -339,13 +340,13 @@ Visualize the Factors
 
 Plot each factor matrix with each component divided by its largest magnitude, keeping only the LR pairs whose largest loading exceeds ``lr_weight``::
 
-    from tutorial_plotting import plot_cp_factor_heatmaps
+    from tutorial_plotting import plot_cpd_factor_heatmaps
 
     fig, axes = plotting.subplots(4, "tall")
-    plot_cp_factor_heatmaps(X, axes, condition_col="dsco_id", lr_weight=0.15)
+    plot_cpd_factor_heatmaps(X, axes, condition_col="dsco_id", lr_weight=0.15)
     plt.show()
 
-.. image:: _static/tutorial_images/cp_factors.png
+.. image:: _static/tutorial_images/cpd_factors.png
    :width: 732px
    :align: center
 
@@ -387,7 +388,7 @@ Interpreting a Component
 Associate Components with Outcome
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The condition loadings of a component describe each sample's involvement in that communication program. These sample loadings are the unit for testing associations with a phenotype. ``run_saved_factors_anova`` first corrects each loading for the read depth of its sample. It then tests each component against six-month outcome (stable, ALAD-recovered, chronic lung allograft dysfunction (CLAD), or died) by one-way ANOVA, with Benjamini–Hochberg correction across components::
+The condition loadings of a component describe each sample's involvement in that communication program. These sample loadings are the unit for testing associations with a phenotype. ``run_saved_factors_anova`` first corrects each loading for the total normalized expression of its sample. It then tests each component against six-month outcome (stable, ALAD-recovered, chronic lung allograft dysfunction (CLAD), or died) by one-way ANOVA, with Benjamini–Hochberg correction across components::
 
     from cccrise.anova import run_saved_factors_anova
 
@@ -457,7 +458,7 @@ Summarize the per-cell weights within each annotated cell type, here as their me
    :width: 599px
    :align: center
 
-**Interpretation**: the heatmaps show the mean sender (left) and receiver (right) weight of each cell type on every component, with each component scaled to its largest absolute value. Red cell types are the main senders and receivers of a component. Cell types are only a summary, because the weights vary from cell to cell within each type.
+**Interpretation**: the heatmaps show the mean sender (left) and receiver (right) weight of each cell type on every component, scaled to the largest absolute value across the matrix. Red cell types are the main senders and receivers of a component. Cell types are only a summary, because the weights vary from cell to cell within each type.
 
 Analyze Top LR Pairs per Component
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

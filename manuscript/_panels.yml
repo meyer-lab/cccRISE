@@ -5,8 +5,8 @@ fig1:
   component_interpretation: [f]
 fig2:
   rise_rank_selection: [a]
-  cp_rank_selection: [b, c, d]
-  cp_factor_matrices: [e, f, g, h]
+  cpd_rank_selection: [b, c, d]
+  cpd_factor_matrices: [e, f, g, h]
   aggregate_fms: [i]
   permutation_lr_significance: [j]
   nichenet: [k]
@@ -23,7 +23,7 @@ fig3:
   lr_permutation: [i]
   lr_volcano: [j]
 fig4:
-  cp_factor_matrices: [a, b, c, d]
+  cpd_factor_matrices: [a, b, c, d]
   ee_state_map: [e, f, g]
   hormone_expression_map: [h]
   hormone_angle_scatter: [i]
@@ -46,14 +46,14 @@ figS_cmp5_identity:
   tau_sweep: [d]
 figS_alad_associations:
   celltype_proportions: [a]
-  cp_associations: [b]
+  cpd_associations: [b]
   rise_associations: [c]
   covariates: [d]
   effect_size_distributions: [e]
   significant_fraction: [f]
 figS_alad_cohort:
   cohort: [a]
-  cp_collinearity: [b]
+  cpd_collinearity: [b]
   factors: [c]
   genes: [d]
   rise_fms: [e]
@@ -62,16 +62,13 @@ figS_alad_cohort:
 figS_ccc_scoring:
   factor_match: [a, b]
   interpretation: [c, d]
-figS_imputation_ridge:
-  ridge_r2x: [a]
-  ridge_fms: [b]
 figS_ibd_rank_selection:
   cohort: [a]
   rise_rank_selection: [b]
   bicv_test: [c]
-  cp_r2x_starts: [d]
-  cp_collinearity: [e]
-  cp_minima: [f]
+  cpd_r2x_starts: [d]
+  cpd_collinearity: [e]
+  cpd_minima: [f]
   mode_collinearity: [g]
   factors: [h]
   genes: [i]
@@ -87,11 +84,8 @@ figS_comparator_rank_selection:
   pb_minima_fine: [h]
   tc2c_elbow_fine: [i]
   stac_shares_fine: [j]
-figS_ibd_inflammatory_programs:
-  top_pair_permutation: [a, b]
-  high_sender_genes: [c]
 figS_ibd_associations:
-  cp_associations: [a]
+  cpd_associations: [a]
   status_loadings: [b, c]
   lineage_proportions: [d]
   covariates: [e]

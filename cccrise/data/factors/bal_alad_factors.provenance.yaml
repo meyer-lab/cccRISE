@@ -15,19 +15,19 @@ condition_key: dsco_id
 celltype_key: broad_cell_type
 group_key: ALADstatus
 rise_n_iter_max: 300
-cp_n_iter_max: 4000
+cpd_n_iter_max: 4000
 rise_tol: 1.0e-08
-cp_tol: 1.0e-12
+cpd_tol: 1.0e-12
 random_state: 42
 complex_sep: '&'
-cp_fit_options:
+cpd_fit_options:
   init: svd
   svd: randomized_svd
   normalize_factors: true
 backend: cupy
-cp_device: auto
-cp_backend: cupy
-cp_dtype: float32
+cpd_device: auto
+cpd_backend: cupy
+cpd_dtype: float32
 communication_score: expression_product
 hill_k: 0.5
 pacmap_embedding: true
@@ -39,7 +39,7 @@ resulting_dims:
   lr_pairs: 570
 interaction_tensor_shape: [47, 17, 17, 570]
 r2x_pf2: 0.031514619604229965
-r2x_cp: 0.5322778411027964
+r2x_cpd: 0.5322778411027964
 rank_selection:
   rise:
     rank: 17
@@ -49,14 +49,11 @@ rank_selection:
   cpd:
     rank: 6
     sweep_file: cccrise/data/rank_selection_results/cpd_rank_alad.parquet
-    notes: 'CP 6 on the clean human CellChatDB v1 tensor (570 pairs): the LR mode is first
-      collinear at rank 8 (worst start max |cos| 0.962) and CP 6 is the largest rank before
-      it whose starts all reach one minimum (10/10; CP 7: 6/10); starts-only sweep, ranks
+    notes: 'CPD 6 on the clean human CellChatDB v1 tensor (570 pairs): the LR mode is first
+      collinear at rank 8 (worst start max |cos| 0.962) and CPD 6 is the largest rank before
+      it whose starts all reach one minimum (10/10; CPD 7: 6/10); starts-only sweep, ranks
       1-17, 10 seeded SVD starts, GPU float32'
-generated_by: 'scratchpad/lr_clean/cp_refit.py (not in the repo): ccc_rise.fit_ccc_cp (seed
-  42, SVD start, float32, the CPD sweep''s production start) on the communication tensor rebuilt
-  from cccrise/data/Human-2020-Jin-LR-pairs.parquet and the RISE fit stored here, which it
-  keeps (RISE does not read the LR list; RISE fields above are that fit''s; the stored PaCMAP
-  embedding of the RISE projections is carried over).'
+generated_by: 'cccrise.runners.run_ccc_rise.run_pipeline: uv run cccrise-run --dataset alad
+  --rise-rank 17 --cpd-rank 6'
 git_sha: 74835e950c2f4007ab0e0f000262bb9876b82465-dirty
 generated: '2026-11-19T03:03:49+00:00'

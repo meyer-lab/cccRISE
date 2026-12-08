@@ -97,15 +97,15 @@ def celltype_profiles(
 def cccrise_components(
     factors: xr.Dataset, cells=None, celltype_column: str = "", celltypes=()
 ) -> Components:
-    """cccRISE's CP components, its sender and receiver on `celltypes` from
+    """cccRISE's CPD components, its sender and receiver on `celltypes` from
     `cells`' per-cell loadings (``obsm["sc_B"]``, ``obsm["rc_C"]``); without
     `cells`, only its sample and LR modes, which need no dataset."""
-    names = factors["cp_component"].to_numpy()
+    names = factors["cpd_component"].to_numpy()
     modes = {
         "sample": pd.DataFrame(
-            factors["cp_A"].to_numpy(), factors["condition"].to_numpy()
+            factors["cpd_A"].to_numpy(), factors["condition"].to_numpy()
         ),
-        "lr": pd.DataFrame(factors["cp_D"].to_numpy(), factors["lr_pair"].to_numpy()),
+        "lr": pd.DataFrame(factors["cpd_D"].to_numpy(), factors["lr_pair"].to_numpy()),
     }
     if cells is not None:
         labels = cells.obs[celltype_column].astype(str)

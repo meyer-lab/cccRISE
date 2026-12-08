@@ -15,7 +15,7 @@ celltype_key: broad_cell_type
 group_key: ALADstatus
 factors_path: cccrise/data/factors/bal_alad_factors.nc
 factors_sha256: dcbaeb5d3d706e599fba5c5363b04794b6c141cfbc079288ddb482bdf9149a9e
-cp_rank: 6
+cpd_rank: 6
 components: [1, 2, 3, 4, 5, 6]
 top_perc: 10.0
 de_method: wilcoxon

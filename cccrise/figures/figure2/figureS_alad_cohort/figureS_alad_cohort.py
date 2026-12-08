@@ -1,13 +1,13 @@
-"""Supplementary figure: the ALAD cohort; the collinearity of every CP mode
-across ranks; the canonical ALAD RISE factor matrices, sized as Figure 2's CP
-factor matrices; per-component RISE and CP stability under patient
+"""Supplementary figure: the ALAD cohort; the collinearity of every CPD mode
+across ranks; the canonical ALAD RISE factor matrices, sized as Figure 2's CPD
+factor matrices; per-component RISE and CPD stability under patient
 jackknifing; and beside them the fraction of each LR pair's entries passing
 the cell-permutation test."""
 
 from ... import common, style
 from . import (
     cohort,
-    cp_collinearity,
+    cpd_collinearity,
     cpd_fms,
     factors,
     genes,
@@ -17,7 +17,7 @@ from . import (
 
 LAYOUT = [
     [cohort],
-    [cp_collinearity],
+    [cpd_collinearity],
     [factors, genes],
     [rise_fms, cpd_fms, permutation_fraction],
 ]

@@ -8,7 +8,7 @@ size; panels are labeled with bold upper-case letters at the top left. Figures
 are therefore drawn at final print size, so every size below is the printed
 size.
 
-Colors reference the Shiny explorer's scheme (`app/colors.py`: sender orange,
+Colors reference the Shiny explorer's scheme (`app/style.py`: sender orange,
 receiver blue, tab10 cell types) but are defined independently here, so
 figure and app styling can change separately.
 """
@@ -152,7 +152,7 @@ PANEL_GAP_MIN = 1.5 * MM
 PANEL_GAP_MAX = 4 * MM
 # Three to a row, spanning "full" at the widest panel gap
 AXIS_SIZE["full_third"] = ((AXIS_SIZE["full"][0] - 2 * PANEL_GAP_MAX) / 3, AXIS_HEIGHT)
-# RISE and CP stability boxes side by side, CP's 6 at the box pitch of 17
+# RISE and CPD stability boxes side by side, CPD's 6 at the box pitch of 17
 # spanning "wide"; RISE's narrower, leaving room for a square panel in the row
 _FMS = AXIS_SIZE["wide"][0] - PANEL_GAP_MAX
 AXIS_SIZE["fms_rise"] = (62 * MM, AXIS_HEIGHT)

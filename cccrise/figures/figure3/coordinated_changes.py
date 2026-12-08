@@ -46,7 +46,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import false_discovery_control
 
-from ...covariation import (
+from ...validation.covariation import (
     COVARIATION_DRAWS,
     N_EXPRESSION_NEIGHBORS,
     N_TOP,

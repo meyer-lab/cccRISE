@@ -1,6 +1,6 @@
 """Figure 4: cccRISE on the IBDverse terminal-ileum cohort.
 
-The CP factor matrices (A-D); the EE/EC/tuft map, the hormone programs'
+The CPD factor matrices (A-D); the EE/EC/tuft map, the hormone programs'
 sender weights, and their ligands PYY and GCG on its EE/EC part (E-H); each
 EE cell's C3/C4 sender-weight balance as an angle (I-J), whose extremes
 resolve two functional hormone states inside the annotated enteroendocrine
@@ -10,7 +10,7 @@ S_comparator_single_cell)."""
 
 from .. import common, style
 from . import (
-    cp_factor_matrices,
+    cpd_factor_matrices,
     ee_state_map,
     hormone_angle_hist,
     hormone_angle_scatter,
@@ -19,7 +19,7 @@ from . import (
 )
 
 LAYOUT = [
-    [cp_factor_matrices],
+    [cpd_factor_matrices],
     [ee_state_map, hormone_expression_map],
     [hormone_angle_scatter, hormone_angle_hist, hormone_extreme_markers],
 ]

@@ -53,9 +53,9 @@ from ..comparators.niches_programs import (
     tau_table,
     token_expression,
 )
-from ..covariation import CARRYING_CAP, carrying_pairs
 from ..factors import load_factors_netcdf, load_factors_to_anndata
 from ..figures.figure2._common import GROUP_TAU
+from ..validation.covariation import CARRYING_CAP, carrying_pairs
 from ._cli import (
     add_dataset_argument,
     dataset_metadata,
@@ -233,7 +233,7 @@ def run_niches(spec: DatasetSpec, args: argparse.Namespace, command: str) -> Non
     commit = None if args.cells_only else source_commit(args.niches_source)
     factors: xr.Dataset = load_factors_netcdf(spec.factors_path())
     lr_pairs = factors["lr_pair"].to_numpy().astype(str)
-    loadings = factors["cp_D"].to_numpy()
+    loadings = factors["cpd_D"].to_numpy()
     print("1. Loading the cohort and projecting its cells...", flush=True)
     adata = load_factors_to_anndata(spec.factors_path(), adata=spec.load())
     frame = cell_frame(adata, spec)

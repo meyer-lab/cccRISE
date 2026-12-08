@@ -24,7 +24,7 @@ from matplotlib.transforms import (
 
 from cccrise.anova import get_sample_to_group, prepare_group_labels
 from cccrise.app import style
-from cccrise.utils import celltype_component_association
+from cccrise.utils import celltype_component_association, correct_conditions
 
 FACTOR_KEYS = {"sender": "sc_B", "receiver": "rc_C"}
 
@@ -161,9 +161,9 @@ def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes) -> None:
     ax.legend(handles=lines)
 
 
-def plot_mean_sd(ax: plt.Axes, x, mean, sd, color: str, label: str):
+def plot_mean_sd(ax: plt.Axes, x, mean, sd, color: str, label: str, **kwargs):
     """`mean` against `x` with a +/- `sd` `plot_band`; returns the mean line."""
-    return plot_band(ax, x, mean, mean - sd, mean + sd, color, label)
+    return plot_band(ax, x, mean, mean - sd, mean + sd, color, label, **kwargs)
 
 
 def plot_band(ax: plt.Axes, x, center, lower, upper, color: str, label: str, **kwargs):
@@ -300,17 +300,24 @@ LEVEL_ORDER = [
 def plot_association_effect_sizes(
     table: pd.DataFrame,
     ax: plt.Axes,
-    highlight_component: int,
-    emphasis_color: str,
-    muted_color: str,
+    highlight_component: int | None = None,
+    emphasis_color: str | None = None,
+    muted_color: str = "0.75",
 ) -> None:
     """Eta-squared per CPD component for one association, starred where the
-    adjusted p is below `SIG_ALPHA`, `highlight_component`'s bar emphasized."""
+    adjusted p is below `SIG_ALPHA`; emphasizes `highlight_component` (or all
+    significant components when `highlight_component` is None)."""
     rows = table.sort_values("Component")
     components = rows["Component"].astype(int).to_numpy()
     p_values = rows["PAdj" if "PAdj" in rows else "P"].to_numpy(dtype=float)
     significant = p_values < SIG_ALPHA
-    emphasized = components == highlight_component
+    emphasized = (
+        significant
+        if highlight_component is None
+        else components == highlight_component
+    )
+    if emphasis_color is None:
+        emphasis_color = style.COLORS["fit"]
     values = rows["EtaSquared"].to_numpy(dtype=float)
     x = np.arange(len(components))
     ax.bar(x, values, color=np.where(emphasized, emphasis_color, muted_color))
@@ -329,6 +336,7 @@ def group_loadings(
     component: int,
     group_column: str,
     condition_column: str,
+    read_depth_correct: bool = False,
     **regrouping,
 ) -> pd.DataFrame:
     """Loading (`uns["A"]`) of one component per condition, with its
@@ -337,11 +345,12 @@ def group_loadings(
     labels = prepare_group_labels(
         get_sample_to_group(adata, condition_column, group_column), **regrouping
     )
+    loadings = correct_conditions(adata) if read_depth_correct else adata.uns["A"]
     return pd.DataFrame(
         {
             "Condition": labels.index,
             "Status": labels.to_numpy(),
-            "Loading": adata.uns["A"][:, component - 1],
+            "Loading": loadings[:, component - 1],
         }
     ).dropna(subset=["Status"])
 
@@ -451,8 +460,10 @@ def plot_category_component_weights(
     )
 
 
-def _anova_stats(anova_df: pd.DataFrame, component: int) -> str:
+def _anova_stats(anova_df: pd.DataFrame | None, component: int) -> str:
     """One component's F, adjusted p, and eta-squared."""
+    if anova_df is None:
+        return ""
     row = anova_df[anova_df["Component"] == component]
     if row.empty:
         return ""

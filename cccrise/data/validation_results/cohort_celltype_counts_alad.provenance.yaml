@@ -16,7 +16,7 @@ factors_path: cccrise/data/factors/bal_alad_factors.nc
 factors_sha256: dcbaeb5d3d706e599fba5c5363b04794b6c141cfbc079288ddb482bdf9149a9e
 fit_fingerprint_checked: true
 fine_celltype_key: celltype
-cp_rank: 6
+cpd_rank: 6
 resulting_dims:
   conditions: 47
   genes: 16675

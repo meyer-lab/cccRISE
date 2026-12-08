@@ -31,7 +31,7 @@ folder):
     program_permutation_alad.parquet
         Figure 3G: `COMPONENT`'s top pairs' CLAD/Died minus No CLAD mean
         depth-normalized context score, its patient-block permutation null and
-        one-sided p (as `program_permutation_ibd`)
+        one-sided p
     program_pair_tests_alad.parquet
         Figure 3G-H: per component and LR pair, its rank by |loading|, the
         observed difference, both group means and the one-sided permutation p,
@@ -59,15 +59,6 @@ from ..anova import (
     prepare_group_labels,
     run_multiple_factors_anova,
 )
-from ..covariation import (
-    N_TOP,
-    cccrise_tensor,
-    context_scores,
-    covariation_baselines,
-    lr_pair_genes,
-    pairwise_rank_correlations,
-    top_pairs,
-)
 from ..factors import load_factors_netcdf
 from ..figures.figure2._common import (
     DE_GROUPS,
@@ -77,6 +68,15 @@ from ..figures.figure2._common import (
     split_cells,
 )
 from ..figures.figure3._common import COMPONENT, OUTCOME, association
+from ..validation.covariation import (
+    N_TOP,
+    cccrise_tensor,
+    context_scores,
+    covariation_baselines,
+    lr_pair_genes,
+    pairwise_rank_correlations,
+    top_pairs,
+)
 from ..validation.significance import patient_permutation_differential
 from ._cli import (
     dataset_metadata,
@@ -194,7 +194,7 @@ def detected_fraction(adata: anndata.AnnData, cells: np.ndarray) -> np.ndarray:
 
 
 def contrast(adata: anndata.AnnData, spec: DatasetSpec) -> pd.DataFrame:
-    """Per condition (np.unique order, as the CP condition factor): its
+    """Per condition (np.unique order, as the CPD condition factor): its
     patient, CLAD/Died vs. No CLAD group and read depth (total normalized
     expression over its cells)."""
     obs = cast(pd.DataFrame, adata.obs)
@@ -267,9 +267,10 @@ def pair_tests(
     case = (groups["Group"] == CASE_LABEL).to_numpy()
     depth = groups["Read depth"].to_numpy()
     tests, permutation = [], None
-    for k in range(1, factors["cp_D"].shape[1] + 1):
+    for k in range(1, factors["cpd_D"].shape[1] + 1):
         B, C, D = (
-            factors[m].values[:, k - 1].astype(float) for m in ("cp_B", "cp_C", "cp_D")
+            factors[m].values[:, k - 1].astype(float)
+            for m in ("cpd_B", "cpd_C", "cpd_D")
         )
         scores = context_scores(tensor, B, C) / depth[:, None]
         observed, null = patient_permutation_differential(
@@ -352,7 +353,7 @@ def run_alad_programs(spec: DatasetSpec, random_state: int, command: str) -> Non
     groups = contrast(adata, spec)
     B, C, D = (
         factors[m].values[:, COMPONENT - 1].astype(float)
-        for m in ("cp_B", "cp_C", "cp_D")
+        for m in ("cpd_B", "cpd_C", "cpd_D")
     )
     scores = context_scores(tensor, B, C)
     association_table = lr_association(

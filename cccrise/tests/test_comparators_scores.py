@@ -32,13 +32,13 @@ def test_containment_of_a_column_in_its_own_span():
 def test_cccrise_components_without_cells_keep_sample_and_lr():
     factors = xr.Dataset(
         {
-            "cp_A": (("condition", "cp_component"), np.ones((3, 2))),
-            "cp_D": (("lr_pair", "cp_component"), np.arange(8.0).reshape(4, 2)),
+            "cpd_A": (("condition", "cpd_component"), np.ones((3, 2))),
+            "cpd_D": (("lr_pair", "cpd_component"), np.arange(8.0).reshape(4, 2)),
         },
         coords={
             "condition": ["a", "b", "c"],
             "lr_pair": [f"L{i}^R{i}" for i in range(4)],
-            "cp_component": [1, 2],
+            "cpd_component": [1, 2],
         },
     )
     components = scores.cccrise_components(factors)

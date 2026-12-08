@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from ..factors import load_factors_netcdf
-from ..rank_selection import CP_DEVICES, CP_DTYPE, CP_DTYPES, cp_backend
+from ..rank_selection import CPD_DEVICES, CPD_DTYPE, CPD_DTYPES, cpd_backend
 from .datasets import (
     COMMUNICATION_SCORES,
     DATASET_KEYS,
@@ -23,15 +23,15 @@ DEFAULT_GROUP_LABELS: dict[str, tuple[str, str]] = {
     "ibd": ("Healthy", "Crohn's"),
 }
 
-# Fit controls shared by every runner's RISE (PARAFAC2) and CP decompositions.
+# Fit controls shared by every runner's RISE (PARAFAC2) and CPDs.
 RISE_TOL = 1e-8
-CP_TOL = 1e-12
+CPD_TOL = 1e-12
 RISE_N_ITER_MAX = 300
-CP_N_ITER_MAX = 4000
+CPD_N_ITER_MAX = 4000
 #: Every replicate-type runner (stability, RISE rank sweep) fits RISE
 #: compressed (significance loads its RISE fit); the core and alt-score runners
-#: never do. CP is never compressed: its only speed options are the device and
-#: precision (`add_cp_device_arguments`).
+#: never do. CPD is never compressed: its only speed options are the device and
+#: precision (`add_cpd_device_arguments`).
 REPLICATE_COMPRESS = True
 
 
@@ -232,7 +232,7 @@ def resulting_dims(spec: DatasetSpec, adata, n_lr_pairs: int | None = None) -> d
 
 
 def core_numbering_reference(
-    spec: DatasetSpec, rise_rank: int, cp_rank: int
+    spec: DatasetSpec, rise_rank: int, cpd_rank: int
 ) -> Path | None:
     """The core fit (``spec.factors_path()``) a validation runner relabels its
     reference fit's components into, or None -- with a warning, leaving the
@@ -242,10 +242,10 @@ def core_numbering_reference(
         reason = "it does not exist"
     else:
         ds = load_factors_netcdf(path)
-        ranks = (ds.sizes["rise_component"], ds.sizes["cp_component"])
-        if ranks == (rise_rank, cp_rank):
+        ranks = (ds.sizes["rise_component"], ds.sizes["cpd_component"])
+        if ranks == (rise_rank, cpd_rank):
             return path
-        reason = f"it is at (RISE, CP) ranks {ranks}"
+        reason = f"it is at (RISE, CPD) ranks {ranks}"
     print(
         f"   WARNING: not relabeling components to the core fit {relpath(path)} "
         f"({reason}); reporting the reference fit's own numbering."
@@ -267,26 +267,26 @@ def resolve_output(explicit: str | None, default_dir: Path, default_name: str) -
     return path
 
 
-def add_cp_device_arguments(parser: argparse.ArgumentParser) -> None:
-    """Add the device and precision every CP fit of the runner uses."""
+def add_cpd_device_arguments(parser: argparse.ArgumentParser) -> None:
+    """Add the device and precision every CPD fit of the runner uses."""
     parser.add_argument(
-        "--cp-device",
-        choices=CP_DEVICES,
+        "--cpd-device",
+        choices=CPD_DEVICES,
         default=None,
-        help="Device the CP fits run on (default: the GPU when there is one).",
+        help="Device the CPD fits run on (default: the GPU when there is one).",
     )
     parser.add_argument(
-        "--cp-dtype",
-        choices=CP_DTYPES,
-        default=CP_DTYPE,
-        help=f"Precision the CP fits run in (default: {CP_DTYPE}).",
+        "--cpd-dtype",
+        choices=CPD_DTYPES,
+        default=CPD_DTYPE,
+        help=f"Precision the CPD fits run in (default: {CPD_DTYPE}).",
     )
 
 
-def cp_device_metadata(device: str | None, dtype: str) -> dict[str, str]:
-    """Sidecar fields recording where and in what precision CP was fit."""
+def cpd_device_metadata(device: str | None, dtype: str) -> dict[str, str]:
+    """Sidecar fields recording where and in what precision CPD was fit."""
     return {
-        "cp_device": device or "auto",
-        "cp_backend": cp_backend(device),
-        "cp_dtype": dtype,
+        "cpd_device": device or "auto",
+        "cpd_backend": cpd_backend(device),
+        "cpd_dtype": dtype,
     }
