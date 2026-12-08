@@ -53,9 +53,9 @@ from ..comparators.niches_programs import (
     tau_table,
     token_expression,
 )
-from ..covariation import CARRYING_CAP, carrying_pairs
 from ..factors import load_factors_netcdf, load_factors_to_anndata
 from ..figures.figure2._common import GROUP_TAU
+from ..validation.covariation import CARRYING_CAP, carrying_pairs
 from ._cli import (
     add_dataset_argument,
     dataset_metadata,

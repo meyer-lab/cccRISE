@@ -13,7 +13,7 @@ import pandas as pd
 from matplotlib import patheffects
 from scipy.stats import spearmanr
 
-from ... import covariation
+from ...validation import covariation
 from .. import common, style
 from ._common import DATASET_COLORS, DATASET_LABELS, cohort_handles
 from ._programs import best_columns, carrying_pairs

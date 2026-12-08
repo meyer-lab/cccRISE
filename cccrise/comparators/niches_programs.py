@@ -27,8 +27,8 @@ import numpy as np
 import pandas as pd
 from scipy.sparse import csc_matrix, csr_matrix
 
-from ..covariation import carrying_pairs
 from ..figures.figure2._common import GROUP_TAU
+from ..validation.covariation import carrying_pairs
 
 TAUS = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6)
 SIDES = ("sender", "receiver")

@@ -22,8 +22,8 @@ import yaml
 from cccrise.app import style
 from cccrise.ccc_rise import add_cell_embeddings
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
-from cccrise.import_data import import_alad
 from cccrise.rank_selection import distinct_minima
+from cccrise.runners.cohorts import import_alad
 from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
 from cccrise.utils import correct_by_read_depth
 

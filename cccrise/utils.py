@@ -1,109 +1,10 @@
-from pathlib import Path
+"""Post-processing helpers for read-depth correction and cell-type association."""
+
 from typing import Any, cast
 
 import anndata
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LinearRegression
-
-from .factors import compute_cell_projections, load_factors_netcdf
-from .import_data import add_cond_idxs
-
-
-def jackknife_units(data: anndata.AnnData, patient_name: str) -> np.ndarray:
-    """List the patients that jackknife refits leave out, in sorted order.
-
-    Because the order is fixed, jackknife replicate ``i`` always leaves out
-    the same patient. Pass each patient to `leave_out_patient`.
-    """
-    return np.unique(np.asarray(data.obs[patient_name]).astype(str))
-
-
-def leave_out_patient(
-    data: anndata.AnnData, patient_name: str, patient: str
-) -> anndata.AnnData:
-    """Remove every cell of one patient for a jackknife refit.
-
-    The patient loses all of their conditions. No cells are resampled, so the
-    other conditions keep their cells and labels.
-
-    Parameters
-    ----------
-    data : anndata.AnnData
-        Prepared single-cell data.
-    patient_name : str
-        Column of ``data.obs`` that holds each cell's patient.
-    patient : str
-        The patient to leave out, e.g., from `jackknife_units`.
-
-    Returns
-    -------
-    anndata.AnnData
-        A copy without the patient's cells. Its gene means in ``var["means"]``
-        are recomputed from the remaining cells, because RISE centers the data
-        with them and the communication scores add them back.
-
-    Raises
-    ------
-    ValueError
-        If no cell belongs to `patient`.
-    """
-    keep = np.asarray(data.obs[patient_name]).astype(str) != str(patient)
-    if keep.all():
-        raise ValueError(f"No cells of patient {patient!r} in {patient_name!r}.")
-    left = data[keep].copy()
-    left.var["means"] = np.asarray(cast(Any, left.X).mean(axis=0)).ravel()
-    return left
-
-
-def replicate_seed(random_state: int, replicate: int) -> int:
-    """Return the seed of one refit, ``random_state * 1000 + replicate + 1``.
-
-    Use the same seed for the RISE and CPD fits of a refit. The ``+ 1`` keeps
-    `random_state` itself for the original fit, so no refit starts from the
-    same point as the original.
-    """
-    return random_state * 1000 + replicate + 1
-
-
-def load_rise_reference(
-    reference_path: str | Path,
-    adata: anndata.AnnData,
-    condition_column: str,
-) -> anndata.AnnData:
-    """Populate `adata` with a RISE (PARAFAC2) fit loaded from a factors.nc,
-    instead of fitting PARAFAC2.
-
-    Mimics `parafac2.store_pf2`'s effect on `adata` (`Pf2_weights`/`Pf2_A`/
-    `Pf2_B` in `.uns`, `Pf2_C` in `.varm`, `.obsm["projections"]`), with the
-    per-cell projections recomputed by `factors.compute_cell_projections`, so
-    downstream code that expects a RISE-fit AnnData works unchanged.
-
-    Parameters
-    ----------
-    reference_path : str | Path
-        A factors.nc holding a RISE fit (see `factors.save_ccc_rise_fit`).
-    adata : anndata.AnnData
-        The raw dataset the reference was fit on; its cells and genes must
-        match the reference's exactly, in the same order (checked, not
-        assumed).
-    condition_column : str
-        Column in `adata.obs` holding the condition/patient identity.
-
-    Returns
-    -------
-    anndata.AnnData
-        `adata`, mutated in place and returned.
-    """
-    ds = load_factors_netcdf(reference_path)
-    adata = add_cond_idxs(adata, condition_column)
-    adata.obsm["projections"] = compute_cell_projections(ds, adata)
-    adata.uns["Pf2_weights"] = ds["pf2_weights"].values
-    adata.uns["Pf2_A"] = ds["pf2_A"].values
-    adata.uns["Pf2_B"] = ds["pf2_B"].values
-    adata.varm["Pf2_C"] = ds["pf2_C"].values
-    adata.uns["r2x_pf2"] = float(ds.attrs.get("r2x_pf2", 0.0))
-    return adata
 
 
 def correct_conditions(X: anndata.AnnData) -> np.ndarray:
@@ -123,10 +24,9 @@ def correct_by_read_depth(A: np.ndarray, read_depths: np.ndarray) -> np.ndarray:
     """Condition factor `A` (conditions x components) divided by each
     condition's read-depth trend: the linear fit of its rows' norms on
     `read_depths`, as `correct_conditions` does from the cells."""
-    counts = np.asarray(read_depths, dtype=float).reshape(-1, 1)
-    lr = LinearRegression()
-    lr.fit(counts, np.linalg.norm(A, axis=1).reshape(-1, 1))
-    return A / lr.predict(counts)
+    counts = np.asarray(read_depths, dtype=float)
+    slope, intercept = np.polyfit(counts, np.linalg.norm(A, axis=1), 1)
+    return A / (slope * counts + intercept).reshape(-1, 1)
 
 
 # `obsm` key holding the per-cell loadings for each `factor_type`.
@@ -224,3 +124,18 @@ def celltype_component_association(
             name="Eigenstate" if factor_type == "eigenstate" else "Component",
         ),
     )
+
+
+def clean_memory() -> None:
+    """Run garbage collection and free the CuPy GPU and pinned memory pools."""
+    import gc
+    import importlib
+
+    gc.collect()
+    try:
+        cp = importlib.import_module("cupy")
+
+        cp.get_default_memory_pool().free_all_blocks()
+        cp.get_default_pinned_memory_pool().free_all_blocks()
+    except Exception:  # no CuPy, or CuPy installed without a visible GPU
+        return

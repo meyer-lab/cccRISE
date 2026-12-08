@@ -59,15 +59,6 @@ from ..anova import (
     prepare_group_labels,
     run_multiple_factors_anova,
 )
-from ..covariation import (
-    N_TOP,
-    cccrise_tensor,
-    context_scores,
-    covariation_baselines,
-    lr_pair_genes,
-    pairwise_rank_correlations,
-    top_pairs,
-)
 from ..factors import load_factors_netcdf
 from ..figures.figure2._common import (
     DE_GROUPS,
@@ -77,6 +68,15 @@ from ..figures.figure2._common import (
     split_cells,
 )
 from ..figures.figure3._common import COMPONENT, OUTCOME, association
+from ..validation.covariation import (
+    N_TOP,
+    cccrise_tensor,
+    context_scores,
+    covariation_baselines,
+    lr_pair_genes,
+    pairwise_rank_correlations,
+    top_pairs,
+)
 from ..validation.significance import patient_permutation_differential
 from ._cli import (
     dataset_metadata,

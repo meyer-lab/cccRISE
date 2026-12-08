@@ -55,14 +55,12 @@ from ..anova import (
     prepare_group_labels,
 )
 from ..factors import (
-    ALAD_FACTORS_PATH,
     DATA_DIR,
-    LOADED_PATHS,
-    clean_memory,
     load_factors_to_anndata,
+    track_loaded_factors,
 )
-from ..import_data import import_alad
 from ..rank_selection import distinct_minima
+from ..runners.cohorts import import_alad
 from ..runners.datasets import (
     ALAD_PROGRAMS_DIR,
     DATASETS,
@@ -71,9 +69,12 @@ from ..runners.datasets import (
 )
 from ..runners.provenance import read_metadata
 from ..utils import (
+    clean_memory,
     correct_conditions,
 )
 from . import style
+
+ALAD_FACTORS_PATH = DATASETS["alad"].factors_path()
 
 __all__ = [
     "ALAD_FACTORS_PATH",
@@ -835,7 +836,8 @@ def genFigure():
     _SOURCE["panel"] = panel or f"figure{figure}"
     if panel is None:  # a panel dropped from the figure leaves no data behind
         shutil.rmtree(_SOURCE["dir"], ignore_errors=True)
-    fig = build_figure(figure, panel)
+    with track_loaded_factors(_SOURCE["inputs"]):
+        fig = build_figure(figure, panel)
     output_dir.mkdir(parents=True, exist_ok=True)
     # No bbox_inches="tight": figures are drawn at their final print size.
     path = output_dir / f"{panel or f'figure{figure}'}.{extension}"
@@ -858,7 +860,7 @@ def _record_figure(figure: str, fig: Figure) -> None:
     record_panel_letters(figure, fig)
     _SOURCE["dir"].mkdir(parents=True, exist_ok=True)
     (_SOURCE["dir"] / SOURCE_INPUTS).write_text(
-        yaml.safe_dump(sorted(str(p) for p in _SOURCE["inputs"] | LOADED_PATHS))
+        yaml.safe_dump(sorted(str(p) for p in _SOURCE["inputs"]))
     )
 
 

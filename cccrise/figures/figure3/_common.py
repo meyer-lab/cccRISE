@@ -120,7 +120,7 @@ ASSOCIATIONS: list[dict[str, Any]] = [
 def factors_adata() -> anndata.AnnData:
     """The canonical fit attached to the ALAD source data's annotations."""
     adata, _, _ = _resolve_factors_and_metadata(
-        SPEC.factors_path(), condition_column=SPEC.condition_column
+        SPEC.factors_path(), adata=SPEC.load(), condition_column=SPEC.condition_column
     )
     return adata
 

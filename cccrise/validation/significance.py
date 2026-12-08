@@ -19,13 +19,13 @@ import pandas as pd
 import xarray as xr
 from scipy.sparse import spmatrix
 
-from ..ccc import combine_communication_score
+from ..ccc import build_interaction_tensor, resolve_subunit_indices
 from ..ccc_rise import (
     calc_communication_score,
     condition_projections,
 )
+from ..factors import load_rise_reference
 from ..import_data import condition_matrices, import_ligand_receptor_pairs
-from ..utils import load_rise_reference
 
 
 def fit_significance_pipeline(
@@ -128,127 +128,6 @@ def fit_significance_pipeline(
         "r2x_rise": r2x_rise,
         "n_perms": n_perms,
     }
-
-
-def _resolve_subunit_indices(
-    names: pd.Series, gene_index: dict[str, int], complex_sep: str | None
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """
-    Map each ligand/receptor entry (possibly a `complex_sep`-joined multimeric
-    complex) to indices into the gene axis, for vectorized expression lookups.
-
-    Returns
-    -------
-    idx : np.ndarray of shape (n_entries, max_subunits)
-        Gene indices for each subunit (padded with 0 where invalid).
-    mask : np.ndarray of shape (n_entries, max_subunits)
-        True where `idx` holds a real subunit.
-    valid : np.ndarray of shape (n_entries,)
-        True where every subunit of the entry was found in `gene_index`
-        (mirrors `add_complexes_to_expression`, which zeroes out the whole
-        complex if any subunit is missing).
-    """
-    split_names = [
-        n.split(complex_sep) if complex_sep is not None else [n] for n in names
-    ]
-    max_subunits = max(len(s) for s in split_names)
-    n = len(split_names)
-
-    idx = np.zeros((n, max_subunits), dtype=np.int64)
-    mask = np.zeros((n, max_subunits), dtype=bool)
-    valid = np.zeros(n, dtype=bool)
-
-    for i, subunits in enumerate(split_names):
-        found = [gene_index.get(s) for s in subunits]
-        if all(f is not None for f in found):
-            valid[i] = True
-            for j, f in enumerate(found):
-                idx[i, j] = cast(int, f)
-                mask[i, j] = True
-
-    return idx, mask, valid
-
-
-def _aggregate_subunit_expression(
-    matrix: np.ndarray,
-    idx: np.ndarray,
-    mask: np.ndarray,
-    valid: np.ndarray,
-    agg_method: str,
-) -> np.ndarray:
-    """
-    Reduce subunit expression to a single value per ligand/receptor entry,
-    for every rank, reproducing `add_complexes_to_expression` without pandas.
-
-    Parameters
-    ----------
-    matrix : np.ndarray of shape (rank, genes)
-    idx, mask, valid : as returned by `_resolve_subunit_indices`
-
-    Returns
-    -------
-    np.ndarray of shape (rank, n_entries)
-    """
-    vals = matrix[:, idx]  # (rank, n_entries, max_subunits)
-    counts = np.maximum(mask.sum(axis=1), 1)
-
-    if agg_method == "min":
-        out = np.where(mask, vals, np.inf).min(axis=2)
-    elif agg_method == "mean":
-        out = np.where(mask, vals, 0.0).sum(axis=2) / counts
-    elif agg_method == "gmean":
-        with np.errstate(divide="ignore"):
-            log_vals = np.where(mask, np.log(vals), 0.0)
-        out = np.exp(log_vals.sum(axis=2) / counts)
-    else:
-        raise ValueError(f"{agg_method} is not a valid agg_method")
-
-    out[:, ~valid] = 0.0
-    return out
-
-
-def _fast_interaction_tensor(
-    projected_matrices: list[np.ndarray],
-    lig_idx: np.ndarray,
-    lig_mask: np.ndarray,
-    lig_valid: np.ndarray,
-    rec_idx: np.ndarray,
-    rec_mask: np.ndarray,
-    rec_valid: np.ndarray,
-    complex_agg_method: str,
-    communication_score: str = "expression_product",
-    hill_k: float = 0.5,
-) -> np.ndarray:
-    """Vectorized communication tensor for a fixed LR pair set, for any of
-    the scoring strategies in `combine_communication_score` (product, mean,
-    gmean, or the CellChat-style Hill function)."""
-    # Written into a preallocated output rather than stacked at the end:
-    # `np.stack` needs the per-condition slabs and the result live at once, and
-    # at cohort scale with a high RISE rank each of those is tens of GB (a
-    # 343 x 70 x 70 x 1372 tensor is 18 GB on its own).
-    out = None
-    for i, matrix in enumerate(projected_matrices):
-        lig = _aggregate_subunit_expression(
-            matrix, lig_idx, lig_mask, lig_valid, complex_agg_method
-        )
-        rec = _aggregate_subunit_expression(
-            matrix, rec_idx, rec_mask, rec_valid, complex_agg_method
-        )
-        raw_product = np.einsum("rl,sl->rsl", lig, rec)
-        raw_sum = lig[:, np.newaxis, :] + rec[np.newaxis, :, :]
-        score = combine_communication_score(
-            raw_product,
-            raw_sum,
-            communication_score=communication_score,
-            hill_k=hill_k,
-        )
-        if out is None:
-            out = np.empty((len(projected_matrices), *score.shape), dtype=score.dtype)
-        out[i] = score
-
-    if out is None:
-        raise ValueError("No projected matrices to build a communication tensor from.")
-    return out
 
 
 def compute_communication_significance(
@@ -386,10 +265,10 @@ def compute_communication_significance(
     )
 
     gene_index = {g: i for i, g in enumerate(gene_names)}
-    lig_idx, lig_mask, lig_valid = _resolve_subunit_indices(
+    lig_idx, lig_mask, lig_valid = resolve_subunit_indices(
         filtered_lr_pairs["ligand"], gene_index, complex_sep
     )
-    rec_idx, rec_mask, rec_valid = _resolve_subunit_indices(
+    rec_idx, rec_mask, rec_valid = resolve_subunit_indices(
         filtered_lr_pairs["receptor"], gene_index, complex_sep
     )
 
@@ -450,7 +329,7 @@ def _validate_fast_interaction_tensor(
 ) -> None:
     """Cross-check the vectorized observed tensor against the reference
     `calc_communication_score` path, raising if they disagree."""
-    fast_observed = _fast_interaction_tensor(
+    fast_observed = build_interaction_tensor(
         projected_matrices,
         lig_idx,
         lig_mask,
@@ -498,7 +377,7 @@ def _run_permutation_null(
             project_and_recenter(P[rng.permutation(P.shape[0]), :], X)
             for P, X in zip(dense_P, X_arrays)
         ]
-        null_tensor = _fast_interaction_tensor(
+        null_tensor = build_interaction_tensor(
             permuted_matrices,
             lig_idx,
             lig_mask,

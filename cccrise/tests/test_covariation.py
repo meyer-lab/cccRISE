@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from cccrise import covariation
+from cccrise.validation import covariation
 
 
 def test_context_scores_weight_senders_and_receivers():

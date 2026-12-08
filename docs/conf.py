@@ -23,7 +23,6 @@ extensions = [
     "sphinx.ext.viewcode",
     "sphinx.ext.napoleon",
     "sphinx.ext.intersphinx",
-    "nbsphinx",
 ]
 
 templates_path = ["_templates"]
@@ -57,14 +56,7 @@ autodoc_default_options = {
 }
 
 # Mock imports for packages that might fail during doc build
-autodoc_mock_imports = [
-    "cupy",
-    "torch",
-    "scvi",
-    "datashader",
-    "colorcet",
-    "holoviews",
-]
+autodoc_mock_imports: list[str] = []
 
 # Suppress warnings during autodoc
 suppress_warnings = ["app.add_directive"]

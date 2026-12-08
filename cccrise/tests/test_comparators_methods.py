@@ -11,13 +11,13 @@ from scipy import sparse
 from tensorly.decomposition import non_negative_parafac
 
 from cccrise.comparators import methods
+from cccrise.comparators.methods import kneedle_elbow
 from cccrise.comparators.tensors import (
     PooledTensor,
     pseudobulk_tensor,
     staccato_tensor,
     tensor_cell2cell_tensor,
 )
-from cccrise.rank_selection import kneedle_elbow
 
 FIT: dict[str, Any] = {"n_iter_max": 100, "tol": 1e-7}
 LR = pd.DataFrame(

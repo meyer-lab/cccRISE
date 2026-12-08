@@ -9,11 +9,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import tensorly as tl
-from kneed import KneeLocator
 from scipy.optimize import linear_sum_assignment
 from scipy.sparse.csgraph import connected_components
 from tensorly.cp_tensor import cp_to_tensor
 from tensorly.decomposition import parafac
+
+from .utils import clean_memory
 
 Factors = list[np.ndarray]
 
@@ -72,23 +73,6 @@ def calculate_r2x(weights: np.ndarray, factors: Factors, tensor: np.ndarray) -> 
         norm_tensor_sq - 2 * float(weights @ inner) + float(weights @ gram @ weights)
     )
     return float(1.0 - norm_residual_sq / norm_tensor_sq)
-
-
-def kneedle_elbow(x, y) -> int | None:
-    """Find the elbow of a convex, decreasing curve with Kneedle.
-
-    Tensor-cell2cell chooses its rank the same way. The function runs offline
-    Kneedle (Satopaa et al. 2011) through `kneed.KneeLocator` with
-    sensitivity 1. It returns None when Kneedle finds no elbow.
-    """
-    elbow = KneeLocator(
-        np.asarray(x, float),
-        np.asarray(y, float),
-        S=1.0,
-        curve="convex",
-        direction="decreasing",
-    ).elbow
-    return None if elbow is None else int(elbow)
 
 
 def max_mode_cosines(factors: Factors) -> list[float]:
@@ -248,7 +232,7 @@ def _worst_collinear_pair(
     best_signs: list[float] = []
     for i in range(rank):
         for j in range(i + 1, rank):
-            signs = [cos_by_mode[m][i, j] for m in range(4)]
+            signs = [cos_by_mode[m][i, j] for m in range(len(factors))]
             count = int(sum(abs(s) > threshold for s in signs))
             if count > best_count:
                 best_count = count
@@ -458,8 +442,6 @@ def start_sweep(
         One row per pair of starts at a rank, with columns ``Rank``,
         ``SeedA``, ``SeedB``, and ``FMS``. Pass it to `distinct_minima`.
     """
-    from .factors import clean_memory  # factors imports this module
-
     fits, agreement = [], []
     for rank in ranks:
         factors_by_seed: dict[int, Factors] = {}
