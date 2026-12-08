@@ -28,7 +28,7 @@ from .factors import (
     save_factors_netcdf,
 )
 from .import_data import import_ligand_receptor_pairs, prepare_dataset
-from .rank_selection import clean_memory
+from .utils import clean_memory
 
 __all__ = [
     "adjust_pvalues",

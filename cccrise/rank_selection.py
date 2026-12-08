@@ -14,6 +14,8 @@ from scipy.sparse.csgraph import connected_components
 from tensorly.cp_tensor import cp_to_tensor
 from tensorly.decomposition import parafac
 
+from .utils import clean_memory
+
 Factors = list[np.ndarray]
 
 #: Precision every CPD fit runs in unless a caller asks otherwise. On the ALAD
@@ -613,18 +615,3 @@ def per_component_fms(
             signed[mode][row_ind, col_ind] if mode in signed else np.nan
         )
     return out
-
-
-def clean_memory() -> None:
-    """Run garbage collection and free the CuPy GPU and pinned memory pools."""
-    import gc
-    import importlib
-
-    gc.collect()
-    try:
-        cp = importlib.import_module("cupy")
-
-        cp.get_default_memory_pool().free_all_blocks()
-        cp.get_default_pinned_memory_pool().free_all_blocks()
-    except Exception:  # no CuPy, or CuPy installed without a visible GPU
-        return

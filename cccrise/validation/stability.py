@@ -82,7 +82,8 @@ from ..ccc_rise import (
     save_ccc_rise_results,
 )
 from ..factors import load_factors_netcdf
-from ..rank_selection import clean_memory, per_component_fms
+from ..rank_selection import per_component_fms
+from ..utils import clean_memory
 
 
 def jackknife_units(data: anndata.AnnData, patient_name: str) -> np.ndarray:

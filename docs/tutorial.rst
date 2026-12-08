@@ -42,22 +42,19 @@ It then:
 - With ``normalize=True``, scales each cell to the median total count, scales each gene by its total, and applies log₁₀(1000x + 1).
 - Adds ``obs["condition_unique_idxs"]`` and stores each gene's mean in ``var["means"]``.
 
-Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``import_alad`` reads the cohort, annotates cell types, and filters and normalizes the counts like ``prepare_dataset``::
+Load the tutorial data with each BAL sample (``dsco_id``) as a condition::
 
     import anndata
     from cccrise.import_data import (
         import_ligand_receptor_pairs,
         prepare_dataset,
     )
-    from cccrise.runners.cohorts import import_alad
 
     SUBSET = False  # see Running the Tutorial Code
 
-    if SUBSET:
-        X = anndata.read_h5ad("data/alad_tutorial_subset.h5ad")
-        X = prepare_dataset(X, condition_name="dsco_id", gene_threshold=0.001, normalize=True)
-    else:
-        X = import_alad("data/BAL-scRNAseq.raw.h5ad")
+    path = "data/alad_tutorial_subset.h5ad" if SUBSET else "data/BAL-scRNAseq.raw.h5ad"
+    X = anndata.read_h5ad(path)
+    X = prepare_dataset(X, condition_name="dsco_id", gene_threshold=0.001, normalize=True)
     X_raw = X.copy()  # the prepared cells, before any fit
     lr_pairs = import_ligand_receptor_pairs()
 

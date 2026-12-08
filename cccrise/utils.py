@@ -124,3 +124,18 @@ def celltype_component_association(
             name="Eigenstate" if factor_type == "eigenstate" else "Component",
         ),
     )
+
+
+def clean_memory() -> None:
+    """Run garbage collection and free the CuPy GPU and pinned memory pools."""
+    import gc
+    import importlib
+
+    gc.collect()
+    try:
+        cp = importlib.import_module("cupy")
+
+        cp.get_default_memory_pool().free_all_blocks()
+        cp.get_default_pinned_memory_pool().free_all_blocks()
+    except Exception:  # no CuPy, or CuPy installed without a visible GPU
+        return

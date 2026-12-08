@@ -61,7 +61,7 @@ These functions test each CPD component's condition loadings against sample meta
 Utilities
 ~~~~~~~~~
 
-.. autofunction:: cccrise.rank_selection.clean_memory
+.. autofunction:: cccrise.utils.clean_memory
 
 Command-Line Runners
 --------------------

@@ -59,7 +59,7 @@ from ..factors import (
     load_factors_to_anndata,
     track_loaded_factors,
 )
-from ..rank_selection import clean_memory, distinct_minima
+from ..rank_selection import distinct_minima
 from ..runners.cohorts import import_alad
 from ..runners.datasets import (
     ALAD_PROGRAMS_DIR,
@@ -69,6 +69,7 @@ from ..runners.datasets import (
 )
 from ..runners.provenance import read_metadata
 from ..utils import (
+    clean_memory,
     correct_conditions,
 )
 from . import style
