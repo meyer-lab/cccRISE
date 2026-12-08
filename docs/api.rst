@@ -63,8 +63,6 @@ Utilities
 
 .. autofunction:: cccrise.rank_selection.clean_memory
 
-``cccrise.ALAD_FACTORS_PATH`` is the path of the canonical ALAD factors file, ``cccrise/data/factors/bal_alad_factors.nc``.
-
 Command-Line Runners
 --------------------
 

@@ -11,13 +11,15 @@ import vsparse
 from scipy.sparse import csr_array
 
 from cccrise.import_data import (
-    ALAD_PATIENT_OF,
-    _load_normalized,
-    add_alad_patient_id,
     add_cond_idxs,
     cap_cells_per_condition,
     import_ligand_receptor_pairs,
     prepare_dataset,
+)
+from cccrise.runners.cohorts import (
+    ALAD_PATIENT_OF,
+    _load_normalized,
+    add_alad_patient_id,
     use_gene_symbols,
 )
 
@@ -102,7 +104,7 @@ def test_import_ligand_receptor_pairs_structure():
 def test_import_alad():
     import os
 
-    from cccrise.import_data import import_alad
+    from cccrise.runners.cohorts import import_alad
 
     if os.path.exists("/opt/IVCSC/BAL-scRNAseq.raw.h5ad"):
         adata = import_alad(gene_threshold=0.001, normalize=True)

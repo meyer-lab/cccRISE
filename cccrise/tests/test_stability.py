@@ -13,10 +13,6 @@ from cccrise.ccc_rise import fit_cpd, run_ccc_rise_workflow
 from cccrise.factors import save_ccc_rise_fit
 from cccrise.rank_selection import calculate_r2x
 from cccrise.runners._cli import CPD_TOL, RISE_TOL
-from cccrise.utils import (
-    jackknife_units,
-    leave_out_patient,
-)
 from cccrise.validation.stability import (
     ANOVA_COLUMNS,
     CPD_SKIP_MODES,
@@ -30,6 +26,8 @@ from cccrise.validation.stability import (
     _eta_squared_interval,
     axis_skip_modes,
     fit_stability_pipeline,
+    jackknife_units,
+    leave_out_patient,
     metric_interval,
     per_component_fms,
     relabel_workflow_fit,

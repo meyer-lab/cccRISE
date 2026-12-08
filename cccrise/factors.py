@@ -6,6 +6,8 @@ RISE projections from the data the fit was made on.
 """
 
 import hashlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, cast
 
@@ -17,15 +19,13 @@ from parafac2.utils import polar_factor
 
 from .ccc_rise import add_cell_embeddings
 from .import_data import add_cond_idxs
-from .runners.datasets import DATASETS
 
 DATA_DIR = Path(__file__).parent / "data"
-ALAD_FACTORS_PATH = DATASETS["alad"].factors_path()
 #: Factors-file attribute fingerprinting the fit's cells (see `save_ccc_rise_fit`).
 CELL_IDS_ATTR = "cell_ids_sha256"
-#: Every factors file loaded in this process, so a figure build can record
-#: the fits its panels plot
-LOADED_PATHS: set[Path] = set()
+#: Optional sink set by `track_loaded_factors` while a figure build records
+#: the factors files its panels read.
+_TRACKED_PATHS: set[Path] | None = None
 #: Pre-rename (``cp``) names of factors-file variables and attributes, which
 #: the committed, released, and user-saved factors files still use
 LEGACY_NAMES = {
@@ -213,6 +213,18 @@ def save_factors_netcdf(ds: xr.Dataset, filepath: str | Path) -> None:
         ds_to_save.to_netcdf(path, engine="h5netcdf")
 
 
+@contextmanager
+def track_loaded_factors(paths: set[Path]) -> Iterator[set[Path]]:
+    """Record every factors file read by `load_factors_netcdf` within this block."""
+    global _TRACKED_PATHS
+    previous = _TRACKED_PATHS
+    _TRACKED_PATHS = paths
+    try:
+        yield paths
+    finally:
+        _TRACKED_PATHS = previous
+
+
 def load_factors_netcdf(filepath: str | Path) -> xr.Dataset:
     """Load a factors Dataset from a NetCDF file.
 
@@ -221,7 +233,8 @@ def load_factors_netcdf(filepath: str | Path) -> xr.Dataset:
     ``netcdf4`` engine does not fail cleanly on them. The whole file is loaded
     into memory, so you can overwrite the file afterwards.
     """
-    LOADED_PATHS.add(Path(filepath).resolve())
+    if _TRACKED_PATHS is not None:
+        _TRACKED_PATHS.add(Path(filepath).resolve())
     ds = xr.load_dataset(Path(filepath), engine="h5netcdf")
     ds = ds.rename({k: v for k, v in LEGACY_NAMES.items() if k in ds.variables})
     ds.attrs = {LEGACY_NAMES.get(k, k): v for k, v in ds.attrs.items()}
@@ -470,3 +483,43 @@ def load_factors_to_anndata(
             factors_ds["cell_pacmap"].values, dtype=np.float32
         )
     return out
+
+
+def load_rise_reference(
+    reference_path: str | Path,
+    adata: anndata.AnnData,
+    condition_column: str,
+) -> anndata.AnnData:
+    """Populate `adata` with a RISE (PARAFAC2) fit loaded from a factors.nc,
+    instead of fitting PARAFAC2.
+
+    Mimics `parafac2.store_pf2`'s effect on `adata` (`Pf2_weights`/`Pf2_A`/
+    `Pf2_B` in `.uns`, `Pf2_C` in `.varm`, `.obsm["projections"]`), with the
+    per-cell projections recomputed by `compute_cell_projections`, so
+    downstream code that expects a RISE-fit AnnData works unchanged.
+
+    Parameters
+    ----------
+    reference_path : str | Path
+        A factors.nc holding a RISE fit (see `save_ccc_rise_fit`).
+    adata : anndata.AnnData
+        The raw dataset the reference was fit on; its cells and genes must
+        match the reference's exactly, in the same order (checked, not
+        assumed).
+    condition_column : str
+        Column in `adata.obs` holding the condition/patient identity.
+
+    Returns
+    -------
+    anndata.AnnData
+        `adata`, mutated in place and returned.
+    """
+    ds = load_factors_netcdf(reference_path)
+    adata = add_cond_idxs(adata, condition_column)
+    adata.obsm["projections"] = compute_cell_projections(ds, adata)
+    adata.uns["Pf2_weights"] = ds["pf2_weights"].values
+    adata.uns["Pf2_A"] = ds["pf2_A"].values
+    adata.uns["Pf2_B"] = ds["pf2_B"].values
+    adata.varm["Pf2_C"] = ds["pf2_C"].values
+    adata.uns["r2x_pf2"] = float(ds.attrs.get("r2x_pf2", 0.0))
+    return adata

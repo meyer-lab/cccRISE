@@ -36,12 +36,12 @@ from cccrise.ccc_rise import (
     fit_rise,
 )
 from cccrise.import_data import (
-    import_alad,
     import_ligand_receptor_pairs,
     prepare_dataset,
 )
 from cccrise.rank_selection import distinct_minima, per_component_fms, start_sweep
-from cccrise.utils import (
+from cccrise.runners.cohorts import import_alad
+from cccrise.validation.stability import (
     jackknife_units,
     leave_out_patient,
     replicate_seed,

@@ -46,10 +46,10 @@ Load the tutorial data with each BAL sample (``dsco_id``) as a condition. ``impo
 
     import anndata
     from cccrise.import_data import (
-        import_alad,
         import_ligand_receptor_pairs,
         prepare_dataset,
     )
+    from cccrise.runners.cohorts import import_alad
 
     SUBSET = False  # see Running the Tutorial Code
 
@@ -265,7 +265,11 @@ There are many ways to evaluate a fit's robustness, which are described in the p
 
     import pandas as pd
     from cccrise.rank_selection import per_component_fms
-    from cccrise.utils import jackknife_units, leave_out_patient, replicate_seed
+    from cccrise.validation.stability import (
+        jackknife_units,
+        leave_out_patient,
+        replicate_seed,
+    )
 
     def model_factors(adata, fit):
         rise = [adata.uns["Pf2_A"], adata.uns["Pf2_B"], np.asarray(adata.varm["Pf2_C"])]

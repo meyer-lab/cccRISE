@@ -375,32 +375,6 @@ def _group_mean_diff(
     return float(other.mean() - control.mean())
 
 
-def _load_registered_dataset(
-    ds_name: str,
-    condition_column: str | None,
-    group_column: str | None,
-) -> tuple[anndata.AnnData, str | None, str | None]:
-    """Load a registered dataset by name, falling back to unnormalized counts."""
-    from .runners.datasets import DATASETS
-
-    spec = DATASETS[ds_name]
-    try:
-        adata = spec.load()
-    except Exception:
-        try:
-            adata = spec.loader(filename=str(spec.source_file), normalize=False)
-        except Exception as err:
-            raise RuntimeError(
-                f"Could not automatically load dataset {ds_name!r}: {err}. "
-                "Provide `adata` directly."
-            ) from err
-    return (
-        adata,
-        condition_column or spec.condition_column,
-        group_column or spec.group_column,
-    )
-
-
 def _resolve_factors_and_metadata(
     factors: str | Path | xr.Dataset | anndata.AnnData,
     adata: anndata.AnnData | None = None,
@@ -409,7 +383,6 @@ def _resolve_factors_and_metadata(
 ) -> tuple[anndata.AnnData, str, str]:
     """Resolve factor matrices and AnnData metadata annotations."""
     from .factors import load_factors_netcdf, load_factors_to_anndata
-    from .runners.datasets import DATASETS
 
     if isinstance(factors, anndata.AnnData):
         factors_adata = factors
@@ -420,13 +393,6 @@ def _resolve_factors_and_metadata(
             if isinstance(factors, (str, Path))
             else factors
         )
-        ds_name = str(
-            factors_ds.attrs.get("dataset_name", factors_ds.attrs.get("dataset", ""))
-        )
-        if adata is None and ds_name in DATASETS:
-            adata, condition_column, group_column = _load_registered_dataset(
-                ds_name, condition_column, group_column
-            )
         cond_col = condition_column or str(
             factors_ds.attrs.get("condition_key", "sample")
         )
@@ -436,10 +402,7 @@ def _resolve_factors_and_metadata(
     else:
         raise TypeError(f"Unsupported factors type: {type(factors)}")
 
-    grp_col = group_column or (
-        "ALADstatus" if "ALADstatus" in factors_adata.obs.columns else ""
-    )
-    return factors_adata, cond_col, grp_col
+    return factors_adata, cond_col, group_column or ""
 
 
 def read_depth_corrected(adata: anndata.AnnData) -> anndata.AnnData:

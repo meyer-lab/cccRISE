@@ -187,9 +187,10 @@ def test_import_ligand_receptor_pairs():
 
 
 def test_load_factors_renames_legacy_cp_names():
-    from cccrise.factors import ALAD_FACTORS_PATH, LEGACY_NAMES
+    from cccrise.factors import LEGACY_NAMES
+    from cccrise.runners.datasets import DATASETS
 
-    ds = load_factors_netcdf(ALAD_FACTORS_PATH)
+    ds = load_factors_netcdf(DATASETS["alad"].factors_path())
     assert not set(LEGACY_NAMES) & (set(ds.variables) | set(ds.attrs))
     assert ds["cpd_A"].dims == ("condition", "cpd_component")
     assert ds.attrs["cpd_rank"] == ds.sizes["cpd_component"]

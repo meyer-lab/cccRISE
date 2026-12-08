@@ -14,7 +14,7 @@ from typing import Any
 
 import anndata
 
-from ..import_data import (
+from .cohorts import (
     IBD_EXCLUDED_BROAD_CELL_TYPES,
     IBD_FULL_COHORT_IVCSC,
     import_alad,

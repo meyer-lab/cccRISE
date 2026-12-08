@@ -24,8 +24,8 @@ from ..ccc_rise import (
     calc_communication_score,
     condition_projections,
 )
+from ..factors import load_rise_reference
 from ..import_data import condition_matrices, import_ligand_receptor_pairs
-from ..utils import load_rise_reference
 
 
 def fit_significance_pipeline(

@@ -6,7 +6,7 @@ from functools import cache
 import numpy as np
 import pandas as pd
 
-from ... import covariation
+from ...validation import covariation
 from ._common import COMPARATORS, load
 from ._data import LABELLINGS
 

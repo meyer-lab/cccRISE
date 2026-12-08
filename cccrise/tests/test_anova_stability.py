@@ -14,13 +14,14 @@ from cccrise.anova import (
     run_saved_factors_anova,
 )
 from cccrise.import_data import add_cond_idxs
-from cccrise.utils import leave_out_patient, replicate_seed
 from cccrise.validation.stability import (
     JACKKNIFE_AXIS,
     SEED_AXIS,
     STAGE_CPD,
     STAGE_RISE,
     align_to_reference_components,
+    leave_out_patient,
+    replicate_seed,
     summarize_anova_stability,
     top_lr_pairs,
 )
@@ -439,7 +440,9 @@ def test_run_saved_factors_anova_and_multiple_associations():
     from cccrise.factors import load_factors_netcdf
     from cccrise.figures import common
     from cccrise.figures.figure3 import _common as figure3_data
+    from cccrise.runners.cohorts import import_alad
 
+    alad_adata = import_alad(gene_threshold=0.001, normalize=True)
     ds = load_factors_netcdf("cccrise/data/factors/bal_alad_factors.nc")
     n_cond = ds.sizes["condition"]
     cond_names = [str(c) for c in ds["condition"].values]
@@ -454,6 +457,7 @@ def test_run_saved_factors_anova_and_multiple_associations():
     # Test running ANOVA on bal_alad_factors.nc with kwargs
     df = run_saved_factors_anova(
         "cccrise/data/factors/bal_alad_factors.nc",
+        adata=alad_adata,
         sample_to_group=s2g,
         group_column="ALADstatus",
         levels=["control", "declined"],
@@ -497,6 +501,7 @@ def test_run_saved_factors_anova_and_multiple_associations():
     ]
     multi_df = run_multiple_factors_anova(
         "cccrise/data/factors/bal_alad_factors.nc",
+        adata=alad_adata,
         associations=associations_config,
         global_correction=True,
     )

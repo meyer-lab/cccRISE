@@ -119,7 +119,6 @@ dependencies = [
     { name = "pyarrow" },
     { name = "scipy" },
     { name = "tensorly" },
-    { name = "vsparse" },
     { name = "xarray" },
 ]
 
@@ -144,6 +143,7 @@ paper = [
     { name = "scanpy" },
     { name = "scrise" },
     { name = "seaborn" },
+    { name = "vsparse" },
 ]
 
 [package.dev-dependencies]
@@ -192,7 +192,7 @@ requires-dist = [
     { name = "seaborn", marker = "extra == 'paper'", specifier = "~=0.13.2" },
     { name = "shiny", marker = "extra == 'explorer'", specifier = ">=1.7.0" },
     { name = "tensorly", specifier = ">=0.10.0" },
-    { name = "vsparse", specifier = ">=0.6.0" },
+    { name = "vsparse", marker = "extra == 'paper'", specifier = ">=0.6.0" },
     { name = "xarray", specifier = ">=2024.1.0" },
 ]
 provides-extras = ["gpu", "explorer", "paper"]

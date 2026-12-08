@@ -51,7 +51,7 @@ from ..comparators.scriabin_programs import (
     SIM_THRESHOLD,
     merge_programs,
 )
-from ..covariation import CARRIED_SHARE, CARRYING_CAP, carrying_pairs
+from ..validation.covariation import CARRIED_SHARE, CARRYING_CAP, carrying_pairs
 from ._cli import parse_command
 from .datasets import SCRIABIN_DIR, scores_filename
 from .provenance import REPO_ROOT, build_metadata, git_sha, write_table

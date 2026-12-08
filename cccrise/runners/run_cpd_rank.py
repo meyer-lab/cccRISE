@@ -39,13 +39,13 @@ from ..ccc_rise import (
     calculate_interaction_tensor,
     validate_cpd_rank,
 )
+from ..factors import load_rise_reference
 from ..import_data import import_ligand_receptor_pairs
 from ..rank_selection import (
     MASKED_CPD_DTYPE,
     cpd_imputation_sweep,
     start_sweep,
 )
-from ..utils import load_rise_reference
 from ._cli import (
     CPD_N_ITER_MAX,
     CPD_TOL,

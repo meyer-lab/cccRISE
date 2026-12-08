@@ -16,12 +16,11 @@ import pandas as pd
 import scanpy as sc
 from scipy.sparse import csr_array
 
-from cccrise.ccc import get_genes_from_complexes
 from cccrise.import_data import (
     cap_cells_per_condition,
-    import_alad,
     import_ligand_receptor_pairs,
 )
+from cccrise.runners.cohorts import import_alad
 
 DATA_DIR = Path(__file__).parent / "data"
 #: Full ALAD cohort as downloaded from GEO (GSE000000 is a placeholder)
@@ -50,10 +49,13 @@ def pick_samples(obs: pd.DataFrame) -> pd.Index:
 
 def lr_genes() -> set[str]:
     """Collect every ligand and receptor gene, including complex subunits."""
-    ligands, ligand_units, receptors, receptor_units, _ = get_genes_from_complexes(
-        import_ligand_receptor_pairs(), "&", ("ligand", "receptor")
-    )
-    return ligands | ligand_units | receptors | receptor_units
+    lr = import_ligand_receptor_pairs()
+    return {
+        gene
+        for col in ("ligand", "receptor")
+        for entry in lr[col].astype(str)
+        for gene in entry.split("&")
+    }
 
 
 def variable_genes(counts: anndata.AnnData) -> np.ndarray:
