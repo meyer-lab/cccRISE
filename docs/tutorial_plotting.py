@@ -1,8 +1,7 @@
 """Plotting functions for the tutorial.
 
-These functions copy the paper's and the Explorer's figure functions. The
-tutorial keeps its own copies so that each can change separately.
-`tutorial.rst` imports them from here.
+Re-exports shared Explorer plotting helpers from `cccrise.app.plots` alongside
+tutorial-specific figures used by `tutorial.rst` and `generate_tutorial_figures.py`.
 """
 
 from collections.abc import Sequence
@@ -28,11 +27,21 @@ from cccrise.app.plots import (
     group_loadings,
     level_label,
     ordered_levels,
+    plot_association_effect_sizes,
+    plot_celltype_association,
     plot_factor_heatmap,
     plot_mean_sd,
     plot_value_scatter,
     rank_axis,
 )
+
+__all__ = [
+    "plot_association_effect_sizes",
+    "plot_celltype_association",
+    "plot_factor_heatmap",
+    "plot_mean_sd",
+    "plot_value_scatter",
+]
 
 
 def subplots(ncols: int = 1, shape: str = "square", colorbars: bool = False, **kwargs):
@@ -91,14 +100,6 @@ def centered_legend(
 def production_fits(sweep: pd.DataFrame) -> pd.DataFrame:
     """Select the production fit (start 0) at each rank of a `start_sweep` table."""
     return sweep[sweep["Start"] == 0]
-
-
-#: Percentile of |value| at which the color scale of `plot_value_scatter`
-#: saturates.
-SATURATION_PERCENTILE = 99
-
-
-SIG_ALPHA = 0.05
 
 
 #: Seed for the jitter of every `stripplot`.
@@ -271,48 +272,6 @@ def _collinearity_axes(ax: plt.Axes, sweep: pd.DataFrame, rank: int | None) -> N
     ax.set_ylim(0, 1.05)
 
 
-#: Outcome levels in reading order, healthy or control first. Unlisted levels
-#: follow in alphabetical order.
-LEVEL_ORDER = [
-    "Healthy",
-    "CD_uninflamed",
-    "CD_inflamed",
-    "control",
-    "declined",
-    "recovered",
-    "No CLAD/Stable",
-    "No CLAD/Recovered",
-    "Stable/Recovered",
-    "No CLAD",
-    "CLAD",
-    "CLAD/Declined",
-    "CLAD/Stable",
-    "CLAD/Died",
-    "Alive",
-    "Died",
-    "no",
-    "yes",
-    "stable",
-    "improved",
-    "ILD",
-    "Other",
-    "IgG-",
-    "IgG+",
-    "female",
-    "male",
-]
-
-
-#: Display names of outcome levels in figures and the Explorer. The source
-#: data keep the original labels.
-LEVEL_LABELS = {
-    "No CLAD/Stable": "Stable",
-    "No CLAD/Recovered": "Recovered",
-    "CD_uninflamed": "CD uninflamed",
-    "CD_inflamed": "CD inflamed",
-}
-
-
 def plot_category_component_weights(
     adata: anndata.AnnData,
     component: int,
@@ -386,7 +345,7 @@ def plot_category_component_weights(
     if len(levels) > 3:  # angled, so the labels of many groups don't collide
         ax.tick_params(axis="x", labelrotation=45)
         for label in ax.get_xticklabels():
-            label.set_ha("right")
+            label.set_horizontalalignment("right")
     ax.set_xlabel(group_column if xlabel is None else xlabel)
     ax.set_ylabel(f"Component {component} loading")
     ax.text(
@@ -526,14 +485,6 @@ def plot_cpd_factor_heatmaps(
             labelsize=float(np.clip(200 / len(names), 4, style.FONT_SIZE_DENSE)),
         )
     plt.colorbar(image, ax=axes[-1], label="Loading / max |loading|")
-
-
-STAT_LABELS = {
-    "mean": "Mean Cell Loading",
-    "effect_size": "Cohen's $d$ vs. Other Cells",
-    "enrichment": "log$_2$ Enrichment in Top {top_perc:g}% of Cells",
-    "pct_top": "% of Cells in Top {top_perc:g}%",
-}
 
 
 def plot_lr_rank(

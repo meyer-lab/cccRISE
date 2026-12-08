@@ -200,7 +200,8 @@ def cccrise_rows(dataset: str) -> pd.DataFrame:
         fit = np.load(
             RUNS_DIR / "cccrise" / dataset / "s1" / f"seed{seed}.npz", allow_pickle=True
         )
-        D, symbols = fit["cpd_D"], fit["lr_symbols"]
+        D = fit["cpd_D"] if "cpd_D" in fit else fit["cp_D"]
+        symbols = fit["lr_symbols"]
         sets[seed] = [set(symbols[carrying_pairs(D[:, c])]) for c in range(D.shape[1])]
     return pd.DataFrame(
         [

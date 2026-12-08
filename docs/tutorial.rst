@@ -12,7 +12,7 @@ Install cccRISE from GitHub::
 
     pip install git+https://github.com/meyer-lab/cccRISE.git@main
 
-The package is all you need to run CCC-RISE on your own data. To run this tutorial, you also need a copy of the repository. It holds the tutorial's plotting code (``docs/tutorial_plotting.py`` and ``docs/tutorial_style.py``) and the ``docs/data/`` directory. See `Running the Tutorial Code`_.
+The cccRISE package is all you need to run CCC-RISE on your own data. To run this tutorial, you also need a clone of the repository (see `Running the Tutorial Code`_).
 
 Pre-processing the Dataset
 --------------------------
@@ -32,7 +32,7 @@ Import and Prepare the Dataset
 
 - ``X``: AnnData object containing raw count data in sparse matrix format
 - ``condition_name``: Name of the column in ``X.obs`` that specifies experimental conditions for each cell
-- ``gene_threshold``: Minimum mean expression threshold for gene filtering (genes with mean expression below this value are removed)
+- ``gene_threshold``: Minimum mean expression threshold for gene filtering (genes with mean expression at or below this value are removed)
 - ``normalize``: If True, normalizes and log-transforms the counts (default: False)
 
 It then:
@@ -218,9 +218,9 @@ With both ranks chosen, run the full workflow. ``run_ccc_rise_workflow`` fits RI
 - ``rise_rank``, ``cpd_rank``: the RISE and CPD ranks. ``cpd_rank`` defaults to ``rise_rank``.
 - ``lr_pairs``: the LR pairs to score.
 - ``condition_column``: the condition column in ``obs`` (default ``"sample"``).
-- ``rise_n_iter_max``, ``cpd_n_iter_max``, ``rise_tol``, ``cpd_tol``: the iteration limits and convergence tolerances of the two fits. These are required.
+- ``rise_n_iter_max``, ``cpd_n_iter_max``, ``rise_tol``, ``cpd_tol``: the iteration limits and convergence tolerances of the two fits (keyword-only, with defaults ``300``, ``4000``, ``1e-8``, and ``1e-12``).
 - ``random_state``: the seed for RISE, CPD, and PaCMAP (default None).
-- ``communication_score``, ``hill_k``: the LR scoring function (default ``"expression_product"``) and the constant of the Hill score (used only for ``"hill"``; default 0.5).
+- ``communication_score``, ``hill_k``: the LR scoring function (default ``"expression_product"``) and the constant of the Hill score (used only for ``"expression_hill"``; default 0.5).
 - ``complex_sep``: the separator of complex subunits in ``lr_pairs`` (default ``"&"``).
 - ``do_embedding``: compute a PaCMAP embedding of the RISE projections for plotting (default False).
 - ``backend``: the RISE backend, ``"cpu"``, ``"cupy"``, or ``"mlx"``. The default (None) detects one.
@@ -240,7 +240,7 @@ The function returns a dict with the keys ``adata``, ``tensor`` (None unless ``k
 - ``uns["r2x"]``: R²X of the CPD fit.
 - ``obsm["projections"]``: RISE projections of each cell (cells by eigen-states).
 - ``obsm["sc_B"]``, ``obsm["rc_C"]``: per-cell sender and receiver weights (cells by components).
-- ``obsm["PaCMAP"]``: PaCMAP embedding (cells by 2), None unless ``do_embedding=True``.
+- ``obsm["PaCMAP"]``: PaCMAP embedding (cells by 2), added only when ``do_embedding=True``.
 
 Saving and Loading Factor Models with NetCDF
 --------------------------------------------
@@ -388,7 +388,7 @@ Interpreting a Component
 Associate Components with Outcome
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The condition loadings of a component describe each sample's involvement in that communication program. These sample loadings are the unit for testing associations with a phenotype. ``run_saved_factors_anova`` first corrects each loading for the read depth of its sample. It then tests each component against six-month outcome (stable, ALAD-recovered, chronic lung allograft dysfunction (CLAD), or died) by one-way ANOVA, with Benjamini–Hochberg correction across components::
+The condition loadings of a component describe each sample's involvement in that communication program. These sample loadings are the unit for testing associations with a phenotype. ``run_saved_factors_anova`` first corrects each loading for the total normalized expression of its sample. It then tests each component against six-month outcome (stable, ALAD-recovered, chronic lung allograft dysfunction (CLAD), or died) by one-way ANOVA, with Benjamini–Hochberg correction across components::
 
     from cccrise.anova import run_saved_factors_anova
 
@@ -458,7 +458,7 @@ Summarize the per-cell weights within each annotated cell type, here as their me
    :width: 599px
    :align: center
 
-**Interpretation**: the heatmaps show the mean sender (left) and receiver (right) weight of each cell type on every component, with each component scaled to its largest absolute value. Red cell types are the main senders and receivers of a component. Cell types are only a summary, because the weights vary from cell to cell within each type.
+**Interpretation**: the heatmaps show the mean sender (left) and receiver (right) weight of each cell type on every component, scaled to the largest absolute value across the matrix. Red cell types are the main senders and receivers of a component. Cell types are only a summary, because the weights vary from cell to cell within each type.
 
 Analyze Top LR Pairs per Component
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

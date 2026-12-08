@@ -435,7 +435,7 @@ def start_sweep(
     pd.DataFrame
         One row per fit, with columns ``Rank``, ``Start``, ``Seed``,
         ``FitR2X``, ``MaxCosA`` to ``MaxCosD``, and ``Seconds``. ``MaxCosA``
-        to ``MaxCosD`` hold the largest |cosine| between two components in
+        to ``MaxCosD`` hold the largest absolute cosine between two components in
         the condition, sender, receiver, and LR pair factors. Start 0 uses the
         first seed.
     pd.DataFrame

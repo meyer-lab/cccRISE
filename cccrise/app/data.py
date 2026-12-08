@@ -23,8 +23,6 @@ from cccrise.app import style
 from cccrise.ccc_rise import add_cell_embeddings
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
 from cccrise.rank_selection import distinct_minima
-from cccrise.runners.cohorts import import_alad
-from cccrise.runners.datasets import DATASETS as RUNNER_DATASETS
 from cccrise.utils import correct_by_read_depth
 
 #: Where downloaded results files are cached.
@@ -336,11 +334,23 @@ IBD_ASSOCIATIONS: list[dict[str, Any]] = [
 ]
 
 
+def _load_paper_alad() -> anndata.AnnData:
+    from cccrise.runners.cohorts import import_alad
+
+    return import_alad()
+
+
+def _load_paper_ibd() -> anndata.AnnData:
+    from cccrise.runners.datasets import DATASETS
+
+    return DATASETS["ibd"].load()
+
+
 PAPER_DATASETS: dict[str, DatasetSpec] = {
     "alad": DatasetSpec(
         key="alad",
         label="ALAD Lung Transplant",
-        raw_loader=import_alad,
+        raw_loader=_load_paper_alad,
         celltype_col="broad_cell_type",
         condition_col="dsco_id",
         group_col="ALADstatus",
@@ -359,7 +369,7 @@ PAPER_DATASETS: dict[str, DatasetSpec] = {
         key="ibd",
         label="IBDverse Crohn's Disease",
         # The capped, mesenchyme-excluded cohort the canonical IBD fit used
-        raw_loader=RUNNER_DATASETS["ibd"].load,
+        raw_loader=_load_paper_ibd,
         celltype_col="broad_cell_type",
         condition_col="sanger_sample_id",
         group_col="inflammation_status",

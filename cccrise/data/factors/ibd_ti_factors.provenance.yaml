@@ -22,7 +22,7 @@ group_key: inflammation_status
 dataset_notes: 'Krzak et al. Nat Genet 2026 terminal-ileum cohort: 343 samples, 232 healthy
   and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types matching
   the published DGE tables; `broad_cell_type` holds 8 lineages, of which the mesenchymal one
-  (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+  (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
 rise_n_iter_max: 300
 cpd_n_iter_max: 4000
 rise_tol: 1.0e-08
@@ -62,6 +62,6 @@ cpd_device: auto
 cpd_backend: cupy
 cpd_dtype: float32
 generated_by: 'cccrise.runners.run_ccc_rise.run_pipeline: uv run cccrise-run --dataset ibd
-  --rise-rank 60 --cpd-rank 6'
+  --rise-rank 60 --cpd-rank 6 --no-embedding'
 git_sha: e83d081981439f7c882718162b0cf9e3bc48f2db-dirty
 generated: '2026-11-19T06:09:23+00:00'

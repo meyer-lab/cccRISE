@@ -255,23 +255,28 @@ def mark_selected_rank(ax: plt.Axes, rank: int) -> None:
     )
 
 
+def _auto_strip_colors(obs: Any, col: str) -> dict[str, str]:
+    levels = sorted(
+        obs[col].dropna().astype(str).unique()  # ty: ignore[missing-argument]
+    )
+    return dict(zip(levels, style.categorical_colors(len(levels)), strict=True))
+
+
 def condition_strips(ds: LoadedDataset) -> dict:
     """Color strips for `ds`'s condition factor matrix: those configured on
     `ds`, or one strip for `ds.spec.group_col` if it has one."""
     if ds.spec.condition_strips is not None:
-        return dict(ds.spec.condition_strips)
+        resolved: dict[str, tuple[str, dict[str, str]]] = {}
+        for col, (title, colors) in ds.spec.condition_strips.items():
+            if colors is not None:
+                resolved[col] = (title, dict(colors))
+            elif col in ds.adata.obs:
+                resolved[col] = (title, _auto_strip_colors(ds.adata.obs, col))
+        return resolved
     group_col = ds.spec.group_col
     if group_col is None or group_col not in ds.adata.obs:
         return {}
-    levels = sorted(
-        ds.adata.obs[group_col].dropna().astype(str).unique()  # ty: ignore[missing-argument]
-    )
-    return {
-        group_col: (
-            group_col,
-            dict(zip(levels, style.categorical_colors(len(levels)), strict=True)),
-        )
-    }
+    return {group_col: (group_col, _auto_strip_colors(ds.adata.obs, group_col))}
 
 
 def plot_celltype_pacmap(ds: LoadedDataset, ax: plt.Axes) -> None:

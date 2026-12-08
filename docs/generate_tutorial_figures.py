@@ -8,6 +8,7 @@ that `generate_tutorial_subset.py` builds.
 import argparse
 import time
 from pathlib import Path
+from typing import Any
 
 import anndata
 import matplotlib.pyplot as plt
@@ -59,7 +60,7 @@ CPD_SEEDS = list(range(SEED, SEED + 10))
 #: Largest |cosine| between two components' LR pair factors that still counts
 #: as distinct components.
 MAX_LR_COSINE = 0.9
-FIT_OPTIONS = {
+FIT_OPTIONS: dict[str, Any] = {
     "rise_n_iter_max": 300,
     "cpd_n_iter_max": 4000,
     "rise_tol": 1e-8,

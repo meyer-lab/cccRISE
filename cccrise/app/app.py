@@ -23,7 +23,14 @@ configure_matplotlib()
 
 app_ui = ui.page_sidebar(
     ui.sidebar(
-        ui.input_select("dataset", "Dataset", choices=DATASET_CHOICES, selected="alad"),
+        ui.input_select(
+            "dataset",
+            "Dataset",
+            choices=DATASET_CHOICES,
+            selected="alad"
+            if "alad" in DATASET_CHOICES
+            else next(iter(DATASET_CHOICES), None),
+        ),
         ui.input_slider("component", "CPD Component", min=1, max=6, value=1, step=1),
         ui.output_ui("projections_notice"),
         width=280,

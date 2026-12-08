@@ -1,7 +1,6 @@
 """Plot style of the explorer app's plots: sizes and colors of the paper's figures,
-copied here so the explorer app's plots keeps its own and the paper's figures can change
-separately. Colors reference the explorer's scheme (`cccrise/app/colors.py`)
-but are defined independently."""
+copied here so the explorer app's plots keep their own and the paper's figures can change
+separately."""
 
 import seaborn as sns
 from matplotlib.colors import to_hex
