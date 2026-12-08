@@ -470,18 +470,3 @@ def load_factors_to_anndata(
             factors_ds["cell_pacmap"].values, dtype=np.float32
         )
     return out
-
-
-def clean_memory() -> None:
-    """Run garbage collection and free the CuPy GPU and pinned memory pools."""
-    import gc
-    import importlib
-
-    gc.collect()
-    try:
-        cp = importlib.import_module("cupy")
-
-        cp.get_default_memory_pool().free_all_blocks()
-        cp.get_default_pinned_memory_pool().free_all_blocks()
-    except Exception:  # no CuPy, or CuPy installed without a visible GPU
-        return

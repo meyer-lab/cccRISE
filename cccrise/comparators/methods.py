@@ -32,13 +32,13 @@ import numpy as np
 import pandas as pd
 import tensorly as tl
 import xarray as xr
+from kneed import KneeLocator
 from tensorly.decomposition import non_negative_parafac
 
 from ..rank_selection import (
     CPD_DTYPE,
     Factors,
     cpd_backend,
-    kneedle_elbow,
 )
 from .blocked_cpd import blocked_non_negative_parafac
 from .staccato import staccato
@@ -246,6 +246,23 @@ def starts_factors(starts: xr.Dataset) -> dict[int, dict[int, Factors]]:
             starts[f"{m}_factor"].to_numpy()[:, columns] for m in MODES
         ]
     return factors_by_rank
+
+
+def kneedle_elbow(x, y) -> int | None:
+    """Find the elbow of a convex, decreasing curve with Kneedle.
+
+    Tensor-cell2cell chooses its rank the same way. The function runs offline
+    Kneedle (Satopaa et al. 2011) through `kneed.KneeLocator` with
+    sensitivity 1. It returns None when Kneedle finds no elbow.
+    """
+    elbow = KneeLocator(
+        np.asarray(x, float),
+        np.asarray(y, float),
+        S=1.0,
+        curve="convex",
+        direction="decreasing",
+    ).elbow
+    return None if elbow is None else int(elbow)
 
 
 def tensor_cell2cell_rank(elbow: pd.DataFrame) -> int | None:

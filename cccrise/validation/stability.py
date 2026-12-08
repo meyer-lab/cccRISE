@@ -81,8 +81,8 @@ from ..ccc_rise import (
     run_ccc_rise_workflow,
     save_ccc_rise_results,
 )
-from ..factors import clean_memory, load_factors_netcdf
-from ..rank_selection import per_component_fms
+from ..factors import load_factors_netcdf
+from ..rank_selection import clean_memory, per_component_fms
 from ..utils import (
     jackknife_units,
     leave_out_patient,

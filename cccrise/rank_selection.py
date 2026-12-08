@@ -9,7 +9,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import tensorly as tl
-from kneed import KneeLocator
 from scipy.optimize import linear_sum_assignment
 from scipy.sparse.csgraph import connected_components
 from tensorly.cp_tensor import cp_to_tensor
@@ -72,23 +71,6 @@ def calculate_r2x(weights: np.ndarray, factors: Factors, tensor: np.ndarray) -> 
         norm_tensor_sq - 2 * float(weights @ inner) + float(weights @ gram @ weights)
     )
     return float(1.0 - norm_residual_sq / norm_tensor_sq)
-
-
-def kneedle_elbow(x, y) -> int | None:
-    """Find the elbow of a convex, decreasing curve with Kneedle.
-
-    Tensor-cell2cell chooses its rank the same way. The function runs offline
-    Kneedle (Satopaa et al. 2011) through `kneed.KneeLocator` with
-    sensitivity 1. It returns None when Kneedle finds no elbow.
-    """
-    elbow = KneeLocator(
-        np.asarray(x, float),
-        np.asarray(y, float),
-        S=1.0,
-        curve="convex",
-        direction="decreasing",
-    ).elbow
-    return None if elbow is None else int(elbow)
 
 
 def max_mode_cosines(factors: Factors) -> list[float]:
@@ -458,8 +440,6 @@ def start_sweep(
         One row per pair of starts at a rank, with columns ``Rank``,
         ``SeedA``, ``SeedB``, and ``FMS``. Pass it to `distinct_minima`.
     """
-    from .factors import clean_memory  # factors imports this module
-
     fits, agreement = [], []
     for rank in ranks:
         factors_by_seed: dict[int, Factors] = {}
@@ -633,3 +613,18 @@ def per_component_fms(
             signed[mode][row_ind, col_ind] if mode in signed else np.nan
         )
     return out
+
+
+def clean_memory() -> None:
+    """Run garbage collection and free the CuPy GPU and pinned memory pools."""
+    import gc
+    import importlib
+
+    gc.collect()
+    try:
+        cp = importlib.import_module("cupy")
+
+        cp.get_default_memory_pool().free_all_blocks()
+        cp.get_default_pinned_memory_pool().free_all_blocks()
+    except Exception:  # no CuPy, or CuPy installed without a visible GPU
+        return

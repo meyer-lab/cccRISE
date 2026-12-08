@@ -58,11 +58,10 @@ from ..factors import (
     ALAD_FACTORS_PATH,
     DATA_DIR,
     LOADED_PATHS,
-    clean_memory,
     load_factors_to_anndata,
 )
 from ..import_data import import_alad
-from ..rank_selection import distinct_minima
+from ..rank_selection import clean_memory, distinct_minima
 from ..runners.datasets import (
     ALAD_PROGRAMS_DIR,
     DATASETS,

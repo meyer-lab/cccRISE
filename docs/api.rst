@@ -61,7 +61,7 @@ These functions test each CPD component's condition loadings against sample meta
 Utilities
 ~~~~~~~~~
 
-.. autofunction:: cccrise.factors.clean_memory
+.. autofunction:: cccrise.rank_selection.clean_memory
 
 ``cccrise.ALAD_FACTORS_PATH`` is the path of the canonical ALAD factors file, ``cccrise/data/factors/bal_alad_factors.nc``.
 
