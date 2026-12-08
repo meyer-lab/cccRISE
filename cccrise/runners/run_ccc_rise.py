@@ -251,7 +251,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_dataset_argument(parser)
     parser.add_argument("--rise-rank", type=int, required=True, help="RISE rank.")
-    parser.add_argument("--cpd-rank", type=int, required=True, help="CPD (CPD) rank.")
+    parser.add_argument("--cpd-rank", type=int, required=True, help="CPD rank.")
     parser.add_argument("--rise-n-iter-max", type=int, default=RISE_N_ITER_MAX)
     parser.add_argument("--cpd-n-iter-max", type=int, default=CPD_N_ITER_MAX)
     parser.add_argument("--rise-tol", type=float, default=RISE_TOL)

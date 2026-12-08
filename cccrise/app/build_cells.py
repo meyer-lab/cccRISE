@@ -37,7 +37,11 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     Take the PaCMAP from `pacmap_from` if given, a factors file of a refit of
     the same cells.
     """
-    adata = load_factors_to_anndata(spec.factors_path, adata=spec.load_raw())
+    adata = load_factors_to_anndata(
+        spec.factors_path,
+        adata=spec.load_raw(),
+        condition_column=spec.condition_col,
+    )
     obs = cast(pd.DataFrame, adata.obs)
     # The factors file's condition order, which `condition_read_depths` follows
     names = load_factors_netcdf(spec.factors_path).coords["condition"].values

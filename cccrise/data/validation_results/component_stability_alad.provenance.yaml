@@ -55,7 +55,7 @@ replicates:
   seed_only: identical data refit end to end (RISE -> communication tensor -> CPD) under a
     different random seed
   jackknife: one patient_id left out per replicate (all of its conditions), every one in turn
-    in sorted order (utils.jackknife_units); refit end to end; the left-out patient is the
+    in sorted order (validation.stability.jackknife_units); refit end to end; the left-out patient is the
     'LeftOut' column
 fms_definition: congruence product across compared modes, weights ignored (see validation.per_component_fms);
   components matched on the same modes

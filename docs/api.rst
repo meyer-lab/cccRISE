@@ -39,7 +39,22 @@ Factorization
 
 .. autofunction:: cccrise.ccc_rise.run_ccc_rise_workflow
 
+.. autofunction:: cccrise.ccc_rise.fit_rise
+
+.. autofunction:: cccrise.ccc_rise.fit_ccc_cpd
+
+.. autofunction:: cccrise.ccc_rise.fit_cpd
+
 .. autofunction:: cccrise.ccc_rise.calculate_interaction_tensor
+
+Rank Selection & Model Comparison
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. autofunction:: cccrise.rank_selection.start_sweep
+
+.. autofunction:: cccrise.rank_selection.distinct_minima
+
+.. autofunction:: cccrise.rank_selection.per_component_fms
 
 Association Testing
 ~~~~~~~~~~~~~~~~~~~
@@ -61,12 +76,16 @@ These functions test each CPD component's condition loadings against sample meta
 Utilities
 ~~~~~~~~~
 
+.. autofunction:: cccrise.utils.celltype_component_association
+
+.. autofunction:: cccrise.utils.correct_conditions
+
 .. autofunction:: cccrise.utils.clean_memory
 
 Command-Line Runners
 --------------------
 
-Each runner is installed as a console script. Run it with ``uv run <script>``. Runners that take ``--dataset`` use the datasets registered in ``cccrise.runners.datasets.DATASETS``, ``alad`` and ``ibd``. They write their results under ``cccrise/data/``, each with a provenance file.
+Each runner is installed as a console script. Run it with ``uv run <script>``. Runners that take ``--dataset`` use the datasets registered in ``cccrise.runners.datasets.DATASETS``, ``alad`` and ``ibd``. They write their results under ``cccrise/data/``, each with a provenance file. Explorer console scripts (``cccrise-explorer``, ``cccrise-explorer-build``, and ``cccrise-prune-cache``) are documented in :doc:`explorer`.
 
 .. list-table::
    :header-rows: 1

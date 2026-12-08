@@ -433,9 +433,8 @@ def run_saved_factors_anova(
     """Test every CPD component of a saved fit against one grouping of the conditions.
 
     Each component's condition loadings are compared across the groups by
-    one-way ANOVA (see `anova_component_associations`). When `factors` is a
-    file or Dataset of a registered dataset and `adata` is None, the
-    single-cell data are loaded automatically.
+    one-way ANOVA (see `anova_component_associations`). Pass `adata` when
+    grouping by `group_column` or applying `read_depth_correct`.
 
     Parameters
     ----------
@@ -447,8 +446,8 @@ def run_saved_factors_anova(
     sample_to_group : pd.Series, optional
         Group label of each condition, used instead of `group_column`.
     group_column : str, optional
-        Column of ``adata.obs`` that holds each condition's group. Defaults to
-        the dataset's group column, or ``ALADstatus`` when it exists.
+        Column of ``adata.obs`` that holds each condition's group. Required
+        unless `sample_to_group` is given.
     condition_column : str, optional
         Column of ``adata.obs`` that holds each cell's condition. Defaults to
         the column recorded in the factors file.

@@ -6,9 +6,9 @@ The CCC-RISE Explorer is a Shiny app for browsing CCC-RISE fits. By default, it 
 Running the Explorer
 --------------------
 
-Install cccRISE, which includes ``shiny``, and launch the app::
+Install cccRISE with its ``explorer`` extra (which includes ``shiny``) and launch the app::
 
-    pip install git+https://github.com/meyer-lab/cccRISE.git@main
+    pip install "cccrise[explorer] @ git+https://github.com/meyer-lab/cccRISE.git@main"
     cccrise-explorer
 
 Then open http://127.0.0.1:8000 in a browser. Use ``--port`` to serve on another port, or ``--host 0.0.0.0`` to serve to other machines on your network. The first time you select a dataset, the app takes a few seconds to load its per-cell tables.
@@ -79,7 +79,7 @@ Using the Explorer
 The sidebar selects the **Dataset** and the **CPD Component** shown by every per-component view. The tabs follow the steps of the tutorial:
 
 - **Rank Selection**: the RISE bi-cross-validation (BiCV) and CPD rank sweeps.
-- **RISE Factors**: the RISE condition, eigen-state, and gene factors.
+- **RISE Factors**: the RISE condition and gene factors.
 - **CPD Factors**: the condition, sender, receiver, and ligand–receptor (LR) pair factors.
 - **Component Explorer**: views for interpreting the communication program of one component.
 - **Summary Tables**: sortable tables of the mean sender and receiver weight of each cell type, and of the LR pairs ranked by loading.

@@ -91,11 +91,23 @@ def register_factors_tab(input, dataset) -> None:
             D = factors["cpd_D"].values
             names = factors.coords["lr_pair"].values.astype(str)
             kept = np.flatnonzero(np.abs(D).max(axis=1) > input.lr_weight())
-            kept = kept[dominant_order(D[kept])]
-            image = plot_factor_panel(
-                axes[3], D[kept], names[kept], "Ligand–Receptor Factor (D)", xlabel
-            )
-            factor_colorbar(axes[3], image)
+            if kept.size == 0:
+                axes[3].text(
+                    0.5,
+                    0.5,
+                    "No LR pairs exceed weight threshold",
+                    ha="center",
+                    va="center",
+                    transform=axes[3].transAxes,
+                )
+                axes[3].set_title("Ligand–Receptor Factor (D)")
+                axes[3].set_axis_off()
+            else:
+                kept = kept[dominant_order(D[kept])]
+                image = plot_factor_panel(
+                    axes[3], D[kept], names[kept], "Ligand–Receptor Factor (D)", xlabel
+                )
+                factor_colorbar(axes[3], image)
             return [axes[0]]
 
         return factor_figure(4, draw)

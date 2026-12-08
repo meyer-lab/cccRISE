@@ -54,7 +54,7 @@ files:
       and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types
       matching the published DGE tables; `broad_cell_type` holds 8 lineages, of which the
       mesenchymal one (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling
-      artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+      artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
     labelling: coarse and fine
     fit_sha256:
       PB coarse: 35c837f93a65d965da7df23c3ba5eff16cad22d34d4a14dc0d6645572e98d1b0
@@ -112,7 +112,7 @@ files:
       and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types
       matching the published DGE tables; `broad_cell_type` holds 8 lineages, of which the
       mesenchymal one (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling
-      artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+      artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
     labelling: coarse and fine
     fit_sha256:
       PB coarse: 35c837f93a65d965da7df23c3ba5eff16cad22d34d4a14dc0d6645572e98d1b0
@@ -218,7 +218,7 @@ files:
       and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types
       matching the published DGE tables; `broad_cell_type` holds 8 lineages, of which the
       mesenchymal one (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling
-      artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+      artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
     labelling: coarse and fine
     fit_sha256:
       PB coarse: 35c837f93a65d965da7df23c3ba5eff16cad22d34d4a14dc0d6645572e98d1b0
@@ -276,7 +276,7 @@ files:
       and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types
       matching the published DGE tables; `broad_cell_type` holds 8 lineages, of which the
       mesenchymal one (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling
-      artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+      artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
     labelling: coarse and fine
     fit_sha256:
       PB coarse: 35c837f93a65d965da7df23c3ba5eff16cad22d34d4a14dc0d6645572e98d1b0
@@ -334,7 +334,7 @@ files:
       and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types
       matching the published DGE tables; `broad_cell_type` holds 8 lineages, of which the
       mesenchymal one (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling
-      artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+      artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
     labelling: coarse and fine
     fit_sha256:
       PB coarse: 35c837f93a65d965da7df23c3ba5eff16cad22d34d4a14dc0d6645572e98d1b0
@@ -392,7 +392,7 @@ files:
       and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types
       matching the published DGE tables; `broad_cell_type` holds 8 lineages, of which the
       mesenchymal one (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling
-      artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+      artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
     labelling: coarse and fine
     fit_sha256:
       PB coarse: 35c837f93a65d965da7df23c3ba5eff16cad22d34d4a14dc0d6645572e98d1b0
@@ -464,7 +464,7 @@ files:
       and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types
       matching the published DGE tables; `broad_cell_type` holds 8 lineages, of which the
       mesenchymal one (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling
-      artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+      artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
     rise_rank: 30
     cpd_rank: 5
     reported_fit:
@@ -550,7 +550,7 @@ files:
       and 111 Crohn''s (64 inflamed / 47 uninflamed). `celltype` holds 57 annotated types
       matching the published DGE tables; `broad_cell_type` holds 8 lineages, of which the
       mesenchymal one (fibroblasts, endothelial cells, pericytes) is excluded as a biopsy-sampling
-      artifact (`import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
+      artifact (`runners.cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`).'
     rise_rank: 30
     cpd_rank: 5
     reported_fit:

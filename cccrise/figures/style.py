@@ -8,7 +8,7 @@ size; panels are labeled with bold upper-case letters at the top left. Figures
 are therefore drawn at final print size, so every size below is the printed
 size.
 
-Colors reference the Shiny explorer's scheme (`app/colors.py`: sender orange,
+Colors reference the Shiny explorer's scheme (`app/style.py`: sender orange,
 receiver blue, tab10 cell types) but are defined independently here, so
 figure and app styling can change separately.
 """
