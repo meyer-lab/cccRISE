@@ -91,3 +91,13 @@ unused-ignore-comment = "ignore"
 [tool.pytest.ini_options]
 addopts = "-n auto"
 testpaths = ["cccrise/tests"]
+
+# Public names the package itself never calls, so vulture reports them as unused
+[tool.vulture]
+ignore_names = [
+    "CPD_DTYPES",
+    "condition_matrices",
+    "load_rise_reference",
+    "start_sweep",
+    "track_loaded_factors",  # records the inputs of the paper's source data
+]
