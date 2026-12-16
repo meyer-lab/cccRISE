@@ -13,7 +13,7 @@ import numpy as np
 
 
 def jackknife_units(data: anndata.AnnData, patient_name: str) -> np.ndarray:
-    """List the patients left out by a jackknife refit, in sorted order.
+    """List the patients left out by a series of jackknife refits, in sorted order.
 
     Because the order is fixed, jackknife replicate ``i`` always leaves out
     the same patient. Pass each patient to `leave_out_patient`.
