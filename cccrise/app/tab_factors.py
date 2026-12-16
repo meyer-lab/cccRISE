@@ -59,7 +59,7 @@ def register_factors_tab(input, dataset) -> None:
 
     @reactive.calc
     def rise_factor_figure():
-        factors = load_factors(input.dataset())
+        factors = load_factors(dataset().spec.key)
         xlabel = "RISE component"
 
         def draw(axes):
@@ -78,7 +78,7 @@ def register_factors_tab(input, dataset) -> None:
 
     @reactive.calc
     def cpd_factor_figure():
-        factors = load_factors(input.dataset())
+        factors = load_factors(dataset().spec.key)
         xlabel = "CPD component"
 
         def draw(axes):

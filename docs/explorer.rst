@@ -24,23 +24,20 @@ From a clone of the repository, run the same command through ``uv``. To restart 
 The paper's results
 -------------------
 
-The paper's factors and rank-selection sweeps ship with the package in ``cccrise/data``. To read them from another checkout with the same layout, set ``CCCRISE_RESULTS_DIR``::
+The app downloads the paper's results from GitHub the first time it shows a dataset, so the launch downloads those of the ALAD cohort. It caches them in ``~/.cache/cccrise/``, or in ``$XDG_CACHE_HOME/cccrise/`` if that is set. Later sessions read the cache. The results have two parts:
 
-    CCCRISE_RESULTS_DIR=/path/to/paper/cccrise/data cccrise-explorer
+- **The paper's factors and rank-selection sweeps**, at a fixed version. To read them from a local copy of the paper's results directory instead, set ``CCCRISE_RESULTS_DIR``.
+- **The app's per-cell tables**, which hold the condition, cell type, RISE projections, and PaCMAP coordinates of each cell. The app downloads the release that matches the installed version. A clone reads them from the ``app_data/`` directory of the repository instead.
 
-The paper's per-cell tables hold the condition, cell type, RISE projections, and PaCMAP coordinates of each cell. They are too large to ship with the package:
+The app cannot show a dataset without its factors. If only the per-cell tables fail to download, the app shows the factor matrices of that dataset and adds a notice to the sidebar.
 
-- A clone reads them from the ``app-data/`` directory of the repository.
-- An installed package downloads them from GitHub the first time you select a dataset. It downloads the release that matches the installed version and caches it in ``~/.cache/cccrise/``, or in ``$XDG_CACHE_HOME/cccrise/`` if that is set. Later sessions read the cache.
-- If the download fails, for example when offline, the app shows only the factor matrices of that dataset and adds a notice to the sidebar.
-
-To delete all downloaded tables, run::
+To delete all downloaded results, run::
 
     cccrise-prune-cache
 
-The app downloads the tables again the next time it needs them. Pruning does not touch ``app-data/`` in a clone or the tables of your own datasets.
+The app downloads the results again the next time it needs them. Pruning does not touch ``app_data/`` in a clone or the tables of your own datasets.
 
-To rebuild the paper's tables in ``app-data/`` from the paper's single-cell data, run ``uv run cccrise-explorer-build`` from a clone. Add ``--dataset alad`` or ``--dataset ibd`` to rebuild only one of the datasets.
+To rebuild the per-cell tables in ``app_data/`` from the paper's single-cell data, run ``uv run cccrise-explorer-build`` from a clone. Add ``--dataset alad`` or ``--dataset ibd`` to rebuild only one of the datasets.
 
 Exploring your own results
 --------------------------
@@ -69,7 +66,7 @@ A datasets config file describes your fit. Download the example config, :downloa
 
 From a clone, prefix these commands with ``uv run``.
 
-**The config file.** Each top-level key names one dataset, so one file can describe several sets of results. Each dataset needs a ``label``, a ``factors_file``, an ``adata_file``, a ``condition_col``, and a ``celltype_col``. All other fields are optional. Paths are relative to the config file. The app writes the per-cell tables to an ``app-data/`` directory next to the config, or to ``app_data_dir`` if set. A dataset with the key ``alad`` or ``ibd`` replaces the paper's dataset.
+**The config file.** Each top-level key names one dataset, so one file can describe several sets of results. Each dataset needs a ``label``, a ``factors_file``, an ``adata_file``, a ``condition_col``, and a ``celltype_col``. All other fields are optional. Paths are relative to the config file. The app writes the per-cell tables to an ``app_data/`` directory next to the config, or to ``app_data_dir`` if set. A dataset with the key ``alad`` or ``ibd`` replaces the paper's dataset.
 
 **What is optional.** The app needs only the factors file to start. It can be run without the per-cell tables, the PaCMAP embedding, or the rank-selection sweeps.
 

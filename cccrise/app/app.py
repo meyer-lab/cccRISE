@@ -5,6 +5,7 @@ Run it with `cccrise-explorer [--config DATASETS.yaml]`. While developing, run
 """
 
 from shiny import App, reactive, render, ui
+from shiny.types import SilentException
 
 from cccrise.app.data import load_dataset
 from cccrise.app.tab_explorer import register_explorer_tab
@@ -94,7 +95,12 @@ app_ui = ui.page_sidebar(
 def server(input):
     @reactive.calc
     def dataset():
-        return load_dataset(input.dataset())
+        try:
+            return load_dataset(input.dataset())
+        except FileNotFoundError as exc:
+            ui.notification_show(str(exc), type="error", duration=None)
+            # Blanks every output that needs the dataset
+            raise SilentException from exc
 
     @reactive.calc
     def rise_rank():
@@ -127,7 +133,7 @@ def server(input):
             )
         return None
 
-    register_rank_tab(input, rise_rank, cpd_rank)
+    register_rank_tab(dataset, rise_rank, cpd_rank)
     register_factors_tab(input, dataset)
     register_explorer_tab(input, dataset, rise_rank, cpd_rank)
     register_tables_tab(input, dataset)

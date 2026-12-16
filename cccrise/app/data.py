@@ -20,6 +20,8 @@ import xarray as xr
 import yaml
 
 from cccrise.app import style
+from cccrise.app.cohorts import load_alad, load_ibd
+from cccrise.app.provenance import sidecar_path
 from cccrise.ccc_rise import add_cell_embeddings
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
 from cccrise.rank_selection import distinct_minima
@@ -43,7 +45,8 @@ class ResultsSource:
     `cache_dir`.
     """
 
-    local_dir: Path
+    #: None always downloads.
+    local_dir: Path | None = None
     #: None reads `local_dir` only (a user's own results).
     base_url: str | None = None
     cache_dir: Path | None = None
@@ -51,15 +54,25 @@ class ResultsSource:
     def fetch(self, relative: str) -> Path | None:
         """Return the local path of the file `relative`, or None if it is
         neither present nor downloadable."""
-        local = self.local_dir / relative
-        if local.exists():
-            return local
+        if self.local_dir is not None:
+            local = self.local_dir / relative
+            if local.exists():
+                return local
         if self.base_url is None or self.cache_dir is None:
             return None
         cached = self.cache_dir / relative
         if cached.exists() or download(f"{self.base_url}/{relative}", cached):
             return cached
         return None
+
+    def require(self, relative: str) -> Path:
+        """Return the local path of the file `relative`, or raise if it is
+        neither present nor downloadable."""
+        path = self.fetch(relative)
+        if path is None:
+            source = self.base_url or self.local_dir
+            raise FileNotFoundError(f"Could not get {relative} from {source}.")
+        return path
 
 
 def download(url: str, dest: Path) -> bool:
@@ -72,7 +85,9 @@ def download(url: str, dest: Path) -> bool:
             partial.open("wb") as f,
         ):
             shutil.copyfileobj(response, f)
-    except (urllib.error.URLError, TimeoutError):
+            if getattr(response, "length", None):  # bytes still owed
+                raise ConnectionError(f"{url} ended early")
+    except (urllib.error.URLError, TimeoutError, ConnectionError):
         partial.unlink(missing_ok=True)
         return False
     partial.replace(dest)
@@ -87,34 +102,31 @@ def prune_cache() -> None:
 
 
 #: The app's own per-cell tables (`build_cells`), in the repository's
-#: `app-data/`, outside the package so they stay out of its install; an
-#: installed package downloads them from its release's tag.
-APP_DATA_DIR = Path(__file__).parents[2] / "app-data"
+#: `app_data/`, outside the package so they stay out of its install.
 APP_DATA = ResultsSource(
-    local_dir=APP_DATA_DIR,
+    local_dir=Path(__file__).parents[2] / "app_data",
     base_url="https://raw.githubusercontent.com/meyer-lab/cccRISE/"
-    f"{RELEASE_TAG}/app-data",
-    cache_dir=CACHE_DIR / RELEASE_TAG / "app-data",
+    f"{RELEASE_TAG}/app_data",
+    cache_dir=CACHE_DIR / RELEASE_TAG / "app_data",
 )
-#: The paper's results directory the app reads factors and rank sweeps from:
-#: the paper's `cccrise/data`, here while the repositories are merged.
-#: `CCCRISE_RESULTS_DIR` points the app at a checkout of the paper repository's
-#: results laid out the same way.
-PAPER_RESULTS_DIR = Path(
-    os.environ.get("CCCRISE_RESULTS_DIR", Path(__file__).parents[1] / "data")
+#: The commit that pins the paper's results.
+PAPER_RESULTS_COMMIT = "bdd957e95d8626e331d1822bc2c5907c6abe08ff"
+#: The paper's factors and rank sweeps. `CCCRISE_RESULTS_DIR` reads them from a
+#: local copy of the paper's results directory instead of downloading them.
+# TODO: point at the paper repository once #335 moves the results there.
+PAPER_RESULTS = ResultsSource(
+    local_dir=Path(os.environ["CCCRISE_RESULTS_DIR"])
+    if "CCCRISE_RESULTS_DIR" in os.environ
+    else None,
+    base_url="https://raw.githubusercontent.com/meyer-lab/cccRISE/"
+    f"{PAPER_RESULTS_COMMIT}/cccrise/data",
+    cache_dir=CACHE_DIR / "paper" / PAPER_RESULTS_COMMIT,
 )
-#: Suffix of the provenance sidecar written beside each results file.
-PROVENANCE_SUFFIX = ".provenance.yaml"
 #: Environment variable naming a YAML file of datasets to explore besides the
 #: paper's (`load_config`; example in `docs/explorer_datasets.yaml`).
 CONFIG_ENV = "CCCRISE_EXPLORER_DATASETS"
 #: A config's per-cell tables directory, relative to the config, by default.
-CONFIG_APP_DATA_DIR = "app-data"
-
-
-def sidecar_path(path: Path) -> Path:
-    """The provenance sidecar of the results file at `path`."""
-    return path.with_name(path.stem + PROVENANCE_SUFFIX)
+CONFIG_APP_DATA_DIR = "app_data"
 
 
 @dataclass(frozen=True)
@@ -125,8 +137,8 @@ class DatasetSpec:
     label: str
     celltype_col: str
     condition_col: str
-    #: The fit's factors file (`factors.save_ccc_rise_fit` / `cccrise-run`).
-    #: This and the other files are relative to `results_dir` (or absolute).
+    #: The fit's factors file (`factors.save_ccc_rise_fit`).
+    #: This and the other files are in `results` (or absolute).
     factors_file: str
     group_col: str | None = None
     patient_col: str | None = None
@@ -134,7 +146,7 @@ class DatasetSpec:
     #: `ALAD_ASSOCIATIONS`.
     associations: list[dict[str, Any]] = field(default_factory=list)
     #: The RISE, CPD, and CPD imputation rank-selection sweeps
-    #: (`cccrise-riserank` / `cccrise-cpdrank`); None if not run.
+    #: (`rank_selection.save_rank_sweep`); None if not run.
     rise_rank_file: str | None = None
     cpd_rank_file: str | None = None
     cpd_imputation_file: str | None = None
@@ -156,7 +168,7 @@ class DatasetSpec:
     #: Comparison's first (x, y) components (None: 1 and 2).
     default_comparison: str | None = None
     default_components: tuple[int, int] | None = None
-    results_dir: Path = PAPER_RESULTS_DIR
+    results: ResultsSource = PAPER_RESULTS
     #: Where `build_cells` writes its tables and the app reads them.
     app_data: ResultsSource = APP_DATA
 
@@ -168,13 +180,10 @@ class DatasetSpec:
                 f"is not among its associations {names}."
             )
 
-    def path(self, relative: str) -> Path:
-        """Return the local path of the results file `relative`."""
-        return self.results_dir / relative
-
     @property
     def factors_path(self) -> Path:
-        return self.path(self.factors_file)
+        """Local path of `factors_file`, downloaded if needed."""
+        return self.results.require(self.factors_file)
 
     def load_raw(self) -> anndata.AnnData:
         """Load the single-cell data the fit was made on."""
@@ -182,7 +191,7 @@ class DatasetSpec:
             return self.raw_loader()
         if self.adata_file is None:
             raise ValueError(f"{self.key}: set raw_loader or adata_file.")
-        return anndata.read_h5ad(self.path(self.adata_file))
+        return anndata.read_h5ad(self.results.require(self.adata_file))
 
     @property
     def strips(self) -> Mapping[str, tuple[str, Mapping | None]]:
@@ -206,16 +215,6 @@ class DatasetSpec:
         the obs columns the app groups conditions by, in the factors file's
         condition order."""
         return f"conditions_{self.key}.parquet"
-
-    @property
-    def cells_path(self) -> Path:
-        """Where `build_cells` writes `cells_file`."""
-        return self.app_data.local_dir / self.cells_file
-
-    @property
-    def conditions_path(self) -> Path:
-        """Where `build_cells` writes `conditions_file`."""
-        return self.app_data.local_dir / self.conditions_file
 
     @property
     def condition_columns(self) -> list[str]:
@@ -334,23 +333,11 @@ IBD_ASSOCIATIONS: list[dict[str, Any]] = [
 ]
 
 
-def _load_paper_alad() -> anndata.AnnData:
-    from cccrise.runners.cohorts import import_alad
-
-    return import_alad()
-
-
-def _load_paper_ibd() -> anndata.AnnData:
-    from cccrise.runners.datasets import DATASETS
-
-    return DATASETS["ibd"].load()
-
-
 PAPER_DATASETS: dict[str, DatasetSpec] = {
     "alad": DatasetSpec(
         key="alad",
         label="ALAD Lung Transplant",
-        raw_loader=_load_paper_alad,
+        raw_loader=load_alad,
         celltype_col="broad_cell_type",
         condition_col="dsco_id",
         group_col="ALADstatus",
@@ -368,8 +355,7 @@ PAPER_DATASETS: dict[str, DatasetSpec] = {
     "ibd": DatasetSpec(
         key="ibd",
         label="IBDverse Crohn's Disease",
-        # The capped, mesenchyme-excluded cohort the canonical IBD fit used
-        raw_loader=_load_paper_ibd,
+        raw_loader=load_ibd,
         celltype_col="broad_cell_type",
         condition_col="sanger_sample_id",
         group_col="inflammation_status",
@@ -393,7 +379,7 @@ def load_config(path: Path) -> dict[str, DatasetSpec]:
     """Load the datasets of a config YAML, keyed by dataset.
 
     Each entry gives `DatasetSpec` fields. File paths are relative to the
-    config. Per-cell tables go in `app_data_dir` (default: `app-data/` beside
+    config. Per-cell tables go in `app_data_dir` (default: `app_data/` beside
     the config). See `docs/explorer_datasets.yaml` for an example.
     """
     base = path.resolve().parent
@@ -420,19 +406,16 @@ def config_spec(key: str, entry: dict[str, Any], base: Path) -> DatasetSpec:
         condition_strips=strips,
         cell_types=cell_types,
         default_components=None if components is None else tuple(components),
-        results_dir=base,
+        results=ResultsSource(local_dir=base),
         app_data=ResultsSource(local_dir=app_data_dir),
     )
 
 
 def registered_datasets() -> dict[str, DatasetSpec]:
-    """Return the paper's datasets whose factors are present, plus those of
-    the `CONFIG_ENV` config. A config dataset replaces a paper dataset with the
-    same key."""
-    datasets = {k: s for k, s in PAPER_DATASETS.items() if s.factors_path.exists()}
-    if config := os.environ.get(CONFIG_ENV):
-        datasets |= load_config(Path(config))
-    return datasets
+    """Return the paper's datasets plus those of the `CONFIG_ENV` config. A
+    config dataset replaces a paper dataset with the same key."""
+    config = os.environ.get(CONFIG_ENV)
+    return PAPER_DATASETS | (load_config(Path(config)) if config else {})
 
 
 DATASETS = registered_datasets()
@@ -529,8 +512,7 @@ def read_depth_corrected(adata: anndata.AnnData) -> anndata.AnnData:
 class RankSelection:
     """The rank-selection sweeps of a dataset, each None if its file is missing.
 
-    `cccrise-riserank`, `cccrise-cpdrank`, or `rank_selection.save_rank_sweep`
-    write the sweeps.
+    `rank_selection.save_rank_sweep` writes the sweeps.
     """
 
     rise: pd.DataFrame | None
@@ -550,16 +532,20 @@ class RankSelection:
 def _read_sweep(spec: DatasetSpec, filename: str | None) -> pd.DataFrame | None:
     if filename is None:
         return None
-    path = spec.path(filename)
-    return pd.read_parquet(path) if path.exists() else None
+    path = spec.results.fetch(filename)
+    return None if path is None else pd.read_parquet(path)
 
 
-def cpd_sweep_metadata(path: Path, sweep: pd.DataFrame) -> dict[str, Any]:
-    """Return the RISE rank and start FMS file name of the CPD sweep at
-    `path`. `save_rank_sweep` stores them in the file's attrs, and
-    `cccrise-cpdrank` in its provenance sidecar."""
-    sidecar = sidecar_path(path)
-    provenance = yaml.safe_load(sidecar.read_text()) if sidecar.exists() else {}
+def cpd_sweep_metadata(
+    spec: DatasetSpec, cpd_rank_file: Path, sweep: pd.DataFrame
+) -> dict[str, Any]:
+    """Return the RISE rank and start FMS file name of a CPD `sweep`.
+
+    `save_rank_sweep` stores them in the file's attrs. The paper's sweeps store
+    them in a provenance file beside the sweep.
+    """
+    sidecar = spec.results.fetch(str(sidecar_path(cpd_rank_file)))
+    provenance = {} if sidecar is None else yaml.safe_load(sidecar.read_text())
     return {
         "rise_rank": provenance.get("rise_rank"),
         "start_fms": provenance.get("files", {}).get("start_fms"),
@@ -573,15 +559,15 @@ def load_rank_selection(key: str) -> RankSelection:
     cpd, cpd_minima, cpd_rise_rank = None, None, None
     if cpd_starts is not None:
         assert spec.cpd_rank_file is not None
-        path = spec.path(spec.cpd_rank_file)
+        path = Path(spec.cpd_rank_file)
         cpd = cpd_starts[cpd_starts["Start"] == 0]
-        metadata = cpd_sweep_metadata(path, cpd_starts)
+        metadata = cpd_sweep_metadata(spec, path, cpd_starts)
         cpd_rise_rank = metadata["rise_rank"]
         if metadata["start_fms"] is not None:
-            fms_path = path.with_name(metadata["start_fms"])
-            if fms_path.exists():
+            start_fms = _read_sweep(spec, str(path.with_name(metadata["start_fms"])))
+            if start_fms is not None:
                 r2x = cpd_starts.set_index(["Rank", "Seed"])["FitR2X"]
-                cpd_minima = distinct_minima(pd.read_parquet(fms_path), r2x)
+                cpd_minima = distinct_minima(start_fms, r2x)
     return RankSelection(
         rise=_read_sweep(spec, spec.rise_rank_file),
         cpd=cpd,

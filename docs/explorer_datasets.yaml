@@ -10,7 +10,7 @@
 my_cohort:
   # Name shown in the app's Dataset menu
   label: My Cohort
-  # Factors file written by `cccrise.factors.save_ccc_rise_fit` (or `cccrise-run`)
+  # Factors file written by `cccrise.factors.save_ccc_rise_fit`
   factors_file: results/my_cohort_factors.nc
   # The AnnData the fit was made on, saved as .h5ad. It must hold the same
   # cells in the same order, with the same genes and preprocessing. Only
@@ -71,5 +71,5 @@ my_cohort:
   # cpd_rank_file: results/cpd_rank.parquet
 
   # Directory of the per-cell tables that `cccrise-explorer-build` writes and
-  # the app reads (default: app-data/ beside this file)
-  # app_data_dir: app-data
+  # the app reads (default: app_data/ beside this file)
+  # app_data_dir: app_data

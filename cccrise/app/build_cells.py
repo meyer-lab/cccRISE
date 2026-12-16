@@ -22,9 +22,9 @@ from cccrise.app.data import (
     DatasetSpec,
     load_config,
 )
+from cccrise.app.provenance import sha256_file, write_provenance
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
 from cccrise.import_data import cap_cells_per_condition
-from cccrise.runners.provenance import build_metadata, sha256_file, write_metadata
 from cccrise.utils import condition_read_depths
 
 #: Seed of `cap_cells_per_condition`'s draw of the cells kept
@@ -77,8 +77,7 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
             "pacmap_note": (
                 f"{spec.factors_file} stores no PaCMAP (its fit ran without "
                 "one), so the PaCMAP columns come from a refit of the same "
-                "cells with it, `cccrise-run --dataset "
-                f"{spec.key}` at the fit's ranks and seed. Every RISE and CPD "
+                "cells with it, at the fit's ranks and seed. Every RISE and CPD "
                 "factor component of the refit matches the fit's to the "
                 "cosine below, so the PaCMAP lays out these cells' "
                 "projections. The refit itself (sha256 above) is not kept: "
@@ -93,25 +92,25 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     if pacmap is not None:
         cells[PACMAP_COLUMNS] = np.asarray(pacmap, dtype=np.float16)[keep]
 
-    metadata = build_metadata(
-        {
-            "dataset": spec.key,
-            "factors_file": spec.factors_file,
-            "factors_sha256": sha256_file(spec.factors_path),
-            **pacmap_fields,
-            "max_cells_per_condition": spec.max_cells_per_condition,
-            "seed": SEED,
-            "command": "cccrise-explorer-build"
-            + (f" --dataset {spec.key} --pacmap-from <refit>" if pacmap_from else ""),
-        }
-    )
-    spec.cells_path.parent.mkdir(parents=True, exist_ok=True)
-    for path, table in (
-        (spec.conditions_path, conditions.reset_index()),
-        (spec.cells_path, cells),
+    provenance = {
+        "dataset": spec.key,
+        "factors_file": spec.factors_file,
+        "factors_sha256": sha256_file(spec.factors_path),
+        **pacmap_fields,
+        "max_cells_per_condition": spec.max_cells_per_condition,
+        "seed": SEED,
+        "command": "cccrise-explorer-build"
+        + (f" --dataset {spec.key} --pacmap-from <refit>" if pacmap_from else ""),
+    }
+    app_data_dir = cast(Path, spec.app_data.local_dir)  # always set
+    app_data_dir.mkdir(parents=True, exist_ok=True)
+    for filename, table in (
+        (spec.conditions_file, conditions.reset_index()),
+        (spec.cells_file, cells),
     ):
+        path = app_data_dir / filename
         table.to_parquet(path, index=False, compression="zstd")
-        write_metadata(path, metadata)
+        write_provenance(path, provenance)
         print(f"Wrote {path} ({len(table)} rows)", flush=True)
 
 

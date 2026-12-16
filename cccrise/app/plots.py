@@ -145,7 +145,7 @@ SIG_ALPHA = 0.05
 def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes) -> None:
     """In-sample R2X of the full-data fit, and in-sample (training block) and
     held-out BiCV R2X as mean +/- SD over the BiCV repeats, against RISE
-    rank, from `cccrise-riserank`. BiCV peaks or plateaus near the rank that
+    rank. BiCV peaks or plateaus near the rank that
     generalizes to unseen cells and genes."""
     full = sweep[sweep["Metric"] == "Fit R2X"].groupby("Rank")["R2X"].mean()
     lines = ax.plot(full.index, full, color=style.COLORS["fit_full"], label="Fit")
@@ -177,7 +177,7 @@ def plot_band(ax: plt.Axes, x, center, lower, upper, color: str, label: str, **k
 
 
 def plot_cpd_fit_r2x(sweep: pd.DataFrame, ax: plt.Axes) -> None:
-    """Full-tensor CPD fit R2X against CPD rank, from `cccrise-cpdrank`."""
+    """Full-tensor CPD fit R2X against CPD rank."""
     ax.plot(sweep["Rank"], sweep["FitR2X"], color=style.COLORS["fit_full"], label="Fit")
     ax.set_xlabel("CPD rank")
     ax.set_ylabel("Fit R²X")
