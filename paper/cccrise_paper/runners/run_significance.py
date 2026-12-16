@@ -9,7 +9,7 @@ $\times$ LR pair. Group differences between patients are tested separately,
 from the figures, by `validation.significance.patient_permutation_differential`.
 
 Loads a RISE fit produced by `run_ccc_rise` (`--reference-source`) rather
-than fitting PARAFAC2 itself; see `utils.load_rise_reference`.
+than fitting PARAFAC2 itself; see `factors.load_rise_reference`.
 
 Writes the per-LR pair observed vs. null scores and z-scores to
 significance_lr_<dataset>.parquet, and every entry's observed score, p-value,

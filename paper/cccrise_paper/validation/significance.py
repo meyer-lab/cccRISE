@@ -23,7 +23,7 @@ from cccrise.ccc_rise import (
     condition_projections,
 )
 from cccrise.factors import load_rise_reference
-from cccrise.import_data import condition_matrices, import_ligand_receptor_pairs
+from cccrise.import_data import import_ligand_receptor_pairs, iter_condition_matrices
 from scipy.sparse import spmatrix
 
 
@@ -88,7 +88,7 @@ def fit_significance_pipeline(
     condition_names = np.unique(adata.obs[condition_column]).tolist()
 
     # Within-condition cell-loading permutation test
-    X_list = condition_matrices(adata)
+    X_list = list(iter_condition_matrices(adata))
     gene_names = list(adata.var_names)
     gene_means = (
         adata.var["means"].to_numpy()

@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from cccrise.factors import load_factors_netcdf
-from cccrise.rank_selection import CPD_DEVICES, CPD_DTYPE, CPD_DTYPES, cpd_backend
+from cccrise.rank_selection import CPD_DEVICES, CPD_DTYPE, cpd_backend
 
 from .datasets import (
     COMMUNICATION_SCORES,
@@ -23,6 +23,9 @@ DEFAULT_GROUP_LABELS: dict[str, tuple[str, str]] = {
     "alad": ("control", "alad"),
     "ibd": ("Healthy", "Crohn's"),
 }
+
+# CPD fit precisions a runner may choose.
+CPD_DTYPES = ("float32", "float64")
 
 # Fit controls shared by every runner's RISE (PARAFAC2) and CPDs.
 RISE_TOL = 1e-8

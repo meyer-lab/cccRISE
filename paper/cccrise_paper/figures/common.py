@@ -18,6 +18,7 @@ Each panel saves the values it plots with `source_data` (or declares
 data.
 """
 
+import contextlib
 import functools
 import importlib
 import itertools
@@ -25,17 +26,19 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from string import ascii_uppercase
 from typing import Any
+from unittest import mock
 
 import anndata
 import matplotlib
 import numpy as np
 import pandas as pd
 import seaborn as sns
+import xarray as xr
 import yaml
 from matplotlib import pyplot as plt
 from matplotlib.colors import to_rgb
@@ -56,7 +59,6 @@ from cccrise.anova import (
 )
 from cccrise.factors import (
     load_factors_to_anndata,
-    track_loaded_factors,
 )
 from cccrise.rank_selection import distinct_minima
 from cccrise.utils import (
@@ -900,7 +902,7 @@ def panel_letters(fig: Figure) -> dict[str, list[str]]:
 # Each panel's EMBO source data, saved by `source_data` only while
 # `cccrise-fbuild` builds into `dir`: the panel module being drawn, the panels
 # whose old files were cleared this build, and the runner outputs read
-# (factors files read are in `factors.LOADED_PATHS`)
+# (including the factors files, recorded by `track_loaded_factors`)
 SOURCE_DATA_SUBDIR = "source_data"
 SOURCE_INPUTS = "inputs.yaml"
 _SOURCE: dict[str, Any] = {
@@ -909,6 +911,19 @@ _SOURCE: dict[str, Any] = {
     "cleared": set(),
     "inputs": set(),
 }
+
+
+@contextlib.contextmanager
+def track_loaded_factors(paths: set[Path]) -> Iterator[None]:
+    """Add to `paths` every factors file `cccrise` reads within this block."""
+    load = xr.load_dataset
+
+    def load_and_record(path, *args, **kwargs):
+        paths.add(Path(path).resolve())
+        return load(path, *args, **kwargs)
+
+    with mock.patch.object(xr, "load_dataset", load_and_record):
+        yield
 
 
 def source_data(

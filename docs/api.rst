@@ -34,6 +34,8 @@ Factor Storage & Reconstruction (xarray / NetCDF)
 
 .. autofunction:: cccrise.factors.load_factors_to_anndata
 
+.. autofunction:: cccrise.factors.load_rise_reference
+
 Factorization
 ~~~~~~~~~~~~~
 

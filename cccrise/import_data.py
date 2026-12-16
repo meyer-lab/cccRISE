@@ -3,7 +3,7 @@
 `build_ligand_receptor_pairs` builds the human CellChatDB v1 resource at
 `LR_PAIRS_PATH` from the CellChat tables, and `import_ligand_receptor_pairs`
 loads it. `prepare_dataset` filters a cohort and indexes its conditions.
-Finally, `condition_matrices` yields its mean-centered per-condition matrices.
+Finally, `iter_condition_matrices` yields its mean-centered per-condition matrices.
 """
 
 import zlib
@@ -244,15 +244,6 @@ def iter_condition_matrices(X: anndata.AnnData) -> Iterator[np.ndarray]:
         slice_mat = X_mat[sg_index == i]
         dense = slice_mat.toarray() if issparse(slice_mat) else np.asarray(slice_mat)
         yield dense - means
-
-
-def condition_matrices(X: anndata.AnnData) -> list[np.ndarray]:
-    """Return every condition matrix of `iter_condition_matrices` in a list.
-
-    The list holds the whole dataset dense. For a single pass over a large
-    cohort, use `iter_condition_matrices` instead.
-    """
-    return list(iter_condition_matrices(X))
 
 
 def prepare_dataset(

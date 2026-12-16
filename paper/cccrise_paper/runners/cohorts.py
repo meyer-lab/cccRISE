@@ -79,7 +79,7 @@ def _normalized_anndata(packed: Any) -> anndata.AnnData:
     """AnnData of a packed array's depth-normalized (`IBD_NORMALIZATION`) values.
 
     `to_scipy_sparse` leaves the centering term out of `X` so the matrix stays
-    sparse; `var["means"]` is what `condition_matrices` subtracts once a
+    sparse; `var["means"]` is what `iter_condition_matrices` subtracts once a
     condition block is densified.
     """
     view = packed.normalized(IBD_NORMALIZATION)

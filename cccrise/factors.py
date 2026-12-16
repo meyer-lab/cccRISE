@@ -6,8 +6,6 @@ RISE projections from the data the fit was made on.
 """
 
 import hashlib
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,9 +20,6 @@ from .import_data import add_cond_idxs
 
 #: Factors-file attribute fingerprinting the fit's cells (see `save_ccc_rise_fit`).
 CELL_IDS_ATTR = "cell_ids_sha256"
-#: Optional sink set by `track_loaded_factors` while a figure build records
-#: the factors files its panels read.
-_TRACKED_PATHS: set[Path] | None = None
 #: Pre-rename (``cp``) names of factors-file variables and attributes, which
 #: the committed, released, and user-saved factors files still use
 LEGACY_NAMES = {
@@ -212,18 +207,6 @@ def save_factors_netcdf(ds: xr.Dataset, filepath: str | Path) -> None:
         ds_to_save.to_netcdf(path, engine="h5netcdf")
 
 
-@contextmanager
-def track_loaded_factors(paths: set[Path]) -> Iterator[set[Path]]:
-    """Record every factors file read by `load_factors_netcdf` within this block."""
-    global _TRACKED_PATHS
-    previous = _TRACKED_PATHS
-    _TRACKED_PATHS = paths
-    try:
-        yield paths
-    finally:
-        _TRACKED_PATHS = previous
-
-
 def load_factors_netcdf(filepath: str | Path) -> xr.Dataset:
     """Load a factors Dataset from a NetCDF file.
 
@@ -232,8 +215,6 @@ def load_factors_netcdf(filepath: str | Path) -> xr.Dataset:
     ``netcdf4`` engine does not fail cleanly on them. The whole file is loaded
     into memory, so you can overwrite the file afterwards.
     """
-    if _TRACKED_PATHS is not None:
-        _TRACKED_PATHS.add(Path(filepath).resolve())
     ds = xr.load_dataset(Path(filepath), engine="h5netcdf")
     ds = ds.rename({k: v for k, v in LEGACY_NAMES.items() if k in ds.variables})
     ds.attrs = {LEGACY_NAMES.get(k, k): v for k, v in ds.attrs.items()}
@@ -323,7 +304,7 @@ def _cell_ids_digest(adata: anndata.AnnData) -> str:
 
 
 def _gene_means(adata: anndata.AnnData) -> np.ndarray:
-    """The per-gene centering `condition_matrices` and `parafac2` apply."""
+    """The per-gene centering `iter_condition_matrices` and `parafac2` apply."""
     if "means" in adata.var:
         return adata.var["means"].to_numpy()
     return np.zeros(adata.n_vars)
@@ -489,29 +470,28 @@ def load_rise_reference(
     adata: anndata.AnnData,
     condition_column: str,
 ) -> anndata.AnnData:
-    """Populate `adata` with a RISE (PARAFAC2) fit loaded from a factors.nc,
-    instead of fitting PARAFAC2.
+    """Load the RISE fit of a factors file into `adata` instead of refitting RISE.
 
-    Mimics `parafac2.store_pf2`'s effect on `adata` (`Pf2_weights`/`Pf2_A`/
-    `Pf2_B` in `.uns`, `Pf2_C` in `.varm`, `.obsm["projections"]`), with the
-    per-cell projections recomputed by `compute_cell_projections`, so
-    downstream code that expects a RISE-fit AnnData works unchanged.
+    Use it to build a new communication tensor from a saved fit, for example
+    with another communication score. Pass the result to
+    `calculate_interaction_tensor` or `fit_ccc_cpd`.
 
     Parameters
     ----------
-    reference_path : str | Path
-        A factors.nc holding a RISE fit (see `save_ccc_rise_fit`).
+    reference_path : str or Path
+        A factors file written by `save_ccc_rise_fit`.
     adata : anndata.AnnData
-        The raw dataset the reference was fit on; its cells and genes must
-        match the reference's exactly, in the same order (checked, not
-        assumed).
+        The data the fit was made on, prepared the same way. The cells and
+        genes must be in the same order. The function raises an error if they
+        do not match.
     condition_column : str
-        Column in `adata.obs` holding the condition/patient identity.
+        Column of ``adata.obs`` that holds each cell's condition.
 
     Returns
     -------
     anndata.AnnData
-        `adata`, mutated in place and returned.
+        `adata` with the RISE fit stored as `fit_rise` stores it. The input
+        object is modified.
     """
     ds = load_factors_netcdf(reference_path)
     adata = add_cond_idxs(adata, condition_column)

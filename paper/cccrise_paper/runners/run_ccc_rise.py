@@ -8,7 +8,7 @@ NetCDF alongside a provenance sidecar. The ``.nc`` is written in the
 format the figure modules read via `factors.load_factors_to_anndata`.
 
 `run_significance` loads this fit (``--reference-source``,
-`utils.load_rise_reference`) instead of refitting RISE; per-cell projections
+`factors.load_rise_reference`) instead of refitting RISE; per-cell projections
 are not stored but recomputed from the RISE factors and the raw data
 (`factors.compute_cell_projections`). The ``.nc`` does store a PaCMAP
 embedding of them (``--no-embedding`` skips the PaCMAP fit for cohorts where

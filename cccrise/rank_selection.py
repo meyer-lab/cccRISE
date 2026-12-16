@@ -27,8 +27,7 @@ CPD_DTYPE = "float32"
 #: went NaN at CPD rank 8 (float64: imputation R2X 0.311), though it matched
 #: float64 to 1e-4 at ranks 3 and 5.
 MASKED_CPD_DTYPE = "float64"
-#: CPD fit precisions and devices callers may choose (`fit_cpd_on_device`).
-CPD_DTYPES = ("float32", "float64")
+#: CPD fit devices callers may choose (`fit_cpd_on_device`).
 CPD_DEVICES = ("gpu", "cpu")
 #: CPD options every CCC-RISE fit uses, including the rank sweep (`start_sweep`).
 CPD_FIT_OPTIONS: dict[str, Any] = {
