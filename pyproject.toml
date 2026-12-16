@@ -92,12 +92,18 @@ unused-ignore-comment = "ignore"
 addopts = "-n auto"
 testpaths = ["cccrise/tests"]
 
-# Public names the package itself never calls, so vulture reports them as unused
+# Code that vulture reports as unused because its caller is out of sight
 [tool.vulture]
+# Shiny calls the functions it registers
+ignore_decorators = ["@reactive.effect", "@render.*"]
 ignore_names = [
+    # Public names the package itself never calls
     "CPD_DTYPES",
     "condition_matrices",
     "load_rise_reference",
     "start_sweep",
     "track_loaded_factors",  # records the inputs of the paper's source data
+    # In the app
+    "app",  # served by name, as "cccrise.app.app:app"
+    "labelpad",  # read by matplotlib
 ]
