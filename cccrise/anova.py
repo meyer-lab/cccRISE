@@ -168,58 +168,6 @@ def prepare_group_labels(
     return s
 
 
-def prepare_anova_inputs(
-    adata: anndata.AnnData,
-    factors: list[np.ndarray],
-    condition_column: str,
-    group_column: str,
-    control_label: str | None = None,
-    other_label: str | None = None,
-    levels: Sequence[str] | None = None,
-    mapping: Mapping[str, str] | None = None,
-) -> tuple[anndata.AnnData, pd.Series]:
-    """Prepare one CPD fit and its group labels for `anova_component_associations`.
-
-    The factors are stored on a copy of `adata`. The condition loadings in
-    ``uns["A"]`` are corrected for read depth (see
-    `utils.correct_conditions`).
-
-    Parameters
-    ----------
-    adata : anndata.AnnData
-        The single-cell data the fit was made on, with
-        ``obs["condition_unique_idxs"]``.
-    factors : list[np.ndarray]
-        The condition, sender, receiver, and LR pair factors of the fit.
-    condition_column : str
-        Column of ``adata.obs`` that holds each cell's condition.
-    group_column : str
-        Column of ``adata.obs`` that holds each condition's group.
-    control_label, other_label, levels, mapping
-        How to recode the groups. See `prepare_group_labels`.
-
-    Returns
-    -------
-    anndata.AnnData
-        A copy of `adata` with the factors in ``uns``.
-    pd.Series
-        The group label of each condition, in the row order of ``uns["A"]``.
-    """
-    X = adata.copy()
-    X.uns["A"], X.uns["B"], X.uns["C"], X.uns["D"] = factors
-    X.uns["A"] = correct_conditions(X)
-
-    sample_to_group = get_sample_to_group(X, condition_column, group_column)
-    processed_labels = prepare_group_labels(
-        sample_to_group,
-        levels=levels,
-        mapping=mapping,
-        control_label=control_label,
-        other_label=other_label,
-    )
-    return X, processed_labels
-
-
 def anova_component_associations(
     X: anndata.AnnData,
     sample_to_group: pd.Series,

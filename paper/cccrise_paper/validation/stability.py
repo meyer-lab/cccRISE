@@ -64,6 +64,7 @@ and CPD on LR pairs alone. FMS values therefore rest on different modes on the
 two axes.
 """
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -71,7 +72,11 @@ import anndata
 import numpy as np
 import pandas as pd
 import xarray as xr
-from cccrise.anova import anova_component_associations, prepare_anova_inputs
+from cccrise.anova import (
+    anova_component_associations,
+    get_sample_to_group,
+    prepare_group_labels,
+)
 from cccrise.ccc_rise import (
     CPD_DTYPE,
     add_cell_embeddings,
@@ -81,7 +86,7 @@ from cccrise.ccc_rise import (
 from cccrise.factors import load_factors_netcdf
 from cccrise.rank_selection import per_component_fms
 from cccrise.resampling import jackknife_units, leave_out_patient, replicate_seed
-from cccrise.utils import clean_memory
+from cccrise.utils import clean_memory, correct_conditions
 from scipy.optimize import linear_sum_assignment
 from scipy.stats import norm
 
@@ -282,7 +287,7 @@ def anova_data(
 ) -> anndata.AnnData:
     """The slice of a fitted AnnData the component ANOVA reads.
 
-    `anova.prepare_anova_inputs` needs only each cell's condition index and
+    `prepare_anova_inputs` needs only each cell's condition index and
     group label and its total counts (for `utils.correct_conditions`' read
     depth correction), so this keeps those as a one-column AnnData that a
     fit can carry cheaply.
@@ -322,7 +327,7 @@ def component_anova(
     control_label, other_label : str | None, optional
         Values of `group_column` collapsed to the reference and other level.
         Both None -- the default -- tests every level of `group_column`; see
-        `anova.prepare_anova_inputs`.
+        `prepare_anova_inputs`.
     """
     X, sample_to_group = prepare_anova_inputs(
         data, cpd_factors, condition_column, group_column, control_label, other_label
@@ -334,6 +339,58 @@ def component_anova(
         correction="fdr_bh",
         min_group_size=1,
     )
+
+
+def prepare_anova_inputs(
+    adata: anndata.AnnData,
+    factors: list[np.ndarray],
+    condition_column: str,
+    group_column: str,
+    control_label: str | None = None,
+    other_label: str | None = None,
+    levels: Sequence[str] | None = None,
+    mapping: Mapping[str, str] | None = None,
+) -> tuple[anndata.AnnData, pd.Series]:
+    """Prepare one CPD fit and its group labels for `anova_component_associations`.
+
+    The factors are stored on a copy of `adata`. The condition loadings in
+    ``uns["A"]`` are corrected for read depth (see
+    `utils.correct_conditions`).
+
+    Parameters
+    ----------
+    adata : anndata.AnnData
+        The single-cell data the fit was made on, with
+        ``obs["condition_unique_idxs"]``.
+    factors : list[np.ndarray]
+        The condition, sender, receiver, and LR pair factors of the fit.
+    condition_column : str
+        Column of ``adata.obs`` that holds each cell's condition.
+    group_column : str
+        Column of ``adata.obs`` that holds each condition's group.
+    control_label, other_label, levels, mapping
+        How to recode the groups. See `anova.prepare_group_labels`.
+
+    Returns
+    -------
+    anndata.AnnData
+        A copy of `adata` with the factors in ``uns``.
+    pd.Series
+        The group label of each condition, in the row order of ``uns["A"]``.
+    """
+    X = adata.copy()
+    X.uns["A"], X.uns["B"], X.uns["C"], X.uns["D"] = factors
+    X.uns["A"] = correct_conditions(X)
+
+    sample_to_group = get_sample_to_group(X, condition_column, group_column)
+    processed_labels = prepare_group_labels(
+        sample_to_group,
+        levels=levels,
+        mapping=mapping,
+        control_label=control_label,
+        other_label=other_label,
+    )
+    return X, processed_labels
 
 
 def _attach_anova(block: pd.DataFrame, anova: pd.DataFrame | None) -> pd.DataFrame:
@@ -431,7 +488,7 @@ def fit_stability_pipeline(
         (`component_anova`); no ANOVA is run when None.
     control_label, other_label : str | None, optional
         Values of `group_column` collapsed to the reference and other level;
-        both None tests every level. See `anova.prepare_anova_inputs`.
+        both None tests every level. See `prepare_anova_inputs`.
     rise_n_iter_max, rise_tol : int, float
         Fitting controls for RISE.
     cpd_n_iter_max, cpd_tol
@@ -701,7 +758,7 @@ def stability_replicates(
         no ANOVA is run when None.
     control_label, other_label : str | None, optional
         Values of `group_column` collapsed to the reference and other level;
-        both None tests every level. See `anova.prepare_anova_inputs`.
+        both None tests every level. See `prepare_anova_inputs`.
     patient_column : str | None, default=None
         Condition-level patient identity column: the unit `JACKKNIFE_AXIS`
         leaves out, so a patient contributing several conditions loses all of

@@ -99,8 +99,15 @@ exclude = ["*/tests/*"]  # a test alone does not make code used
 ignore_decorators = ["@reactive.effect", "@render.*"]
 ignore_names = [
     # Public functions the package itself never calls
+    "cpd_imputation_sweep",
+    "jackknife_units",
+    "leave_out_patient",
     "load_rise_reference",
+    "replicate_seed",
+    "save_rank_sweep",
     "start_sweep",
+    # Records how the shipped LR pairs were built
+    "build_ligand_receptor_pairs",
     # In the app
     "app",  # served by name, as "cccrise.app.app:app"
     "labelpad",  # read by matplotlib

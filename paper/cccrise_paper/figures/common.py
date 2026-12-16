@@ -66,7 +66,6 @@ from cccrise.utils import (
     correct_conditions,
 )
 
-from ..runners.cohorts import import_alad
 from ..runners.datasets import (
     ALAD_PROGRAMS_DIR,
     DATASETS,
@@ -76,28 +75,12 @@ from ..runners.datasets import (
 from ..runners.provenance import read_metadata
 from . import style
 
-ALAD_FACTORS_PATH = DATASETS["alad"].factors_path()
-
 __all__ = [
-    "ALAD_FACTORS_PATH",
     "clean_memory",
     "genFigure",
-    "get_alad_data",
     "load_factors_to_anndata",
     "load_runner_output",
 ]
-
-
-def get_alad_data(
-    project_cells: bool = False, do_embedding: bool = False
-) -> anndata.AnnData:
-    """Load ALAD dataset with factors and optional single-cell projections."""
-    if not project_cells:
-        return load_factors_to_anndata(ALAD_FACTORS_PATH)
-    raw = import_alad(gene_threshold=0.001, normalize=True)
-    return load_factors_to_anndata(
-        ALAD_FACTORS_PATH, adata=raw, do_embedding=do_embedding
-    )
 
 
 def load_runner_output(
@@ -1430,38 +1413,6 @@ def _label_association_cells(
             fontweight="bold" if significant[i, j] else "normal",
             color="white" if value > 0.6 * vmax else style.COLORS["ink"],
         )
-
-
-def plot_association_effect_sizes(
-    table: pd.DataFrame,
-    ax: plt.Axes,
-    highlight_component: int | None = None,
-    emphasis_color: str = style.COLORS["emphasis"],
-    muted_color: str = style.COLORS["muted"],
-) -> None:
-    """Eta-squared per CPD component for one association, starred where the
-    adjusted p is below `SIG_ALPHA`. Significant bars are emphasized, or only
-    `highlight_component` when given."""
-    rows = table.sort_values("Component")
-    components = rows["Component"].astype(int).to_numpy()
-    p_values = rows["PAdj" if "PAdj" in rows else "P"].to_numpy(dtype=float)
-    significant = p_values < SIG_ALPHA
-    emphasized = (
-        significant
-        if highlight_component is None
-        else components == highlight_component
-    )
-    values = rows["EtaSquared"].to_numpy(dtype=float)
-    x = np.arange(len(components))
-    ax.bar(x, values, color=np.where(emphasized, emphasis_color, muted_color))
-    for xi, value in zip(x[significant], values[significant], strict=True):
-        ax.text(xi, value, "*", ha="center", va="bottom", fontweight="bold")
-    ax.set_xticks(x, components)
-    ax.set_xlabel("CPD component")
-    ax.set_ylabel(r"$\eta^2$")
-    ax.set_ylim(0, np.nanmax(values) * 1.2)
-    if "Association" in rows:
-        ax.set_title(str(rows["Association"].iloc[0]))
 
 
 def group_loadings(

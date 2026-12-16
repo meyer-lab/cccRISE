@@ -267,11 +267,6 @@ def test_run_saved_factors_anova_and_multiple_associations():
         "GroupSizes",
     }.issubset(df.columns)
 
-    # Test plotting subplots
-    fig, ax = plt.subplots()
-    common.plot_association_effect_sizes(df, ax)
-    plt.close(fig)
-
     # Test multiple associations with global correction
     associations_config = [
         {

@@ -390,11 +390,40 @@ def cpd_imputation_sweep(
     dtype: str = MASKED_CPD_DTYPE,
     **parafac_kwargs,
 ) -> pd.DataFrame:
-    """Compute `cpd_imputation_r2x` at every rank for several fold splits.
+    """Test how well CPD predicts held-out tensor entries at every rank.
 
-    Repeat ``r`` uses the same split at every rank, seeded with
-    ``random_state + r``. The returned table has the columns ``Rank``,
-    ``Repeat``, ``Seed``, and ``ImputationR2X``.
+    The tensor entries are split into `n_folds` random folds. A CPD fit to the
+    other folds predicts each fold. The imputation R²X compares all the
+    predictions with the whole tensor. It peaks or plateaus near the rank that
+    generalizes.
+
+    Parameters
+    ----------
+    tensor : np.ndarray
+        The communication tensor, from `ccc_rise.calculate_interaction_tensor`.
+    ranks : list[int]
+        CPD ranks to test.
+    n_repeats : int, default=3
+        Number of random fold splits. Repeat ``r`` uses the same split at every
+        rank, seeded with ``random_state + r``.
+    n_folds : int, default=10
+        Number of folds per split. Each fold takes one CPD fit.
+    random_state : int, default=0
+        Seed of the first split.
+    device : str, optional
+        "gpu" or "cpu". Defaults to the GPU when there is one.
+    dtype : str, default="float64"
+        Precision of the fits.
+    **parafac_kwargs
+        Options for tensorly's `parafac`. Set a ridge penalty, such as
+        ``l2_reg=0.1``. Without it, components can drift on the held-out
+        entries and make the R²X strongly negative.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per rank and repeat, with columns ``Rank``, ``Repeat``,
+        ``Seed``, and ``ImputationR2X``.
     """
     return pd.DataFrame(
         {

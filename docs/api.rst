@@ -56,6 +56,8 @@ Rank Selection & Model Comparison
 
 .. autofunction:: cccrise.rank_selection.distinct_minima
 
+.. autofunction:: cccrise.rank_selection.cpd_imputation_sweep
+
 .. autofunction:: cccrise.rank_selection.per_component_fms
 
 Resampling
@@ -78,8 +80,6 @@ These functions test each CPD component's condition loadings against sample meta
 
 .. autofunction:: cccrise.anova.run_multiple_factors_anova
 
-.. autofunction:: cccrise.anova.prepare_anova_inputs
-
 .. autofunction:: cccrise.anova.prepare_group_labels
 
 .. autofunction:: cccrise.anova.anova_component_associations
@@ -92,8 +92,6 @@ Utilities
 .. autofunction:: cccrise.utils.celltype_component_association
 
 .. autofunction:: cccrise.utils.correct_conditions
-
-.. autofunction:: cccrise.utils.clean_memory
 
 Command-Line Runners
 --------------------
