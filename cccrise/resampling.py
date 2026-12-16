@@ -1,8 +1,8 @@
-"""Resample a cohort to test how stable a CCC-RISE fit is.
+"""Resample a cohort to test the stability of a CCC-RISE fit.
 
 Jackknife refits leave out one patient at a time (`jackknife_units`,
-`leave_out_patient`), and seed refits start the same data from other seeds
-(`replicate_seed`). To compare each refit with the original fit, use
+`leave_out_patient`), and seed refits change the randomized SVD initialization
+seed (`replicate_seed`). To compare each refit with the original fit, use
 `rank_selection.per_component_fms`.
 """
 
@@ -13,7 +13,7 @@ import numpy as np
 
 
 def jackknife_units(data: anndata.AnnData, patient_name: str) -> np.ndarray:
-    """List the patients that jackknife refits leave out, in sorted order.
+    """List the patients left out by a jackknife refit, in sorted order.
 
     Because the order is fixed, jackknife replicate ``i`` always leaves out
     the same patient. Pass each patient to `leave_out_patient`.
@@ -24,7 +24,7 @@ def jackknife_units(data: anndata.AnnData, patient_name: str) -> np.ndarray:
 def leave_out_patient(
     data: anndata.AnnData, patient_name: str, patient: str
 ) -> anndata.AnnData:
-    """Remove every cell of one patient for a jackknife refit.
+    """Remove every cell of the left-out patient in a jackknife refit.
 
     The patient loses all of their conditions. No cells are resampled, so the
     other conditions keep their cells and labels.
@@ -42,8 +42,7 @@ def leave_out_patient(
     -------
     anndata.AnnData
         A copy without the patient's cells. Its gene means in ``var["means"]``
-        are recomputed from the remaining cells, because RISE centers the data
-        with them and the communication scores add them back.
+        are recomputed from the remaining cells, which are used by RISE.
 
     Raises
     ------
@@ -59,10 +58,5 @@ def leave_out_patient(
 
 
 def replicate_seed(random_state: int, replicate: int) -> int:
-    """Return the seed of one refit, ``random_state * 1000 + replicate + 1``.
-
-    Use the same seed for the RISE and CPD fits of a refit. The ``+ 1`` keeps
-    `random_state` itself for the original fit, so no refit starts from the
-    same point as the original.
-    """
+    """Return the seed of one refit."""
     return random_state * 1000 + replicate + 1

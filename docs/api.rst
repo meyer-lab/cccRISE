@@ -59,7 +59,7 @@ Rank Selection & Model Comparison
 Resampling
 ~~~~~~~~~~
 
-These functions set up the refits that test how stable a fit is. See the :doc:`tutorial` for an example.
+These functions set up the refits that test a CCC-RISE model's stability. See the :doc:`tutorial` for an example.
 
 .. autofunction:: cccrise.resampling.jackknife_units
 

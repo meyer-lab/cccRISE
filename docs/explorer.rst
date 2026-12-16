@@ -24,18 +24,16 @@ From a clone of the repository, run the same command through ``uv``. To restart 
 The paper's results
 -------------------
 
-The app downloads the paper's results from GitHub the first time it shows a dataset, so the launch downloads those of the ALAD cohort. It caches them in ``~/.cache/cccrise/``, or in ``$XDG_CACHE_HOME/cccrise/`` if that is set. Later sessions read the cache. The results have two parts:
+The app downloads the paper's results from GitHub the first time it is launched. It caches downloads in ``~/.cache/cccrise/``, or in ``$XDG_CACHE_HOME/cccrise/`` depending on user settings. Later app sessions read the cache. The results have two parts:
 
-- **The paper's factors and rank-selection sweeps**, at a fixed version. To read them from a local copy of the paper's results directory instead, set ``CCCRISE_RESULTS_DIR``.
-- **The app's per-cell tables**, which hold the condition, cell type, RISE projections, and PaCMAP coordinates of each cell. The app downloads the release that matches the installed version. A clone reads them from the ``app_data/`` directory of the repository instead.
-
-The app cannot show a dataset without its factors. If only the per-cell tables fail to download, the app shows the factor matrices of that dataset and adds a notice to the sidebar.
+- The paper's factors and rank-selection sweeps.
+- The app's per-cell tables, which hold the condition, cell type, RISE projections, and PaCMAP coordinates of each cell.
 
 To delete all downloaded results, run::
 
     cccrise-prune-cache
 
-The app downloads the results again the next time it needs them. Pruning does not touch ``app_data/`` in a clone or the tables of your own datasets.
+The app downloads the results again the next time it is launched. Pruning does not touch ``app_data/`` in a clone or the tables of custom datasets.
 
 To rebuild the per-cell tables in ``app_data/`` from the paper's single-cell data, run ``uv run cccrise-explorer-build`` from a clone. Add ``--dataset alad`` or ``--dataset ibd`` to rebuild only one of the datasets.
 
