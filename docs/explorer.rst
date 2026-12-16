@@ -52,15 +52,6 @@ A datasets config file describes your fit. Download the example config, :downloa
        fit = run_ccc_rise_workflow(adata, ..., condition_column="sample", do_embedding=True)
        save_ccc_rise_fit("results/my_cohort_factors.nc", adata, fit, "sample")
 
-   To also show the imputation R²X of the CPD ranks, hold out tensor entries and save the result. Here, ``tensor`` and ``rise_rank`` come from the tutorial's CPD rank selection. This step is slow because it fits CPD 30 times per rank by default::
-
-       from cccrise.rank_selection import CPD_FIT_OPTIONS, cpd_imputation_sweep
-
-       imputation = cpd_imputation_sweep(
-           tensor, list(range(1, rise_rank + 1)), l2_reg=0.1, n_iter_max=4000, tol=1e-12, **CPD_FIT_OPTIONS
-       )
-       imputation.to_parquet("results/cpd_imputation.parquet")
-
    The ``.h5ad`` must hold exactly the cells, genes, and pre-processing that the fit used. ``do_embedding=True`` stores the PaCMAP embedding drawn by the Component Explorer tab. The rank selection sweeps must be named in the config (``rise_rank_file``, ``cpd_rank_file``, and ``cpd_imputation_file``) to show them on the Rank Selection tab.
 
 2. Build the per-cell tables that the app reads. Do this once per fit. The app does not need the ``.h5ad`` afterward::
