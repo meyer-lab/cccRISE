@@ -241,7 +241,7 @@ class DatasetSpec:
 
 
 #: Per-sample cell cap of the registry's IBD cohort, whose results every IBD
-#: figure and the app read; the uncapped cohort is too large to fit whole.
+#: figure reads; the uncapped cohort is too large to fit whole.
 IBD_CELL_CAP = 2000
 
 DATASETS: dict[str, DatasetSpec] = {

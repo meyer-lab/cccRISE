@@ -375,7 +375,7 @@ def _group_mean_diff(
     return float(other.mean() - control.mean())
 
 
-def _resolve_factors_and_metadata(
+def resolve_factors_and_metadata(
     factors: str | Path | xr.Dataset | anndata.AnnData,
     adata: anndata.AnnData | None = None,
     condition_column: str | None = None,
@@ -470,7 +470,7 @@ def run_saved_factors_anova(
     pd.DataFrame
         One row per component, as returned by `anova_component_associations`.
     """
-    factors_adata, cond_col, grp_col = _resolve_factors_and_metadata(
+    factors_adata, cond_col, grp_col = resolve_factors_and_metadata(
         factors,
         adata=adata,
         condition_column=condition_column,
@@ -553,7 +553,7 @@ def run_multiple_factors_anova(
         One row per association and component, with ``Association`` and
         ``GroupColumn`` columns.
     """
-    factors_adata, cond_col, _ = _resolve_factors_and_metadata(
+    factors_adata, cond_col, _ = resolve_factors_and_metadata(
         factors,
         adata=adata,
         condition_column=condition_column,

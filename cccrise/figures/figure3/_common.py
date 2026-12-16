@@ -12,7 +12,7 @@ import pandas as pd
 from adjustText import adjust_text
 from matplotlib import pyplot as plt
 
-from ...anova import _resolve_factors_and_metadata, run_multiple_factors_anova
+from ...anova import resolve_factors_and_metadata, run_multiple_factors_anova
 from ...factors import load_factors_netcdf
 from ...runners.datasets import DATASETS
 from .. import common, style
@@ -119,7 +119,7 @@ ASSOCIATIONS: list[dict[str, Any]] = [
 @cache
 def factors_adata() -> anndata.AnnData:
     """The canonical fit attached to the ALAD source data's annotations."""
-    adata, _, _ = _resolve_factors_and_metadata(
+    adata, _, _ = resolve_factors_and_metadata(
         SPEC.factors_path(), adata=SPEC.load(), condition_column=SPEC.condition_column
     )
     return adata
@@ -179,7 +179,7 @@ def plot_ranked_loadings(
     point_size: float = style.POINT_SIZE_BACKGROUND,
 ) -> None:
     """One component's loadings against their rank (largest first): the
-    S-shaped curve with a steep head (the Shiny explorer's rank curve), the
+    S-shaped curve with a steep head, the
     `n_marked` largest marked."""
     order = np.argsort(-loadings)
     ranks = np.arange(1, len(order) + 1)

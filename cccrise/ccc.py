@@ -5,7 +5,6 @@ Tensor-cell2cell (Armingol et al., Nat Commun 2022;
 https://doi.org/10.1038/s41467-022-31369-2).
 """
 
-from collections.abc import Iterable
 from typing import cast
 
 import numpy as np
@@ -20,9 +19,7 @@ def combine_communication_score(
 ) -> np.ndarray:
     """Combine a ligand–receptor pair's elementwise product and sum into a score.
 
-    Shared by `compute_ccc_matrix` (a single LR pair) and
-    `build_interaction_tensor` (a batch of LR pairs). `raw_product` and
-    `raw_sum` must already have the same target shape.
+    `raw_product` and `raw_sum` must already have the same target shape.
 
     Parameters
     ----------
@@ -61,85 +58,6 @@ def combine_communication_score(
         product = np.clip(raw_product, 0.0, None)
         return product / (hill_k + product)
     raise ValueError(f"Not a valid communication_score: {communication_score!r}")
-
-
-def compute_ccc_matrix(
-    prot_a_exp: np.ndarray,
-    prot_b_exp: np.ndarray,
-    communication_score: str = "expression_product",
-    hill_k: float = 0.5,
-) -> np.ndarray:
-    """Compute the sender-by-receiver communication matrix for one LR pair.
-
-    Parameters
-    ----------
-    prot_a_exp : array-like
-        Ligand expression vector across senders.
-    prot_b_exp : array-like
-        Receptor expression vector across receivers.
-    communication_score : str, default='expression_product'
-        Scoring function. See `combine_communication_score`.
-    hill_k : float, default=0.5
-        Half-saturation constant for ``'expression_hill'``.
-
-    Returns
-    -------
-    np.ndarray
-        Sender-by-receiver matrix of communication scores.
-    """
-    raw_product = np.outer(prot_a_exp, prot_b_exp)
-    raw_sum = np.add.outer(prot_a_exp, prot_b_exp)
-    return combine_communication_score(
-        raw_product, raw_sum, communication_score=communication_score, hill_k=hill_k
-    )
-
-
-def filter_ppi_by_proteins(
-    ppi_data: pd.DataFrame,
-    proteins: Iterable[str],
-    complex_sep: str | None = None,
-    upper_letter_comparison: bool = True,
-    interaction_columns: tuple[str, str] = ("A", "B"),
-) -> pd.DataFrame:
-    """Filter an LR/PPI table to rows whose partners (and all complex subunits) are in `proteins`.
-
-    Parameters
-    ----------
-    ppi_data : pd.DataFrame
-        Interaction table containing `interaction_columns`.
-    proteins : Iterable[str]
-        Available gene/protein names.
-    complex_sep : str, optional
-        Separator between subunits of a multimeric complex (e.g., ``'&'``).
-        If None, partner strings are matched verbatim.
-    upper_letter_comparison : bool, default=True
-        Match names case-insensitively by upper-casing both `proteins` and
-        the partner columns.
-    interaction_columns : tuple[str, str], default=('A', 'B')
-        Names of the ligand and receptor columns in `ppi_data`.
-
-    Returns
-    -------
-    pd.DataFrame
-        Filtered copy of `ppi_data` with a reset integer index.
-    """
-    col_a, col_b = interaction_columns
-    prots = (
-        {str(p).upper() for p in proteins}
-        if upper_letter_comparison
-        else {str(p) for p in proteins}
-    )
-
-    def _partner_present(series: pd.Series) -> pd.Series:
-        names = series.astype(str)
-        if upper_letter_comparison:
-            names = names.str.upper()
-        if complex_sep is None:
-            return names.isin(prots)
-        return names.map(lambda s: all(sub in prots for sub in s.split(complex_sep)))
-
-    keep = _partner_present(ppi_data[col_a]) & _partner_present(ppi_data[col_b])
-    return ppi_data.loc[keep].reset_index(drop=True)
 
 
 def resolve_subunit_indices(

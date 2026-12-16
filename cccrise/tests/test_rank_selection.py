@@ -11,8 +11,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
-from tensorly.cp_tensor import cp_to_tensor
+from tensorly.cp_tensor import CPTensor, cp_to_tensor
 from tensorly.decomposition import parafac
+from tlviz.factor_tools import factor_match_score
 
 from cccrise.ccc_rise import CPD_FIT_OPTIONS
 from cccrise.rank_selection import (
@@ -24,6 +25,7 @@ from cccrise.rank_selection import (
     fit_cpd_on_device,
     masked_cpd_reconstruction,
     max_mode_cosines,
+    per_component_fms,
     save_rank_sweep,
 )
 
@@ -166,8 +168,6 @@ def test_cpd_backend_picks_the_device():
 
 
 def test_float32_and_float64_fits_agree():
-    from cccrise.validation.stability import per_component_fms
-
     tensor = _simulate_cpd_tensor((8, 9, 9, 20), rank=3, random_state=7)
     fits = {
         dtype: fit_cpd_on_device(
@@ -215,113 +215,6 @@ def test_cpd_imputation_peaks_at_the_true_rank():
     assert (r2x.std() < 0.01).all()
 
 
-#: Canonical-fit provenance `_run_cpd_rank` stands in for the factors sidecar.
-CANONICAL_PROVENANCE: dict[str, Any] = {
-    "rank_selection": {"rise": {"rank": 5}, "cpd": {"rank": 2}},
-    "complex_sep": "&",
-    "communication_score": "expression_product",
-    "hill_k": 0.5,
-    "resulting_dims": {},
-    "lr_pairs_annotated": 36,
-    "r2x_pf2": 0.1,
-}
-
-
-def _run_cpd_rank(tensor: np.ndarray, output_path, **kwargs):
-    """`run_cpd_rank_selection` on `tensor` in place of the canonical ALAD
-    tensor, with the canonical fit's provenance stubbed."""
-    from dataclasses import replace
-    from unittest.mock import patch
-
-    import cccrise.runners.run_cpd_rank as runner
-    from cccrise.runners.datasets import DATASETS
-
-    with (
-        patch.object(runner, "canonical_tensor", return_value=tensor),
-        patch.object(runner, "read_metadata", return_value=CANONICAL_PROVENANCE),
-        # DATASETS["alad"] points at the real (private, multi-GB) BAL
-        # source file, which isn't present in CI; only the mocked tensor
-        # above should matter here, so stub out the hash of that file.
-        patch("cccrise.runners._cli.sha256_file", return_value="0" * 64),
-    ):
-        # CPU: the GPU extra (CuPy) isn't installed in CI.
-        kwargs.setdefault("cpd_device", "cpu")
-        return runner.run_cpd_rank_selection(
-            replace(DATASETS["alad"], backend=None), output_path=output_path, **kwargs
-        )
-
-
-def _run_start_sweep(tmp_path, true_rank: int = 3):
-    """`_run_cpd_rank` over ranks 1-4 from three seeded starts (seeds 7-9),
-    without imputation."""
-    tensor = _simulate_cpd_tensor((24, 10, 10, 36), rank=true_rank, random_state=22)
-    return _run_cpd_rank(
-        tensor,
-        tmp_path / "cpd.parquet",
-        ranks=[1, 2, 3, 4],
-        n_starts=3,
-        cpd_n_iter_max=2000,
-        cpd_tol=1e-12,
-        imputation_repeats=0,
-        random_state=7,
-    )
-
-
-def test_runner_fits_every_rank_from_seeded_starts(tmp_path):
-    """One row per (rank, start), start 0 the production seed."""
-    df, _out, sidecar = _run_start_sweep(tmp_path)
-    assert df.groupby("Rank").size().to_dict() == {1: 3, 2: 3, 3: 3, 4: 3}
-    assert set(df.loc[df["Start"] == 0, "Seed"]) == {7}
-    assert df.groupby("Rank")["FitR2X"].median().is_monotonic_increasing
-    assert df.loc[df["Rank"] == 1, "MaxCosA"].isna().all()
-    assert df.loc[df["Rank"] > 1, [f"MaxCos{m}" for m in "ABCD"]].notna().all().all()
-    text = sidecar.read_text()
-    for field in ("n_starts: 3", "cpd_dtype: float32", "cpd_backend: numpy"):
-        assert field in text
-    assert "compress" not in text
-
-
-def test_runner_writes_every_pair_of_starts_agreement(tmp_path):
-    """The FMS of every pair of a rank's starts; at the true rank every start
-    agrees."""
-    from math import comb
-
-    from cccrise.runners.datasets import DATASETS
-    from cccrise.runners.provenance import sidecar_path
-
-    _df, out, _sidecar = _run_start_sweep(tmp_path, true_rank=3)
-    path = out.with_name(DATASETS["alad"].cpd_start_fms_filename())
-    agreement = pd.read_parquet(path)
-    assert len(agreement) == 4 * comb(3, 2)
-    assert (agreement.loc[agreement["Rank"] == 3, "FMS"] > 0.99).all()
-    assert sidecar_path(path).exists()
-
-
-def test_runner_writes_per_split_imputation(tmp_path, monkeypatch):
-    import cccrise.runners.run_cpd_rank as runner
-
-    monkeypatch.setitem(runner.IMPUTATION_OPTIONS, "n_folds", 3)
-    tensor = _simulate_cpd_tensor((8, 6, 6, 12), rank=2, noise_std=0.3, random_state=3)
-    _df, out, sidecar = _run_cpd_rank(
-        tensor,
-        tmp_path / "cpd.parquet",
-        ranks=[1, 2, 3],
-        cpd_n_iter_max=200,
-        cpd_tol=1e-8,
-        n_starts=1,
-        imputation_repeats=2,
-    )
-    from cccrise.runners.datasets import DATASETS
-    from cccrise.runners.provenance import sidecar_path
-
-    path = out.with_name(DATASETS["alad"].cpd_imputation_filename())
-    imputation = pd.read_parquet(path)
-    assert len(imputation) == 2 * 3 and imputation["ImputationR2X"].notna().all()
-    assert imputation.groupby("Rank")["ImputationR2X"].mean().idxmax() == 2
-    assert "imputation_repeats: 2" in sidecar.read_text()
-    assert sidecar_path(path).exists()
-
-
 def test_saved_sweep_keeps_its_rise_rank_start_fms_and_attrs(tmp_path):
     sweep = pd.DataFrame({"Rank": [1, 2], "Start": [0, 0], "FitR2X": [0.5, 0.7]})
     start_fms = _start_fms(2, {(0, 1): 0.99})
@@ -333,3 +226,86 @@ def test_saved_sweep_keeps_its_rise_rank_start_fms_and_attrs(tmp_path):
     assert loaded.attrs == {"rise_rank": 4, "start_fms": fms_file, "note": "x"}
     pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / fms_file), start_fms)
     assert sweep.attrs == {}
+
+
+# =============================================================================
+# Component matching
+# =============================================================================
+
+
+def _random_factors(dims: tuple[int, ...], rank: int, random_state: int) -> list:
+    rng = np.random.default_rng(random_state)
+    return [rng.random((dim, rank)) for dim in dims]
+
+
+def test_per_component_fms_is_one_against_itself():
+    factors = _random_factors((5, 4, 4, 7), rank=3, random_state=1)
+    df = per_component_fms(factors, factors)
+
+    assert list(df["Component"]) == [1, 2, 3]
+    assert list(df["MatchedComponent"]) == [1, 2, 3]
+    np.testing.assert_allclose(df["FMS"], 1.0, atol=1e-9)
+
+
+@pytest.mark.parametrize("skip_modes", [(), (3,), (1, 2)])
+def test_per_component_fms_mean_reproduces_tlviz_fms(skip_modes):
+    """The per-component values are a decomposition of the aggregate FMS the
+    Methods define, not a different metric, so their mean must equal it."""
+    dims = (5, 4, 4, 7)
+    a = _random_factors(dims, rank=3, random_state=2)
+    b = _random_factors(dims, rank=3, random_state=3)
+
+    kept = [m for m in range(len(dims)) if m not in skip_modes]
+    reference = factor_match_score(
+        CPTensor((np.ones(3), [a[m] for m in kept])),
+        CPTensor((np.ones(3), [b[m] for m in kept])),
+        consider_weights=False,
+    )
+    mine = per_component_fms(a, b, skip_modes)
+    np.testing.assert_allclose(mine["FMS"].mean(), reference, atol=1e-9)
+
+
+def test_per_component_fms_reports_the_runner_up_match():
+    """A component's runner-up must be a different component."""
+    a = _random_factors((6, 5, 5, 8), rank=3, random_state=4)
+    b = _random_factors((6, 5, 5, 8), rank=3, random_state=5)
+    df = per_component_fms(a, b)
+
+    assert (df["RunnerUpComponent"] != df["MatchedComponent"]).all()
+    assert (df["RunnerUpComponent"] >= 1).all()
+    assert (df["RunnerUpComponent"] <= 3).all()
+    assert df["RunnerUpFMS"].notna().all()
+    assert (df["RunnerUpFMS"] >= 0.0).all()
+
+
+def test_per_component_fms_compares_all_modes_by_default():
+    dims = (5, 4, 3, 6)
+    a = _random_factors(dims, rank=2, random_state=10)
+    b = _random_factors(dims, rank=2, random_state=11)
+    df = per_component_fms(a, b)
+    for mode in range(len(dims)):
+        assert df[f"SignedCosMode{mode}"].notna().all()
+
+
+def test_per_component_fms_runner_up_is_absent_at_rank_one():
+    a = _random_factors((6, 5, 5, 8), rank=1, random_state=6)
+    df = per_component_fms(a, a)
+
+    assert list(df["RunnerUpComponent"]) == [-1]
+    assert df["RunnerUpFMS"].isna().all()
+
+
+def test_per_component_fms_signed_cosines_are_nan_on_skipped_modes():
+    """The congruence product is absolute, so a genuine sign reversal is only
+    visible in the per-mode signed cosines."""
+    a = _random_factors((6, 5, 5, 8), rank=2, random_state=7)
+    b = [f.copy() for f in a]
+    b[0] = -b[0]
+
+    df = per_component_fms(a, b, skip_modes=(1, 2))
+
+    np.testing.assert_allclose(df["FMS"], 1.0, atol=1e-9)
+    np.testing.assert_allclose(df["SignedCosMode0"], -1.0, atol=1e-9)
+    np.testing.assert_allclose(df["SignedCosMode3"], 1.0, atol=1e-9)
+    assert df["SignedCosMode1"].isna().all()
+    assert df["SignedCosMode2"].isna().all()

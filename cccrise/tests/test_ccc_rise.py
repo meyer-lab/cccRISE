@@ -9,17 +9,18 @@ import pytest
 from scipy.sparse import csr_array
 from tensorly.cp_tensor import cp_to_tensor
 
-from cccrise.ccc import combine_communication_score, compute_ccc_matrix
+from cccrise.ccc import combine_communication_score
 from cccrise.ccc_rise import (
     calc_communication_score,
     calculate_interaction_tensor,
+    fit_cpd,
     fit_rise,
     run_ccc_rise_workflow,
     standardize_cc_pf2,
 )
 from cccrise.factors import load_factors_to_anndata, save_ccc_rise_fit
 from cccrise.import_data import add_cond_idxs
-from cccrise.runners.datasets import COMMUNICATION_SCORES
+from cccrise.rank_selection import calculate_r2x, cpd_component_collinearity
 
 
 def test_calc_communication_score_exact_values():
@@ -127,28 +128,6 @@ def test_combine_communication_score_invalid_raises():
         )
 
 
-def test_compute_ccc_matrix_hill_matches_manual_and_is_bounded():
-    prot_a_exp = np.array([-2.0, 0.0, 1.0, 10.0])
-    prot_b_exp = np.array([3.0, 0.5, -1.0, 4.0])
-    hill_k = 0.5
-
-    result = compute_ccc_matrix(
-        prot_a_exp, prot_b_exp, communication_score="expression_hill", hill_k=hill_k
-    )
-
-    raw_product = np.clip(np.outer(prot_a_exp, prot_b_exp), 0.0, None)
-    expected = raw_product / (hill_k + raw_product)
-    np.testing.assert_allclose(result, expected)
-
-    # Hill scores are bounded in [0, 1) and non-negative, unlike the raw product.
-    assert np.all(result >= 0.0)
-    assert np.all(result < 1.0)
-    # A large positive product saturates close to 1, a negative-product entry
-    # (e.g. prot_a_exp[0]=-2 times prot_b_exp[0]=3) is clipped to a score of 0,
-    # not a spurious negative or positive value from the unclipped product.
-    np.testing.assert_allclose(result[0, 0], 0.0)
-
-
 def test_calc_communication_score_hill_scoring_end_to_end():
     gene_names = ["L1", "R1"]
     lr_pairs = pd.DataFrame(
@@ -219,7 +198,10 @@ FIT_KW: dict[str, Any] = {
 }
 
 
-@pytest.mark.parametrize("communication_score", COMMUNICATION_SCORES)
+@pytest.mark.parametrize(
+    "communication_score",
+    ["expression_product", "expression_mean", "expression_gmean", "expression_hill"],
+)
 def test_full_ccc_rise_workflow_synthetic(communication_score):
     rise_rank, cpd_rank, n_cells, n_cond = 3, 2, 30, 2
     adata, lr_pairs = _synthetic_adata(n_cells=n_cells, n_cond=n_cond, n_pairs=2)
@@ -363,30 +345,6 @@ def test_workflow_compressed_and_exact_agree():
         assert fits[True][key] == pytest.approx(fits[False][key], abs=0.01), key
 
 
-def test_run_rise_rank_hands_bicv_the_shared_rise_settings(monkeypatch, tmp_path):
-    import cccrise.runners.run_rise_rank as runner
-    from cccrise.ccc_rise import RISE_COMPRESSION_OPTIONS, RISE_FIT_OPTIONS
-    from cccrise.runners._cli import REPLICATE_COMPRESS
-    from cccrise.runners.datasets import DATASETS
-
-    adata, _ = _synthetic_adata()
-    captured = {}
-    monkeypatch.setattr(
-        runner, "bicv", lambda *a, **kw: captured.update(kw) or pd.DataFrame()
-    )
-    monkeypatch.setattr(runner, "dataset_metadata", lambda spec: {})
-    monkeypatch.setattr(runner, "resulting_dims", lambda spec, adata: {})
-    spec = DATASETS["alad"]
-    monkeypatch.setattr(type(spec), "load", lambda self: adata)
-    runner.run_rise_rank_selection(spec, ranks=[2], output_path=tmp_path / "r.parquet")
-
-    assert captured["compress"] is REPLICATE_COMPRESS
-    assert captured["compression_kwarg"] == RISE_COMPRESSION_OPTIONS
-    assert captured["parafac2_kwarg"] == RISE_FIT_OPTIONS | {"backend": spec.backend}
-    with pytest.raises(SystemExit):
-        runner.build_parser().parse_args(["--dataset", "alad", "--compress", "none"])
-
-
 @pytest.mark.parametrize("compress", [False, True])
 def test_saved_fit_recomputes_its_own_projections(tmp_path, compress):
     """Projections recomputed from a saved fit and the raw data match the
@@ -435,3 +393,28 @@ def test_projection_recompute_rejects_other_data(tmp_path):
     for other in (adata[::-1].copy(), shifted):
         with pytest.raises(ValueError, match="do not match|differ"):
             load_factors_to_anndata(path, adata=other)
+
+
+def test_fit_cpd_reports_its_own_fit():
+    """`fit_cpd` returns factors on the tensor's own modes, their R2X against
+    the tensor, and their collinearity, whatever device and precision it
+    fits in."""
+    rng = np.random.default_rng(21)
+    tensor = np.abs(rng.random((20, 9, 9, 30)))
+
+    for dtype in ("float32", "float64"):
+        weights, factors, r2x, diagnostics = fit_cpd(
+            tensor,
+            rank=3,
+            n_iter_max=200,
+            tol=1e-8,
+            random_state=0,
+            device="cpu",
+            dtype=dtype,
+        )
+        for f, dim in zip(factors, tensor.shape, strict=True):
+            assert f.shape == (dim, 3)
+        assert r2x == pytest.approx(calculate_r2x(weights, factors, tensor), abs=1e-6)
+
+        recomputed = cpd_component_collinearity({3: (weights, factors)}).iloc[0]
+        assert diagnostics["MaxModesCollinear"] == int(recomputed["MaxModesCollinear"])

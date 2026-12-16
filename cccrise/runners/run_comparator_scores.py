@@ -62,7 +62,7 @@ import pandas as pd
 import xarray as xr
 from scipy.stats import spearmanr
 
-from ..anova import _resolve_factors_and_metadata, run_multiple_factors_anova
+from ..anova import resolve_factors_and_metadata, run_multiple_factors_anova
 from ..comparators import scores
 from ..comparators.scores import Components
 from ..comparators.tensors import (
@@ -342,7 +342,7 @@ def lr_loading_rows(components: list[Components]) -> pd.DataFrame:
 def association_rows(spec: DatasetSpec, fits, comparators) -> pd.DataFrame:
     """Every component's outcome associations, cccRISE's (its own fit, as
     Figure 3) and each comparator's (module docstring)."""
-    reference, _, _ = _resolve_factors_and_metadata(
+    reference, _, _ = resolve_factors_and_metadata(
         spec.factors_path(), adata=spec.load(), condition_column=spec.condition_column
     )
     frames = [condition_associations(reference, spec).assign(Method="cccRISE")]

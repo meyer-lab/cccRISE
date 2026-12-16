@@ -142,7 +142,7 @@ def run_pipeline(
         Device and precision of the CPD fit; see `ccc_rise.fit_cpd`.
     do_embedding : bool, default=True
         Fit a PaCMAP embedding of the per-cell projections and store it with
-        them, for the Shiny explorer's cell projection views.
+        them.
 
     Returns
     -------

@@ -5,9 +5,11 @@ import tempfile
 import anndata
 import numpy as np
 import pandas as pd
+import xarray as xr
 
 from cccrise.ccc_rise import calculate_interaction_tensor
 from cccrise.factors import (
+    LEGACY_NAMES,
     add_fit_fingerprint,
     factors_to_xarray,
     load_factors_netcdf,
@@ -186,11 +188,17 @@ def test_import_ligand_receptor_pairs():
     assert "interaction_symbol" in df.columns
 
 
-def test_load_factors_renames_legacy_cp_names():
-    from cccrise.factors import LEGACY_NAMES
-    from cccrise.runners.datasets import DATASETS
+def test_load_factors_renames_legacy_cp_names(tmp_path):
+    legacy = xr.Dataset(
+        {"cp_A": (("condition", "cp_component"), np.ones((3, 2)))},
+        coords={"cp_component": [1, 2]},
+        attrs={"cp_rank": 2, "r2x_cp": 0.5},
+    )
+    path = tmp_path / "legacy.nc"
+    legacy.to_netcdf(path, engine="h5netcdf")
 
-    ds = load_factors_netcdf(DATASETS["alad"].factors_path())
+    ds = load_factors_netcdf(path)
     assert not set(LEGACY_NAMES) & (set(ds.variables) | set(ds.attrs))
     assert ds["cpd_A"].dims == ("condition", "cpd_component")
     assert ds.attrs["cpd_rank"] == ds.sizes["cpd_component"]
+    assert ds.attrs["r2x_cpd"] == 0.5

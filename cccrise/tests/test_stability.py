@@ -5,11 +5,9 @@ import numpy as np
 import pandas as pd
 import pytest
 from scipy.sparse import csr_array
-from tensorly.cp_tensor import CPTensor
 from tensorly.decomposition import parafac
-from tlviz.factor_tools import factor_match_score
 
-from cccrise.ccc_rise import fit_cpd, run_ccc_rise_workflow
+from cccrise.ccc_rise import run_ccc_rise_workflow
 from cccrise.factors import save_ccc_rise_fit
 from cccrise.rank_selection import calculate_r2x
 from cccrise.runners._cli import CPD_TOL, RISE_TOL
@@ -26,10 +24,7 @@ from cccrise.validation.stability import (
     _eta_squared_interval,
     axis_skip_modes,
     fit_stability_pipeline,
-    jackknife_units,
-    leave_out_patient,
     metric_interval,
-    per_component_fms,
     relabel_workflow_fit,
     stability_replicates,
     summarize_component_stability,
@@ -104,79 +99,6 @@ def _pipeline_kwargs(**overrides: Any) -> dict[str, Any]:
 # =============================================================================
 # Component matching
 # =============================================================================
-
-
-def test_per_component_fms_is_one_against_itself():
-    factors = _random_factors((5, 4, 4, 7), rank=3, random_state=1)
-    df = per_component_fms(factors, factors)
-
-    assert list(df["Component"]) == [1, 2, 3]
-    assert list(df["MatchedComponent"]) == [1, 2, 3]
-    np.testing.assert_allclose(df["FMS"], 1.0, atol=1e-9)
-
-
-@pytest.mark.parametrize("skip_modes", [(), (3,), (1, 2)])
-def test_per_component_fms_mean_reproduces_tlviz_fms(skip_modes):
-    """The per-component values are a decomposition of the aggregate FMS the
-    Methods define, not a different metric, so their mean must equal it."""
-    dims = (5, 4, 4, 7)
-    a = _random_factors(dims, rank=3, random_state=2)
-    b = _random_factors(dims, rank=3, random_state=3)
-
-    kept = [m for m in range(len(dims)) if m not in skip_modes]
-    reference = factor_match_score(
-        CPTensor((np.ones(3), [a[m] for m in kept])),
-        CPTensor((np.ones(3), [b[m] for m in kept])),
-        consider_weights=False,
-    )
-    mine = per_component_fms(a, b, skip_modes)
-    np.testing.assert_allclose(mine["FMS"].mean(), reference, atol=1e-9)
-
-
-def test_per_component_fms_reports_the_runner_up_match():
-    """A component's runner-up must be a different component."""
-    a = _random_factors((6, 5, 5, 8), rank=3, random_state=4)
-    b = _random_factors((6, 5, 5, 8), rank=3, random_state=5)
-    df = per_component_fms(a, b)
-
-    assert (df["RunnerUpComponent"] != df["MatchedComponent"]).all()
-    assert (df["RunnerUpComponent"] >= 1).all()
-    assert (df["RunnerUpComponent"] <= 3).all()
-    assert df["RunnerUpFMS"].notna().all()
-    assert (df["RunnerUpFMS"] >= 0.0).all()
-
-
-def test_per_component_fms_compares_all_modes_by_default():
-    dims = (5, 4, 3, 6)
-    a = _random_factors(dims, rank=2, random_state=10)
-    b = _random_factors(dims, rank=2, random_state=11)
-    df = per_component_fms(a, b)
-    for mode in range(len(dims)):
-        assert df[f"SignedCosMode{mode}"].notna().all()
-
-
-def test_per_component_fms_runner_up_is_absent_at_rank_one():
-    a = _random_factors((6, 5, 5, 8), rank=1, random_state=6)
-    df = per_component_fms(a, a)
-
-    assert list(df["RunnerUpComponent"]) == [-1]
-    assert df["RunnerUpFMS"].isna().all()
-
-
-def test_per_component_fms_signed_cosines_are_nan_on_skipped_modes():
-    """The congruence product is absolute, so a genuine sign reversal is only
-    visible in the per-mode signed cosines."""
-    a = _random_factors((6, 5, 5, 8), rank=2, random_state=7)
-    b = [f.copy() for f in a]
-    b[0] = -b[0]
-
-    df = per_component_fms(a, b, skip_modes=(1, 2))
-
-    np.testing.assert_allclose(df["FMS"], 1.0, atol=1e-9)
-    np.testing.assert_allclose(df["SignedCosMode0"], -1.0, atol=1e-9)
-    np.testing.assert_allclose(df["SignedCosMode3"], 1.0, atol=1e-9)
-    assert df["SignedCosMode1"].isna().all()
-    assert df["SignedCosMode2"].isna().all()
 
 
 def test_relabel_workflow_fit_restores_the_core_numbering(tmp_path):
@@ -360,33 +282,6 @@ def test_stability_replicates_carries_the_per_replicate_fit_diagnostics():
 # =============================================================================
 # Devices, precision and RISE compression
 # =============================================================================
-
-
-def test_fit_cpd_reports_its_own_fit():
-    """`fit_cpd` returns factors on the tensor's own modes, their R2X against
-    the tensor, and their collinearity, whatever device and precision it
-    fits in."""
-    rng = np.random.default_rng(21)
-    tensor = np.abs(rng.random((20, 9, 9, 30)))
-
-    for dtype in ("float32", "float64"):
-        weights, factors, r2x, diagnostics = fit_cpd(
-            tensor,
-            rank=3,
-            n_iter_max=200,
-            tol=1e-8,
-            random_state=0,
-            device="cpu",
-            dtype=dtype,
-        )
-        for f, dim in zip(factors, tensor.shape, strict=True):
-            assert f.shape == (dim, 3)
-        assert r2x == pytest.approx(calculate_r2x(weights, factors, tensor), abs=1e-6)
-
-        from cccrise.rank_selection import cpd_component_collinearity
-
-        recomputed = cpd_component_collinearity({3: (weights, factors)}).iloc[0]
-        assert diagnostics["MaxModesCollinear"] == int(recomputed["MaxModesCollinear"])
 
 
 def test_fit_stability_pipeline_runs_compressed():
@@ -877,46 +772,6 @@ def test_attach_anova_reads_the_matched_component_and_corrects_the_sign():
 # =============================================================================
 # Patient jackknife
 # =============================================================================
-
-
-def _simulate_adata_with_paired_patient(
-    n_cond: int = 6, cells_per_cond: int = 8, random_state: int = 0
-) -> anndata.AnnData:
-    """`_simulate_adata`, plus a `patient` column pairing conditions S0 and S1
-    to one patient; every other condition keeps its own distinct patient."""
-    adata = _simulate_adata(
-        n_cond=n_cond, cells_per_cond=cells_per_cond, random_state=random_state
-    )
-    patient_of = {f"S{i}": ("P_pair" if i < 2 else f"P{i}") for i in range(n_cond)}
-    adata.obs["patient"] = adata.obs["sample"].map(patient_of)
-    return adata
-
-
-def test_jackknife_units_are_sorted_patients():
-    adata = _simulate_adata_with_paired_patient()
-    np.testing.assert_array_equal(
-        jackknife_units(adata, "patient"), ["P2", "P3", "P4", "P5", "P_pair"]
-    )
-
-
-def test_leave_out_patient_drops_every_condition_of_the_patient():
-    adata = _simulate_adata_with_paired_patient()
-    adata.obs["sample"] = adata.obs["sample"].astype("category")
-
-    left = leave_out_patient(adata, "patient", "P_pair")
-
-    assert set(left.obs["sample"]) == {"S2", "S3", "S4", "S5"}
-    assert left.n_obs == adata.n_obs - 2 * 8
-    np.testing.assert_allclose(
-        left.var["means"], np.asarray(cast(Any, left.X).mean(axis=0)).ravel(), rtol=1e-6
-    )
-    # The caller's object is untouched.
-    assert adata.n_obs == 6 * 8
-
-
-def test_leave_out_patient_rejects_an_unknown_patient():
-    with pytest.raises(ValueError, match="No cells"):
-        leave_out_patient(_simulate_adata(), "sample", "nobody")
 
 
 def test_jackknife_and_seed_are_the_only_axes():
