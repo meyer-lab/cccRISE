@@ -41,8 +41,7 @@ from cccrise.import_data import (
     prepare_dataset,
 )
 from cccrise.rank_selection import distinct_minima, per_component_fms, start_sweep
-from cccrise.runners.cohorts import import_alad
-from cccrise.validation.stability import (
+from cccrise.resampling import (
     jackknife_units,
     leave_out_patient,
     replicate_seed,
@@ -148,17 +147,9 @@ def stability_fms(X, fit, rise_rank, cpd_rank, lr_pairs) -> pd.DataFrame:
 
 
 def load_data(subset: bool) -> anndata.AnnData:
-    """Load and prepare the tutorial data.
-
-    The subset's raw counts go through `prepare_dataset`, and the full cohort
-    goes through `import_alad`.
-    """
-    if subset:
-        X = anndata.read_h5ad(SUBSET_PATH)
-        return prepare_dataset(
-            X, CONDITION_COLUMN, gene_threshold=0.001, normalize=True
-        )
-    return import_alad(FULL_DATA_PATH)
+    """Load and prepare the tutorial data."""
+    X = anndata.read_h5ad(SUBSET_PATH if subset else FULL_DATA_PATH)
+    return prepare_dataset(X, CONDITION_COLUMN, gene_threshold=0.001, normalize=True)
 
 
 def main() -> None:

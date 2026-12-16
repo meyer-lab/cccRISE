@@ -157,7 +157,7 @@ def reference_line(
 def plot_rise_rank(sweep: pd.DataFrame, ax: plt.Axes, rank: int | None = None):
     """Plot R²X against RISE rank from a bi-cross-validation (BiCV) sweep.
 
-    `sweep` is the table from `bicv` or `cccrise-riserank`. The panel shows
+    `sweep` is the table from `bicv`. The panel shows
     three lines: the R²X of the fit to all data, and the BiCV R²X of the
     training block and of the held-out block. The BiCV lines show the
     mean +/- SD over repeats. Held-out R²X peaks or plateaus near the rank
