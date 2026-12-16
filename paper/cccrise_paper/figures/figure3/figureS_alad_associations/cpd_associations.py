@@ -3,8 +3,8 @@ condition loadings against each ALAD outcome association, Benjamini-Hochberg
 corrected across all associations and components."""
 
 import pandas as pd
+from cccrise.utils import correct_conditions
 
-from ....utils import correct_conditions
 from ... import common
 from .. import _common as S
 from ._common import save_association_data, short_names

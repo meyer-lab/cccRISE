@@ -13,7 +13,7 @@ Writes to OUT:
 - ``lr.csv``: the fit's LR pairs in its order, one per ``ligand=receptor``
   (Scriabin's pair label; a second pair naming the same genes is dropped).
 
-Usage: uv run python -m cccrise.comparators.scriabin.export_inputs OUT --dataset alad
+Usage: uv run python -m cccrise_paper.comparators.scriabin.export_inputs OUT --dataset alad
 """
 
 import argparse
@@ -22,10 +22,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import scipy.io
+from cccrise.factors import load_factors_netcdf
+from cccrise.import_data import import_ligand_receptor_pairs
 from scipy.sparse import csc_matrix, hstack
 
-from ...factors import load_factors_netcdf
-from ...import_data import import_ligand_receptor_pairs
 from ...runners.datasets import DATASETS
 from ..niches_programs import COMPLEX_SEP
 

@@ -491,7 +491,7 @@ def _permutation_tests(
     """Per component, `observed` against its `null` (indexed by (component,
     replicate)): one-sided permutation p, (1 + #null >= observed) / (1 + n),
     adjusted across components (`anova.adjust_pvalues`)."""
-    from ..anova import adjust_pvalues
+    from cccrise.anova import adjust_pvalues
 
     n_null = null.groupby(level=0).size()
     out = pd.DataFrame(

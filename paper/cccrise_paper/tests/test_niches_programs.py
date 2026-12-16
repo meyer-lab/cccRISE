@@ -1,11 +1,11 @@
-"""Unit tests for cccrise.comparators.niches_programs."""
+"""Unit tests for cccrise_paper.comparators.niches_programs."""
 
 import numpy as np
 import pandas as pd
 import pytest
 from scipy.sparse import csr_matrix
 
-from cccrise.comparators.niches_programs import (
+from cccrise_paper.comparators.niches_programs import (
     SIDES,
     TAUS,
     Cohort,

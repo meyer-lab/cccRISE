@@ -31,9 +31,9 @@ from multiprocessing import get_context
 import numpy as np
 import pandas as pd
 import xarray as xr
+from cccrise.factors import load_factors_to_anndata
 
 from ..comparators import scores
-from ..factors import load_factors_to_anndata
 from ..validation import nichenet
 from ._cli import (
     add_dataset_argument,

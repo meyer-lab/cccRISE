@@ -3,8 +3,8 @@ heavily weighted pairs named."""
 
 import numpy as np
 import pandas as pd
+from cccrise.factors import load_factors_netcdf
 
-from ...factors import load_factors_netcdf
 from .. import common, style
 from ._common import COMPONENT, SPEC, label_ranked_head, plot_ranked_loadings
 from .coordinated_changes import N_TOP

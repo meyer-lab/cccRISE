@@ -71,20 +71,19 @@ import anndata
 import numpy as np
 import pandas as pd
 import xarray as xr
-from scipy.optimize import linear_sum_assignment
-from scipy.stats import norm
-
-from ..anova import anova_component_associations, prepare_anova_inputs
-from ..ccc_rise import (
+from cccrise.anova import anova_component_associations, prepare_anova_inputs
+from cccrise.ccc_rise import (
     CPD_DTYPE,
     add_cell_embeddings,
     run_ccc_rise_workflow,
     save_ccc_rise_results,
 )
-from ..factors import load_factors_netcdf
-from ..rank_selection import per_component_fms
-from ..resampling import jackknife_units, leave_out_patient, replicate_seed
-from ..utils import clean_memory
+from cccrise.factors import load_factors_netcdf
+from cccrise.rank_selection import per_component_fms
+from cccrise.resampling import jackknife_units, leave_out_patient, replicate_seed
+from cccrise.utils import clean_memory
+from scipy.optimize import linear_sum_assignment
+from scipy.stats import norm
 
 Factors = list[np.ndarray]
 

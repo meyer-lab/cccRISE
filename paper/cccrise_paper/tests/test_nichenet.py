@@ -1,4 +1,4 @@
-"""Unit tests for cccrise.validation.nichenet (no network access)."""
+"""Unit tests for cccrise_paper.validation.nichenet (no network access)."""
 
 import anndata
 import numpy as np
@@ -6,8 +6,8 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from cccrise.validation import nichenet
-from cccrise.validation.nichenet import (
+from cccrise_paper.validation import nichenet
+from cccrise_paper.validation.nichenet import (
     _receiver_population,
     component_ligand_scores,
     expressed_genes,

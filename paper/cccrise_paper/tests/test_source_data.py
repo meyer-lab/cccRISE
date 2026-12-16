@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cccrise.figures import common
-from cccrise.figures import source_data as packager
+from cccrise_paper.figures import common
+from cccrise_paper.figures import source_data as packager
 
 
 def _panel(name: str, plot, **attrs) -> SimpleNamespace:

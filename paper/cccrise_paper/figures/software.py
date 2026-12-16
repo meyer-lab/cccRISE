@@ -8,7 +8,7 @@ reading/writing files), each with its PyPI page and the version
 `output/source_data/software_versions.csv`, and as an HTML table (with *et
 al.* italicized, which CSV can't hold) to copy into the manuscript's table:
 
-    uv run python -m cccrise.figures.software
+    uv run python -m cccrise_paper.figures.software
 """
 
 import html

@@ -6,8 +6,8 @@ from functools import cache
 import numpy as np
 import pandas as pd
 import xarray as xr
+from cccrise.factors import load_factors_netcdf
 
-from ....factors import load_factors_netcdf
 from ....runners.datasets import DATASETS
 
 DATASET = "alad"

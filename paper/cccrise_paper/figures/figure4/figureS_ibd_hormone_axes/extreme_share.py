@@ -10,9 +10,9 @@ the source data; pairwise Wilcoxon rank-sum q, via SciPy `mannwhitneyu`, in the
 source data): inflammation removes villus-like cells, not crypt-like ones."""
 
 import pandas as pd
+from cccrise.anova import adjust_pvalues
 from scipy.stats import mannwhitneyu
 
-from ....anova import adjust_pvalues
 from ... import common
 from .. import _common as S
 

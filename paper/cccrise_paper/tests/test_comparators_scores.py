@@ -1,12 +1,12 @@
-"""Unit tests for cccrise.comparators.scores."""
+"""Unit tests for cccrise_paper.comparators.scores."""
 
 import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
 
-from cccrise.comparators import scores
-from cccrise.comparators.tensors import PooledTensor
+from cccrise_paper.comparators import scores
+from cccrise_paper.comparators.tensors import PooledTensor
 
 
 def _frame(values, index=None):

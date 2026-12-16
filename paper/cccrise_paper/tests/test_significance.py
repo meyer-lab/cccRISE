@@ -1,5 +1,5 @@
 """
-Unit tests for cccrise.validation.significance and cccrise.runners.run_significance.
+Unit tests for cccrise_paper.validation.significance and cccrise_paper.runners.run_significance.
 """
 
 from pathlib import Path
@@ -9,13 +9,17 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
-
 from cccrise.ccc_rise import fit_rise
 from cccrise.factors import save_ccc_rise_fit
 from cccrise.import_data import add_cond_idxs
-from cccrise.runners.datasets import DatasetSpec
-from cccrise.runners.run_significance import build_parser, output_paths, write_entries
-from cccrise.validation.significance import (
+
+from cccrise_paper.runners.datasets import DatasetSpec
+from cccrise_paper.runners.run_significance import (
+    build_parser,
+    output_paths,
+    write_entries,
+)
+from cccrise_paper.validation.significance import (
     compute_communication_significance,
     fit_significance_pipeline,
     patient_block_permutations,
@@ -170,7 +174,7 @@ def test_runner_cli_parser_and_paths():
             "--dataset",
             "alad",
             "--reference-source",
-            "cccrise/data/factors/bal_alad_factors.nc",
+            "cccrise_paper/data/factors/bal_alad_factors.nc",
             "--n-perms",
             "500",
             "--communication-score",
@@ -178,7 +182,7 @@ def test_runner_cli_parser_and_paths():
         ]
     )
     assert args.dataset == "alad"
-    assert args.reference_source == "cccrise/data/factors/bal_alad_factors.nc"
+    assert args.reference_source == "cccrise_paper/data/factors/bal_alad_factors.nc"
     assert args.n_perms == 500
 
     dummy_spec = DatasetSpec(

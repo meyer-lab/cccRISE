@@ -1,6 +1,6 @@
 import yaml
 
-from cccrise.runners import provenance
+from cccrise_paper.runners import provenance
 
 
 def test_record_output_shares_common_fields_and_replaces_its_own_record(tmp_path):

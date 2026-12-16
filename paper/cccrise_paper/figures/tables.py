@@ -2,7 +2,7 @@
 to `OUTPUT_DIR/tables/<name>.xlsx` (`manuscript/figures/tables/`), as MSB
 asks for tables, and numbered by its `appendix_tables` position in
 `_quarto.yml` (Appendix Table S1, ...). Build with
-`uv run python -m cccrise.figures.tables`."""
+`uv run python -m cccrise_paper.figures.tables`."""
 
 import pandas as pd
 import yaml

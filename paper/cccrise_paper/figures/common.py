@@ -50,15 +50,20 @@ from matplotlib.typing import LegendLocType
 
 matplotlib.use("AGG")
 
-from ..anova import (
+from cccrise.anova import (
     get_sample_to_group,
     prepare_group_labels,
 )
-from ..factors import (
+from cccrise.factors import (
     load_factors_to_anndata,
     track_loaded_factors,
 )
-from ..rank_selection import distinct_minima
+from cccrise.rank_selection import distinct_minima
+from cccrise.utils import (
+    clean_memory,
+    correct_conditions,
+)
+
 from ..runners.cohorts import import_alad
 from ..runners.datasets import (
     ALAD_PROGRAMS_DIR,
@@ -67,10 +72,6 @@ from ..runners.datasets import (
     scores_filename,
 )
 from ..runners.provenance import read_metadata
-from ..utils import (
-    clean_memory,
-    correct_conditions,
-)
 from . import style
 
 ALAD_FACTORS_PATH = DATASETS["alad"].factors_path()
@@ -803,7 +804,9 @@ def figure_package(figure: str) -> str:
     package = f"figure{figure}"
     # Supplements may be nested in their main figure's package
     (master,) = FIGURES_DIR.glob(f"**/{package}/{package}.py")
-    return ".".join(("cccrise.figures", *master.parent.relative_to(FIGURES_DIR).parts))
+    return ".".join(
+        ("cccrise_paper.figures", *master.parent.relative_to(FIGURES_DIR).parts)
+    )
 
 
 def build_figure(figure: str, panel: str | None = None) -> Figure:

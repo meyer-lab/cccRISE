@@ -24,14 +24,14 @@
 # <in_dir>: export_inputs.py's output; writes <out>/<sample>.json (cell count,
 # LR pair count, modules) and <sample>.rds (similarity matrix, modules,
 # connectivity, cells; the checkpoint, and significance.R's input).
-#   Rscript cccrise/comparators/scriabin/programs.R <in_dir> <out> <seed> [workers]
+#   Rscript cccrise_paper/comparators/scriabin/programs.R <in_dir> <out> <seed> [workers]
 suppressPackageStartupMessages({
   library(Seurat); library(Matrix); library(dplyr); library(tidyr); library(tibble)
   library(purrr); library(WGCNA); library(flashClust); library(dynamicTreeCut)
   library(qlcMatrix); library(pbapply); library(jsonlite); library(parallel)
 })
 pboptions(type = "none")
-source("cccrise/comparators/scriabin/upstream.R")
+source("cccrise_paper/comparators/scriabin/upstream.R")
 args <- commandArgs(TRUE)
 in_dir <- args[1]; out <- args[2]; seed <- as.integer(args[3])
 workers <- if (length(args) >= 4) as.integer(args[4]) else 6

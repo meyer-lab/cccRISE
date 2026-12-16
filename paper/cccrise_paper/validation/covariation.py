@@ -15,11 +15,10 @@ from pathlib import Path
 import anndata
 import numpy as np
 import pandas as pd
+from cccrise.ccc_rise import calculate_interaction_tensor
+from cccrise.factors import load_factors_netcdf, load_rise_reference
+from cccrise.import_data import import_ligand_receptor_pairs
 from scipy.sparse.csgraph import connected_components
-
-from ..ccc_rise import calculate_interaction_tensor
-from ..factors import load_factors_netcdf, load_rise_reference
-from ..import_data import import_ligand_receptor_pairs
 
 #: The component's most heavily weighted LR pairs tested for co-variation
 #: (Figure 3).

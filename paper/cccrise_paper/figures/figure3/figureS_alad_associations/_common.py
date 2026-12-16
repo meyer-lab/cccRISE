@@ -2,8 +2,8 @@
 each plots, and the per-sample values it tested."""
 
 import pandas as pd
+from cccrise.anova import get_sample_to_group, prepare_group_labels
 
-from ....anova import get_sample_to_group, prepare_group_labels
 from ... import common
 from .. import _common as S
 from ..outcome_association import REGROUPING_KEYS

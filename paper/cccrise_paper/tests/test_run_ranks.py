@@ -11,8 +11,8 @@ import pandas as pd
 import pytest
 from tensorly.cp_tensor import cp_to_tensor
 
-from cccrise.runners.datasets import DATASETS
-from cccrise.runners.provenance import sidecar_path
+from cccrise_paper.runners.datasets import DATASETS
+from cccrise_paper.runners.provenance import sidecar_path
 
 #: Canonical-fit provenance `_run_cpd_rank` stands in for the factors sidecar.
 CANONICAL_PROVENANCE: dict[str, Any] = {
@@ -40,7 +40,7 @@ def _simulate_cpd_tensor(
 def _run_cpd_rank(tensor: np.ndarray, output_path, **kwargs):
     """`run_cpd_rank_selection` on `tensor` in place of the canonical ALAD
     tensor, with the canonical fit's provenance stubbed."""
-    import cccrise.runners.run_cpd_rank as runner
+    import cccrise_paper.runners.run_cpd_rank as runner
 
     with (
         patch.object(runner, "canonical_tensor", return_value=tensor),
@@ -48,7 +48,7 @@ def _run_cpd_rank(tensor: np.ndarray, output_path, **kwargs):
         # DATASETS["alad"] points at the real (private, multi-GB) BAL
         # source file, which isn't present in CI; only the mocked tensor
         # above should matter here, so stub out the hash of that file.
-        patch("cccrise.runners._cli.sha256_file", return_value="0" * 64),
+        patch("cccrise_paper.runners._cli.sha256_file", return_value="0" * 64),
     ):
         # CPU: the GPU extra (CuPy) isn't installed in CI.
         kwargs.setdefault("cpd_device", "cpu")
@@ -100,7 +100,7 @@ def test_runner_writes_every_pair_of_starts_agreement(tmp_path):
 
 
 def test_runner_writes_per_split_imputation(tmp_path, monkeypatch):
-    import cccrise.runners.run_cpd_rank as runner
+    import cccrise_paper.runners.run_cpd_rank as runner
 
     monkeypatch.setitem(runner.IMPUTATION_OPTIONS, "n_folds", 3)
     tensor = _simulate_cpd_tensor((8, 6, 6, 12), rank=2, noise_std=0.3, random_state=3)
@@ -123,9 +123,10 @@ def test_runner_writes_per_split_imputation(tmp_path, monkeypatch):
 
 
 def test_run_rise_rank_hands_bicv_the_shared_rise_settings(monkeypatch, tmp_path):
-    import cccrise.runners.run_rise_rank as runner
     from cccrise.ccc_rise import RISE_COMPRESSION_OPTIONS, RISE_FIT_OPTIONS
-    from cccrise.runners._cli import REPLICATE_COMPRESS
+
+    import cccrise_paper.runners.run_rise_rank as runner
+    from cccrise_paper.runners._cli import REPLICATE_COMPRESS
 
     adata = anndata.AnnData(np.zeros((1, 1)))
     captured = {}

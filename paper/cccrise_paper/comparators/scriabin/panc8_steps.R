@@ -33,7 +33,7 @@ suppressPackageStartupMessages({
 })
 pboptions(type = "none")
 options(future.globals.maxSize = Inf)
-source("cccrise/comparators/scriabin/upstream.R")
+source("cccrise_paper/comparators/scriabin/upstream.R")
 
 N_CELLS <- 300
 #: Fig. 2e's inDrop coverage: mean UMIs per cell of panc8's inDrop cells

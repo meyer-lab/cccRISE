@@ -3,8 +3,9 @@ import shlex
 import sys
 from pathlib import Path
 
-from ..factors import load_factors_netcdf
-from ..rank_selection import CPD_DEVICES, CPD_DTYPE, CPD_DTYPES, cpd_backend
+from cccrise.factors import load_factors_netcdf
+from cccrise.rank_selection import CPD_DEVICES, CPD_DTYPE, CPD_DTYPES, cpd_backend
+
 from .datasets import (
     COMMUNICATION_SCORES,
     DATASET_KEYS,

@@ -10,8 +10,8 @@ from functools import cache
 
 import anndata
 import pandas as pd
+from cccrise.anova import run_multiple_factors_anova
 
-from ....anova import run_multiple_factors_anova
 from ... import common
 from .. import _common as S
 from ._common import save_association_data, short_names

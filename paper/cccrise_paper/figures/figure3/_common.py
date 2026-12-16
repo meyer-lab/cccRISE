@@ -10,10 +10,10 @@ import anndata
 import numpy as np
 import pandas as pd
 from adjustText import adjust_text
+from cccrise.anova import resolve_factors_and_metadata, run_multiple_factors_anova
+from cccrise.factors import load_factors_netcdf
 from matplotlib import pyplot as plt
 
-from ...anova import resolve_factors_and_metadata, run_multiple_factors_anova
-from ...factors import load_factors_netcdf
 from ...runners.datasets import DATASETS
 from .. import common, style
 

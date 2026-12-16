@@ -10,11 +10,11 @@ from collections.abc import Sequence
 import anndata
 import numpy as np
 import pandas as pd
+from cccrise.utils import celltype_component_association
 from matplotlib import pyplot as plt
 from matplotlib.patches import Rectangle
 
 from ...runners.datasets import DATASETS
-from ...utils import celltype_component_association
 from .. import common, style
 from ._common import DATASET, EIGENSTATE
 

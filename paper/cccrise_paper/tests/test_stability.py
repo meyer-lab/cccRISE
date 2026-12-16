@@ -1,17 +1,17 @@
-"""Tests for cccrise.validation."""
+"""Tests for cccrise_paper.validation."""
 
 import anndata
 import numpy as np
 import pandas as pd
 import pytest
-from scipy.sparse import csr_array
-from tensorly.decomposition import parafac
-
 from cccrise.ccc_rise import run_ccc_rise_workflow
 from cccrise.factors import save_ccc_rise_fit
 from cccrise.rank_selection import calculate_r2x
-from cccrise.runners._cli import CPD_TOL, RISE_TOL
-from cccrise.validation.stability import (
+from scipy.sparse import csr_array
+from tensorly.decomposition import parafac
+
+from cccrise_paper.runners._cli import CPD_TOL, RISE_TOL
+from cccrise_paper.validation.stability import (
     ANOVA_COLUMNS,
     CPD_SKIP_MODES,
     DEFAULT_AXES,
@@ -32,11 +32,6 @@ from cccrise.validation.stability import (
 
 RISE_RANK = 3
 CPD_RANK = 2
-
-
-def _random_factors(dims: tuple[int, ...], rank: int, random_state: int) -> list:
-    rng = np.random.default_rng(random_state)
-    return [rng.random((dim, rank)) for dim in dims]
 
 
 def _simulate_adata(

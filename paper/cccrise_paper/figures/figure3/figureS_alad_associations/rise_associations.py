@@ -5,9 +5,9 @@ corrected across all associations and components."""
 import copy
 
 import pandas as pd
+from cccrise.factors import load_factors_netcdf
+from cccrise.utils import correct_conditions
 
-from ....factors import load_factors_netcdf
-from ....utils import correct_conditions
 from ... import common
 from .. import _common as S
 from ._common import save_association_data, short_names

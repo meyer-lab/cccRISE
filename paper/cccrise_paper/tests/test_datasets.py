@@ -4,8 +4,8 @@ import argparse
 
 import pytest
 
-from cccrise.runners._cli import add_dataset_argument, resolve_dataset
-from cccrise.runners.datasets import DATASETS, IBD_CELL_CAP
+from cccrise_paper.runners._cli import add_dataset_argument, resolve_dataset
+from cccrise_paper.runners.datasets import DATASETS, IBD_CELL_CAP
 
 
 def _parse(*argv: str) -> argparse.Namespace:
@@ -75,7 +75,7 @@ def test_ibd_fits_on_cpu_at_any_cap():
 
 
 def test_ibd_excludes_the_mesenchymal_lineage_and_records_it():
-    from cccrise.runners.cohorts import IBD_EXCLUDED_BROAD_CELL_TYPES
+    from cccrise_paper.runners.cohorts import IBD_EXCLUDED_BROAD_CELL_TYPES
 
     assert IBD_EXCLUDED_BROAD_CELL_TYPES == ("Mesenchymal",)
     for spec in (DATASETS["ibd"], DATASETS["ibd"].with_cell_cap(500)):

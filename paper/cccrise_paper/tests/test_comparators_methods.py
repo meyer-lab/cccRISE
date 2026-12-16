@@ -1,4 +1,4 @@
-"""Unit tests for cccrise.comparators.tensors and cccrise.comparators.methods."""
+"""Unit tests for cccrise_paper.comparators.tensors and cccrise_paper.comparators.methods."""
 
 from typing import Any
 
@@ -10,9 +10,9 @@ import tensorly as tl
 from scipy import sparse
 from tensorly.decomposition import non_negative_parafac
 
-from cccrise.comparators import methods
-from cccrise.comparators.methods import kneedle_elbow
-from cccrise.comparators.tensors import (
+from cccrise_paper.comparators import methods
+from cccrise_paper.comparators.methods import kneedle_elbow
+from cccrise_paper.comparators.tensors import (
     PooledTensor,
     pseudobulk_tensor,
     staccato_tensor,
@@ -215,7 +215,7 @@ def test_staccato_tensor_applies_lianas_filters(adata):
 
 
 def test_fmax_best_seed_is_the_best_start_of_the_most_reached_minimum(tmp_path):
-    from cccrise.runners.run_comparators import fmax_best_seed
+    from cccrise_paper.runners.run_comparators import fmax_best_seed
 
     # Seeds 1-3 reach one minimum, seed 4 (the best fit) another
     r2x = pd.DataFrame(

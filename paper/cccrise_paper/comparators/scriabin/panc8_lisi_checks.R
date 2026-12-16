@@ -25,8 +25,8 @@
 # <out_dir>/sub<index>/<arm>__<setting>.rds (resumable). `settings`: a comma
 # list of the settings to run (default: all).
 #
-#   Rscript cccrise/comparators/scriabin/panc8_lisi_checks.R <index> <out_dir> [settings]
-source("cccrise/comparators/scriabin/panc8_steps.R")
+#   Rscript cccrise_paper/comparators/scriabin/panc8_lisi_checks.R <index> <out_dir> [settings]
+source("cccrise_paper/comparators/scriabin/panc8_steps.R")
 args <- commandArgs(TRUE)
 index <- as.integer(args[1]); out <- file.path(args[2], sprintf("sub%02d", index))
 dir.create(out, showWarnings = FALSE, recursive = TRUE)

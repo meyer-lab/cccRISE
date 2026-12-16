@@ -13,15 +13,15 @@ import anndata
 import numpy as np
 import pandas as pd
 import xarray as xr
+from cccrise.anova import adjust_pvalues, run_multiple_factors_anova
+from cccrise.factors import load_factors_netcdf
+from cccrise.utils import correct_by_read_depth
 from matplotlib.patches import Patch
 from matplotlib.patheffects import withStroke
 from scipy.stats import kruskal
 
-from ...anova import adjust_pvalues, run_multiple_factors_anova
-from ...factors import load_factors_netcdf
 from ...runners.datasets import DATASETS, IBD_PROGRAMS_DIR, VALIDATION_DIR
 from ...runners.provenance import relpath
-from ...utils import correct_by_read_depth
 from .. import common
 from ..figure2._common import DOT_FRACTIONS, DOT_SIZE_MAX, GROUP_TAU, label_sections
 

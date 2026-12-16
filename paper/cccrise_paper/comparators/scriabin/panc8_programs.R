@@ -15,9 +15,9 @@
 #
 # Writes <out_dir>/sub<index>.rds: per arm, the LR pair count, the programs
 # and the kept programs with their p.
-#   Rscript cccrise/comparators/scriabin/panc8_programs.R <index> <out_dir>
-source("cccrise/comparators/scriabin/panc8_steps.R")
-source("cccrise/comparators/scriabin/significance.R")
+#   Rscript cccrise_paper/comparators/scriabin/panc8_programs.R <index> <out_dir>
+source("cccrise_paper/comparators/scriabin/panc8_steps.R")
+source("cccrise_paper/comparators/scriabin/significance.R")
 args <- commandArgs(TRUE)
 index <- as.integer(args[1]); out <- args[2]
 file <- file.path(out, sprintf("sub%02d.rds", index))

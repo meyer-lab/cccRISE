@@ -8,13 +8,13 @@ import anndata
 import numpy as np
 import pandas as pd
 import vsparse
-from scipy.sparse import csr_array
-
-from ..import_data import (
+from cccrise.import_data import (
     add_cond_idxs,
     cap_cells_per_condition,
     prepare_dataset,
 )
+from scipy.sparse import csr_array
+
 from .gene_filters import mito_ribo_mask
 
 IBD_DATA_DIR = Path("/opt/IVCSC")

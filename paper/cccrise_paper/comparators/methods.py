@@ -32,14 +32,14 @@ import numpy as np
 import pandas as pd
 import tensorly as tl
 import xarray as xr
-from kneed import KneeLocator
-from tensorly.decomposition import non_negative_parafac
-
-from ..rank_selection import (
+from cccrise.rank_selection import (
     CPD_DTYPE,
     Factors,
     cpd_backend,
 )
+from kneed import KneeLocator
+from tensorly.decomposition import non_negative_parafac
+
 from .blocked_cpd import blocked_non_negative_parafac
 from .staccato import staccato
 from .tensors import PooledTensor

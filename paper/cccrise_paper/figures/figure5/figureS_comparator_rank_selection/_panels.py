@@ -11,12 +11,12 @@ from collections.abc import Callable
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from cccrise.rank_selection import distinct_minima
 from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 from matplotlib.typing import LegendLocType
 
 from ....comparators import methods
-from ....rank_selection import distinct_minima
 from ....runners.datasets import COMPARATOR_RANKS_DIR, comparator_filename
 from ... import common, style
 from .._common import DATASET_COLORS, DATASET_LABELS

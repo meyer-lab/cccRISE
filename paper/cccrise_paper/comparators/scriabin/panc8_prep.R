@@ -3,7 +3,7 @@
 # truth" Fig. 2d-e downsamples to inDrop depth. From PR #275's
 # rcheck/authors/panc8_paper_prep.R, C1 part only. Writes c1_counts.rds and
 # c1_meta.rds under singlecell_cache/authors/panc8_paper/. No randomness.
-#   Rscript cccrise/comparators/scriabin/panc8_prep.R
+#   Rscript cccrise_paper/comparators/scriabin/panc8_prep.R
 suppressPackageStartupMessages({ library(Seurat); library(Matrix) })
 out <- "singlecell_cache/authors/panc8_paper"
 dir.create(out, showWarnings = FALSE, recursive = TRUE)

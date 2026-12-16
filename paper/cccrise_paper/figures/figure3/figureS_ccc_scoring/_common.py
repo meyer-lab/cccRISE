@@ -13,10 +13,10 @@ from functools import cache
 
 import numpy as np
 import pandas as pd
+from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
 from matplotlib import pyplot as plt
 from matplotlib.patches import Patch
 
-from ....factors import load_factors_netcdf, load_factors_to_anndata
 from ....runners.datasets import (
     COMMUNICATION_SCORES,
     DATASETS,

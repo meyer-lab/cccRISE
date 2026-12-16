@@ -2,7 +2,7 @@
 # CellToSystem scores each cell as a sender and SystemToCell as a receiver of
 # the listed LR pairs, against the mean of the sample's other side (blend
 # mean, raw output). Both modes are deterministic. Run by
-# `cccrise.runners.run_niches`, which writes the inputs into <dir>:
+# `cccrise_paper.runners.run_niches`, which writes the inputs into <dir>:
 #   expression.mtx  tokens x cells, cccRISE's normalized expression
 #   tokens.txt      the ligands and receptors (a complex is one min-aggregated
 #                   token, so NICHES treats it as a single feature)

@@ -23,11 +23,11 @@ from functools import cache
 
 import numpy as np
 import pandas as pd
+from cccrise.factors import load_factors_netcdf
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from scipy.stats import false_discovery_control
 
-from ...factors import load_factors_netcdf
 from ...runners.run_alad_programs import CASE_LABEL, CONTROL_LABEL, N_PERMS
 from .. import common, style
 from ._common import COMPONENT, SPEC

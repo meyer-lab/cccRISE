@@ -17,15 +17,14 @@ import anndata
 import numpy as np
 import pandas as pd
 import xarray as xr
-from scipy.sparse import spmatrix
-
-from ..ccc import build_interaction_tensor, resolve_subunit_indices
-from ..ccc_rise import (
+from cccrise.ccc import build_interaction_tensor, resolve_subunit_indices
+from cccrise.ccc_rise import (
     calc_communication_score,
     condition_projections,
 )
-from ..factors import load_rise_reference
-from ..import_data import condition_matrices, import_ligand_receptor_pairs
+from cccrise.factors import load_rise_reference
+from cccrise.import_data import condition_matrices, import_ligand_receptor_pairs
+from scipy.sparse import spmatrix
 
 
 def fit_significance_pipeline(

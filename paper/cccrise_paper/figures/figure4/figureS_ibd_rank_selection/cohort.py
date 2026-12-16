@@ -1,7 +1,8 @@
 """Number of donors, terminal ileum biopsies, and cells per inflammation
 status, shown in the IBD cohort schematic."""
 
-from ....factors import load_factors_netcdf
+from cccrise.factors import load_factors_netcdf
+
 from ....runners.datasets import DATASETS
 from ... import common
 from .. import _common as S

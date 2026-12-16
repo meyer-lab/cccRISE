@@ -6,8 +6,8 @@ with the built figures:
 
     uv run cccrise-fbuild <figure>      # each figure, then
     uv run cccrise-sourcedata           # its zips, then
-    uv run python -m cccrise.tests.source_data_replay             # every figure
-    uv run python -m cccrise.tests.source_data_replay "Figure 3"  # some
+    uv run python -m cccrise_paper.tests.source_data_replay             # every figure
+    uv run python -m cccrise_paper.tests.source_data_replay "Figure 3"  # some
 
 writes `output/source_data_replay/<figure label>/<panel>.png`. Not collected
 by pytest (no `test_` prefix), so it never runs with the test suite or CI.
@@ -34,33 +34,33 @@ from unittest.mock import patch
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
 from cccrise import factors
-from cccrise.figures import common, source_data, style
-from cccrise.figures.figure2 import _common as F2
-from cccrise.figures.figure2.figureS_alad_cohort import _stability
-from cccrise.figures.figure2.figureS_cmp5_identity import _common as V
-from cccrise.figures.figure3 import _common as F3
-from cccrise.figures.figure3 import (
+
+from cccrise_paper.figures import common, source_data, style
+from cccrise_paper.figures.figure2 import _common as F2
+from cccrise_paper.figures.figure2.figureS_alad_cohort import _stability
+from cccrise_paper.figures.figure2.figureS_cmp5_identity import _common as V
+from cccrise_paper.figures.figure3 import _common as F3
+from cccrise_paper.figures.figure3 import (
     coordinated_changes,
     lr_permutation,
     lr_volcano,
     sender_receiver_scatter,
 )
-from cccrise.figures.figure3.figureS_alad_associations import (
+from cccrise_paper.figures.figure3.figureS_alad_associations import (
     _anova_stability,
 )
-from cccrise.figures.figure3.figureS_ccc_scoring import _common as CCC
-from cccrise.figures.figure3.figureS_ccc_scoring import interpretation
-from cccrise.figures.figure4 import _common as F4
-from cccrise.figures.figure4 import (
+from cccrise_paper.figures.figure3.figureS_ccc_scoring import _common as CCC
+from cccrise_paper.figures.figure3.figureS_ccc_scoring import interpretation
+from cccrise_paper.figures.figure4 import _common as F4
+from cccrise_paper.figures.figure4 import (
     hormone_angle_hist,
     hormone_angle_scatter,
 )
-from cccrise.figures.figure4.figureS_ibd_associations import (
+from cccrise_paper.figures.figure4.figureS_ibd_associations import (
     status_loadings,
 )
-from cccrise.figures.figure5 import (
+from cccrise_paper.figures.figure5 import (
     _coarse_fine,
     _depth,
     _missed,
@@ -68,14 +68,14 @@ from cccrise.figures.figure5 import (
     _recovery,
     span_containment,
 )
-from cccrise.figures.figure5.figureS_comparator_rank_selection import (
+from cccrise_paper.figures.figure5.figureS_comparator_rank_selection import (
     _panels as comparator_ranks,
 )
-from cccrise.runners.datasets import DATASETS
+from cccrise_paper.runners.datasets import DATASETS
 
 ZIP_DIR = source_data.OUTPUT_DIR
 OUT_DIR = common.OUTPUT_DIR / "source_data_replay"
-FIGURES = "cccrise.figures"
+FIGURES = "cccrise_paper.figures"
 #: The analysis loaders, which raise while a panel draws unless patched
 ANALYSIS_LOADERS = (
     (common, "load_runner_output"),
@@ -109,7 +109,7 @@ class Zip:
 
 
 def module(name: str, patches: dict, panels: dict[str, int | None]) -> dict:
-    """Panel module `name` (under `cccrise.figures`) drawn alone with the
+    """Panel module `name` (under `cccrise_paper.figures`) drawn alone with the
     `patches` ({(object, attribute): value}) in place, as {panel: (figure,
     its axes index, or None for the whole module)} for `panels`."""
     with analysis_blocked(patches):

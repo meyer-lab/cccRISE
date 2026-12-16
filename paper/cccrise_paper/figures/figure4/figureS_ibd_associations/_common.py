@@ -3,8 +3,8 @@ each plots, and the per-biopsy values it tested beside each biopsy's group
 in every association."""
 
 import pandas as pd
+from cccrise.anova import prepare_group_labels
 
-from ....anova import prepare_group_labels
 from ... import common
 from ...figure3.figureS_alad_associations._common import TABLE_COLUMNS
 from ...figure3.outcome_association import REGROUPING_KEYS

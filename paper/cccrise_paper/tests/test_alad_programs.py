@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from scipy.sparse import csr_matrix
 
-from cccrise.runners import run_alad_programs as R
+from cccrise_paper.runners import run_alad_programs as R
 
 
 def test_detected_fraction_counts_positive_entries_of_the_cells():

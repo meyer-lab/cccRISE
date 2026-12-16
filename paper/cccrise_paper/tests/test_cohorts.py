@@ -8,10 +8,10 @@ import pandas as pd
 import pytest
 import scipy.sparse as sp
 import vsparse
+from cccrise.import_data import add_cond_idxs, prepare_dataset
 from scipy.sparse import csr_array
 
-from cccrise.import_data import add_cond_idxs, prepare_dataset
-from cccrise.runners.cohorts import (
+from cccrise_paper.runners.cohorts import (
     ALAD_PATIENT_OF,
     _load_normalized,
     add_alad_patient_id,
@@ -22,7 +22,7 @@ from cccrise.runners.cohorts import (
 def test_import_alad():
     import os
 
-    from cccrise.runners.cohorts import import_alad
+    from cccrise_paper.runners.cohorts import import_alad
 
     if os.path.exists("/opt/IVCSC/BAL-scRNAseq.raw.h5ad"):
         adata = import_alad(gene_threshold=0.001, normalize=True)

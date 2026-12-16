@@ -3,8 +3,8 @@
 
 import pytest
 
-from cccrise.comparators.scriabin_programs import merge_programs
-from cccrise.runners.run_scriabin_seeds import best_match
+from cccrise_paper.comparators.scriabin_programs import merge_programs
+from cccrise_paper.runners.run_scriabin_seeds import best_match
 
 
 def test_merge_unites_modules_past_the_threshold_and_keeps_the_rest():

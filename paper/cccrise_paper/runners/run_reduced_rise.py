@@ -33,10 +33,10 @@ import argparse
 
 import numpy as np
 import pandas as pd
+from cccrise.anova import resolve_factors_and_metadata
+from cccrise.ccc_rise import CPD_DTYPE, CPD_FIT_OPTIONS, run_ccc_rise_workflow
+from cccrise.import_data import import_ligand_receptor_pairs
 
-from ..anova import resolve_factors_and_metadata
-from ..ccc_rise import CPD_DTYPE, CPD_FIT_OPTIONS, run_ccc_rise_workflow
-from ..import_data import import_ligand_receptor_pairs
 from ._cli import (
     CPD_N_ITER_MAX,
     CPD_TOL,

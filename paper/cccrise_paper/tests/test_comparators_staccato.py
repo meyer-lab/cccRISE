@@ -1,10 +1,10 @@
-"""Unit tests for cccrise.comparators.staccato."""
+"""Unit tests for cccrise_paper.comparators.staccato."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from cccrise.comparators.staccato import staccato
+from cccrise_paper.comparators.staccato import staccato
 
 
 def test_staccato_unsupervised_shapes_and_reconstruction():

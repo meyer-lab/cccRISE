@@ -26,7 +26,7 @@
 # sample fails it, so testing the samples one at a time, in parallel, and
 # keeping a program if any sample keeps it with p < 0.05 (the runner) is
 # upstream's multi-sample test followed by the vignette's filter.
-#   Rscript cccrise/comparators/scriabin/significance.R <seed_dir> <seed> [workers]
+#   Rscript cccrise_paper/comparators/scriabin/significance.R <seed_dir> <seed> [workers]
 suppressPackageStartupMessages(library(stringr))  # str_split, unqualified upstream
 
 significant_programs <- function(ip, seed, n.replicate = 500) {
@@ -45,7 +45,7 @@ if (sys.nframe() == 0) {
     library(WGCNA); library(jsonlite); library(parallel)
   })
   pboptions(type = "none")
-  source("cccrise/comparators/scriabin/upstream.R")
+  source("cccrise_paper/comparators/scriabin/upstream.R")
   args <- commandArgs(TRUE)
   dir <- args[1]; seed <- as.integer(args[2])
   workers <- if (length(args) >= 3) as.integer(args[3]) else 6

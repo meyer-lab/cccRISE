@@ -24,8 +24,8 @@
 # matrix; Seurat 5 solves it matrix-free (RSpectra). The cap is not neutral:
 # fewer pairs raise the fraction with LISI > 1 (panc8_lisi_checks.R).
 #
-#   Rscript cccrise/comparators/scriabin/panc8_noise.R <index> <out_dir>
-source("cccrise/comparators/scriabin/panc8_steps.R")
+#   Rscript cccrise_paper/comparators/scriabin/panc8_noise.R <index> <out_dir>
+source("cccrise_paper/comparators/scriabin/panc8_steps.R")
 args <- commandArgs(TRUE)
 index <- as.integer(args[1]); out <- args[2]
 file <- file.path(out, sprintf("sub%02d.rds", index))

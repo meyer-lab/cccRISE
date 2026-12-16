@@ -7,10 +7,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import seaborn as sns
+from cccrise.anova import adjust_pvalues, get_sample_to_group
 from matplotlib.transforms import blended_transform_factory
 from scipy.stats import kruskal
 
-from ....anova import adjust_pvalues, get_sample_to_group
 from ....runners.datasets import DATASETS
 from ... import common, style
 
