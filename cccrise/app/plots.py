@@ -185,7 +185,7 @@ def plot_cpd_fit_r2x(sweep: pd.DataFrame, ax: plt.Axes) -> None:
 
 def plot_cpd_imputation_r2x(repeats: pd.DataFrame, ax: plt.Axes):
     """Overlay k-fold imputation R2X (mean +/- SD over fold splits) on a
-    `plot_cpd_fit_r2x` axis, from `load_cpd_imputation`."""
+    `plot_cpd_fit_r2x` axis, from `data.load_rank_selection`."""
     by_rank = repeats.groupby("Rank")["ImputationR2X"]
     mean, sd = by_rank.mean(), by_rank.std().fillna(0)
     plot_mean_sd(ax, mean.index, mean, sd, style.COLORS["heldout"], "Imputation")

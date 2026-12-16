@@ -138,7 +138,7 @@ class DatasetSpec:
     #: `with_cell_cap` sets it for a cap other than the registry's.
     name_suffix: str = ""
     #: Broad lineages the loader removes before anything else (see
-    #: `import_data.IBD_EXCLUDED_BROAD_CELL_TYPES`). Empty keeps every lineage.
+    #: `cohorts.IBD_EXCLUDED_BROAD_CELL_TYPES`). Empty keeps every lineage.
     excluded_broad_cell_types: tuple[str, ...] = ()
     #: The finer annotation, beside `celltype_column`'s coarse one; together
     #: they are the labellings the comparators pool cells by (`labellings`).

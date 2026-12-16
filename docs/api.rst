@@ -1,7 +1,7 @@
 API Reference
 =============
 
-This page lists the public functions of cccRISE and its command-line runners. See :doc:`tutorial` for how the functions fit together.
+This page lists the public functions of cccRISE. See :doc:`tutorial` for how the functions fit together. The commands of the CCC-RISE Explorer are documented in :doc:`explorer`.
 
 Core Functions
 --------------
@@ -92,67 +92,3 @@ Utilities
 .. autofunction:: cccrise.utils.celltype_component_association
 
 .. autofunction:: cccrise.utils.correct_conditions
-
-Command-Line Runners
---------------------
-
-Each runner is installed as a console script. Run it with ``uv run <script>``. Runners that take ``--dataset`` use the datasets registered in ``cccrise.runners.datasets.DATASETS``, ``alad`` and ``ibd``. They write their results under ``cccrise/data/``, each with a provenance file. Explorer console scripts (``cccrise-explorer``, ``cccrise-explorer-build``, and ``cccrise-prune-cache``) are documented in :doc:`explorer`.
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 25 45
-
-   * - Script
-     - Module
-     - Purpose
-   * - ``cccrise-run``
-     - ``cccrise.runners.run_ccc_rise``
-     - Run the full CCC-RISE pipeline and save the dataset's canonical factors file.
-   * - ``cccrise-riserank``
-     - ``cccrise.runners.run_rise_rank``
-     - Choose the RISE rank by bi-cross-validation (BiCV).
-   * - ``cccrise-cpdrank``
-     - ``cccrise.runners.run_cpd_rank``
-     - Choose the CPD rank on the communication tensor.
-   * - ``cccrise-reduced-rise``
-     - ``cccrise.runners.run_reduced_rise``
-     - Refit CCC-RISE at a lower RISE rank for the label-sensitivity panels.
-   * - ``cccrise-stability``
-     - ``cccrise.runners.run_stability``
-     - Measure each component's stability under patient jackknife and seed refits.
-   * - ``cccrise-significance``
-     - ``cccrise.runners.run_significance``
-     - Test communication for significance by permuting cells.
-   * - ``cccrise-nichenet``
-     - ``cccrise.runners.run_nichenet``
-     - Test CPD components against NicheNet downstream targets.
-   * - ``cccrise-altcommscore``
-     - ``cccrise.runners.run_alt_comm_score``
-     - Fit CPD with each of the four communication scores on one RISE fit.
-   * - ``cccrise-cohort``
-     - ``cccrise.runners.run_cohort``
-     - Summarize the cohort of a fit by sample and by cell type.
-   * - ``cccrise-alad-programs``, ``cccrise-ibd-programs``
-     - ``cccrise.runners.run_alad_programs``, ``cccrise.runners.run_ibd_programs``
-     - Build the tables behind the ALAD and IBD program analyses from the final fit.
-   * - ``cccrise-comparators``
-     - ``cccrise.runners.run_comparators``
-     - Choose ranks for and fit the comparator methods, which pool cells by annotation.
-   * - ``cccrise-comparator-scores``
-     - ``cccrise.runners.run_comparator_scores``
-     - Compare the components of CCC-RISE with those of the comparators.
-   * - ``cccrise-comparator-nichenet``
-     - ``cccrise.runners.run_comparator_nichenet``
-     - Run the NicheNet tests on the LR pairs of CCC-RISE and of every comparator.
-   * - ``cccrise-niches``
-     - ``cccrise.runners.run_niches``
-     - Run NICHES on a dataset's production fit and compare it with the cell populations of CCC-RISE.
-   * - ``cccrise-scriabin-seeds``, ``cccrise-scriabin-reproduction``
-     - ``cccrise.runners.run_scriabin_seeds``, ``cccrise.runners.run_scriabin_reproduction``
-     - Test how reproducible Scriabin is.
-   * - ``cccrise-fbuild``
-     - ``cccrise.figures.common``
-     - Build the manuscript figures.
-   * - ``cccrise-sourcedata``
-     - ``cccrise.figures.source_data``
-     - Build the source data files for the figures.

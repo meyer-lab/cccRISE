@@ -94,9 +94,8 @@ def cell_type_colors(order, present) -> dict[str, str]:
 
 
 #: Condition groupings drawn as color strips beside condition factor matrices,
-#: as the paper's (`figures.common.CONDITION_STRIPS`, Figure 4's `STRIPS`): obs
-#: column -> (legend title, {level: color}). ALAD status in greys so its colors
-#: don't collide with the outcomes'.
+#: as in the paper's figures: obs column -> (legend title, {level: color}).
+#: ALAD status in greys so its colors don't collide with the outcomes'.
 CONDITION_STRIPS = {
     "alad": {
         "ALADstatus": (

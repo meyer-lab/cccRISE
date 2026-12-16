@@ -7,6 +7,7 @@ CCC-RISE works in three steps. First, RISE (Reduction and Insight in Single-cell
 CCC-RISE provides a more nuanced and biologically meaningful analysis of intercellular communication dynamics by decomposing variation into distinct, interpretable patterns across conditions, cells, and LR pairs. This approach enables the identification of coordinated signaling programs that change across conditions, offering insights into how cellular communication networks respond to different experimental perturbations and disease states. Further, CCC-RISE does not require prior cell-type labels or clustering, which reduces bias and enables discovery of novel communication patterns. By scoring communication directly between unsupervised eigen-states, CCC-RISE maintains single-cell resolution and identifies signaling subpopulations obscured by pseudobulk or clustering-based approaches.
 
 - **Documentation:** [meyer-lab.github.io/cccRISE](https://meyer-lab.github.io/cccRISE/)
+- **Paper:** [`paper/`](https://github.com/meyer-lab/cccRISE/tree/main/paper) holds the analyses, figures, and manuscript of the CCC-RISE paper.
 - cccRISE reads and writes [AnnData](https://anndata.readthedocs.io/) objects.
 
 ## Installation
@@ -21,6 +22,12 @@ To add it to a `requirements.txt`, use the same URL:
 
 ```
 git+https://github.com/meyer-lab/cccRISE.git@main
+```
+
+Optional extras add the packages for the [Explorer](https://meyer-lab.github.io/cccRISE/explorer.html) app (`explorer`), the [tutorial](https://meyer-lab.github.io/cccRISE/tutorial.html) (`tutorial`), and NVIDIA GPU support (`gpu`). For example:
+
+```bash
+pip install "cccrise[explorer] @ git+https://github.com/meyer-lab/cccRISE.git@main"
 ```
 
 ## Quick start

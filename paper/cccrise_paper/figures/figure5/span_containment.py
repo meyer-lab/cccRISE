@@ -5,7 +5,7 @@ the best linear combination of the fit's LR columns.
 Figure 5B: each ALAD CCC-RISE component's containment in each comparator
 fit's LR span, ||P_S c||^2 (`comparators.scores.containment`): the fraction
 of the component's LR pair loadings the best combination of the fit's LR
-columns reconstructs. IBD's is in `figureS_comparator_ibd_and_depth`."""
+columns reconstructs. IBD's is in `figureS_comparator_split`."""
 
 import pandas as pd
 
