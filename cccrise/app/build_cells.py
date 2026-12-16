@@ -9,24 +9,25 @@ without the single-cell data. Re-run it after you refit a dataset:
 """
 
 import argparse
+import hashlib
+import subprocess
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from importlib.metadata import version
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
+import yaml
 
-from cccrise.app.data import (
-    DATASETS,
-    PACMAP_COLUMNS,
-    PROJECTION_PREFIX,
-    DatasetSpec,
-    load_config,
-)
-from cccrise.app.provenance import sha256_file, write_provenance
+from cccrise.app.data import PACMAP_COLUMNS, PROJECTION_PREFIX, load_raw
+from cccrise.app.registry import DATASETS, DatasetSpec, load_config, sidecar_path
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
 from cccrise.import_data import cap_cells_per_condition
 from cccrise.utils import condition_read_depths
 
+REPO_ROOT = Path(__file__).parents[2]
 #: Seed of `cap_cells_per_condition`'s draw of the cells kept
 SEED = 0
 
@@ -39,7 +40,7 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     """
     adata = load_factors_to_anndata(
         spec.factors_path,
-        adata=spec.load_raw(),
+        adata=load_raw(spec),
         condition_column=spec.condition_col,
     )
     obs = cast(pd.DataFrame, adata.obs)
@@ -145,6 +146,41 @@ def _refit_pacmap(spec: DatasetSpec, path: Path) -> tuple[np.ndarray, float]:
     if cosine < MIN_REFIT_COSINE:
         raise ValueError(f"{path}'s factors differ from {spec.factors_file}'s.")
     return refit["cell_pacmap"].values, cosine
+
+
+def write_provenance(path: Path, fields: Mapping[str, Any]) -> None:
+    """Write `fields`, the code version, and the time beside the table at `path`."""
+    record = {
+        **fields,
+        "cccrise_version": version("cccrise"),
+        "git_sha": git_sha(),
+        "generated": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    sidecar_path(path).write_text(
+        yaml.safe_dump(record, sort_keys=False, allow_unicode=True, width=88)
+    )
+
+
+def git_sha() -> str | None:
+    """The commit of a clone, marked ``-dirty`` if its tracked files changed.
+
+    None for an installed package.
+    """
+    if not (REPO_ROOT / ".git").exists():
+        return None
+    return subprocess.run(
+        ["git", "describe", "--always", "--abbrev=40", "--exclude=*", "--dirty"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def sha256_file(path: Path) -> str:
+    """Checksum of the file at `path`."""
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def main() -> None:

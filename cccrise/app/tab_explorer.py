@@ -9,7 +9,7 @@ from shiny import reactive, render, ui
 
 from cccrise.anova import run_saved_factors_anova
 from cccrise.app import style
-from cccrise.app.data import DATASETS, LoadedDataset, read_depth_corrected
+from cccrise.app.data import LoadedDataset, read_depth_corrected
 from cccrise.app.plots import (
     SATURATION_PERCENTILE,
     celltype_grid_shape,
@@ -25,6 +25,7 @@ from cccrise.app.plots import (
     plot_weight_boxplot,
     plot_weight_histogram_grid,
 )
+from cccrise.app.registry import DATASETS
 from cccrise.app.ui_helpers import (
     ASSOC_STAT_CHOICES,
     COMPARISON_COMPONENT_INPUTS,

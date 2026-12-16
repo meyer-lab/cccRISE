@@ -1,7 +1,6 @@
 """Run the CCC-RISE Explorer on the paper's datasets and those of a config YAML.
 
-Kept apart from `data` so the config is set before `data` first loads its
-datasets.
+Kept apart from `registry` so the config is set before `registry` first reads it.
 """
 
 import argparse
@@ -10,7 +9,7 @@ from pathlib import Path
 
 from shiny import run_app
 
-#: Mirrors `data.CONFIG_ENV`, which this module can't import (see above).
+#: Mirrors `registry.CONFIG_ENV`, which this module can't import (see above).
 CONFIG_ENV = "CCCRISE_EXPLORER_DATASETS"
 
 

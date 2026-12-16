@@ -2,6 +2,7 @@
 
 import importlib.util
 import sys
+from dataclasses import replace
 from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,9 +16,15 @@ import vsparse
 import yaml
 from scipy.sparse import csr_array
 
-from cccrise.app import cohorts
-from cccrise.app.data import DatasetSpec, ResultsSource, load_config
-from cccrise.app.provenance import sidecar_path, write_provenance
+from cccrise.app import data
+from cccrise.app.build_cells import write_provenance
+from cccrise.app.registry import (
+    PAPER_DATASETS,
+    DatasetSpec,
+    ResultsSource,
+    load_config,
+    sidecar_path,
+)
 from cccrise.app.ui_helpers import condition_strips
 from cccrise.import_data import prepare_dataset
 
@@ -30,6 +37,18 @@ def test_example_config_resolves_beside_itself():
     assert spec.results == ResultsSource(local_dir=EXAMPLE.parent)
     assert spec.app_data == ResultsSource(local_dir=EXAMPLE.parent / "app_data")
     assert spec.condition_columns == ["disease"]
+
+
+def test_load_raw_reads_a_config_datasets_own_file(tmp_path):
+    """Even when the config reuses a paper dataset's key."""
+    assert set(data.COHORT_LOADERS) == set(PAPER_DATASETS)
+    anndata.AnnData(np.ones((2, 3))).write_h5ad(tmp_path / "mine.h5ad")
+    spec = replace(
+        PAPER_DATASETS["alad"],
+        adata_file="mine.h5ad",
+        results=ResultsSource(local_dir=tmp_path),
+    )
+    assert data.load_raw(spec).shape == (2, 3)
 
 
 def test_results_are_downloaded_once_and_cached(tmp_path):
@@ -68,7 +87,7 @@ def test_cohort_loader_matches_prepare_dataset(tmp_path, max_cells):
     path = tmp_path / "counts.h5ad"
     vsparse.VCSCAnnData.from_anndata(raw, format="csr").write_h5ad(path, format="ivcsc")
 
-    loaded = cohorts._filter_and_normalize(
+    loaded = data._filter_and_normalize(
         vsparse.load_packed(path),
         condition_column="sample",
         in_cohort=np.ones(300, dtype=bool),
@@ -78,7 +97,7 @@ def test_cohort_loader_matches_prepare_dataset(tmp_path, max_cells):
     if max_cells is not None:
         assert (loaded.obs["sample"].value_counts() == max_cells).all()
         raw = raw[loaded.obs_names].copy()
-    expected = prepare_dataset(raw, "sample", cohorts.GENE_THRESHOLD, normalize=True)
+    expected = prepare_dataset(raw, "sample", data.GENE_THRESHOLD, normalize=True)
 
     assert list(loaded.obs_names) == list(expected.obs_names)
     np.testing.assert_allclose(
