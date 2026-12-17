@@ -45,6 +45,7 @@ It then:
 Load the tutorial data with each BAL sample (``dsco_id``) as a condition::
 
     import anndata
+    import pandas as pd
     from cccrise.import_data import (
         import_ligand_receptor_pairs,
         prepare_dataset,
@@ -54,6 +55,9 @@ Load the tutorial data with each BAL sample (``dsco_id``) as a condition::
 
     path = "data/alad_tutorial_subset.h5ad" if SUBSET else "data/BAL-scRNAseq.raw.h5ad"
     X = anndata.read_h5ad(path)
+    if "broad_cell_type" not in X.obs:
+        celltypes = pd.read_parquet("data/alad_celltypes.parquet")
+        X.obs["broad_cell_type"] = celltypes["broad_cell_type"].reindex(X.obs_names).to_numpy()
     X = prepare_dataset(X, condition_name="dsco_id", gene_threshold=0.001, normalize=True)
     X_raw = X.copy()  # the prepared cells, before any fit
     lr_pairs = import_ligand_receptor_pairs()
