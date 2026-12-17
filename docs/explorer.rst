@@ -58,7 +58,7 @@ A datasets config file describes your fit. Download the example config, :downloa
 
    The ``.h5ad`` must hold exactly the cells, genes, and pre-processing that the fit used. ``do_embedding=True`` stores the PaCMAP embedding drawn by the Component Explorer tab. The rank selection sweeps must be named in the config (``rise_rank_file`` and ``cpd_rank_file``) to show them on the Rank Selection tab.
 
-2. Build the per-cell tables that the app reads. Do this once per fit. The app does not need the ``.h5ad`` afterward::
+2. Build the per-cell tables read by the app. Do this once per fit. The app does not need the ``.h5ad`` afterward::
 
        cccrise-explorer-build --config explorer_datasets.yaml
 

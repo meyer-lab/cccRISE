@@ -90,4 +90,4 @@ If you use cccRISE in your work, please cite the CCC-RISE publication as follows
 
 Samuel Amidon\*, Ethan Hurt\*, Andrew Ramirez, Nathaniel Thomas, Daniel R. Calabrese, John R. Greenland, Aaron S. Meyer (\*equal contribution)
 
-_Under revision at Molecular Systems Biology_, 2026.
+In preprint on bioRxiv (2026). DOI: `10.64898/2026.04.14.718551 <https://doi.org/10.64898/2026.04.14.718551>`_
