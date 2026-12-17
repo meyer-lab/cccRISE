@@ -1,5 +1,7 @@
 output/
 !cccrise_paper/data/
+# The cohorts' raw counts (see README.md)
+cccrise_paper/data/raw/
 # Entry-level significance results (~100 MB), deposited rather than committed
 cccrise_paper/data/validation_results/significance_entries_*.nc
 # Quarto manuscript build outputs

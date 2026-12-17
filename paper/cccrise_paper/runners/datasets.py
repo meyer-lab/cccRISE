@@ -15,8 +15,9 @@ from typing import Any
 import anndata
 
 from .cohorts import (
+    ALAD_RAW_PATH,
     IBD_EXCLUDED_BROAD_CELL_TYPES,
-    IBD_FULL_COHORT_IVCSC,
+    IBD_RAW_PATH,
     import_alad,
     import_ibdverse,
 )
@@ -251,7 +252,7 @@ DATASETS: dict[str, DatasetSpec] = {
         loader=import_alad,
         condition_column="dsco_id",
         factors_filename="bal_alad_factors.nc",
-        source_file=Path("/opt/IVCSC/BAL-scRNAseq.raw.h5ad"),
+        source_file=ALAD_RAW_PATH,
         celltype_column="broad_cell_type",
         fine_celltype_column="celltype",
         group_column="ALADstatus",
@@ -265,7 +266,7 @@ DATASETS: dict[str, DatasetSpec] = {
         loader=import_ibdverse,
         condition_column="sanger_sample_id",
         factors_filename="ibd_ti_factors.nc",
-        source_file=IBD_FULL_COHORT_IVCSC,
+        source_file=IBD_RAW_PATH,
         celltype_column="broad_cell_type",
         fine_celltype_column="celltype",
         group_column="inflammation_status",

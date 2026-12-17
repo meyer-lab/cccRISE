@@ -1,6 +1,6 @@
 # CCC-RISE paper
 
-This folder holds the analyses, figures, and manuscript of the CCC-RISE paper. It is a separate [uv](https://docs.astral.sh/uv/) project, `cccRISE-paper` (import name `cccrise_paper`), and installs the `cccrise` package from the parent folder.
+This repository holds the analyses, figures, and manuscript of the CCC-RISE paper:
 
 | Path                         | Contents                                                             |
 | ---------------------------- | -------------------------------------------------------------------- |
@@ -21,7 +21,7 @@ git clone https://github.com/meyer-lab/cccRISE-paper.git
 
 The raw data of the acute lung allograft dysfunction (ALAD) and inflammatory bowel disease (IBD) cohorts are or will be publicly available. These are needed for certain runners and figures that require single-cell information.
 
-The ALAD data will be deposited in the Gene Expression Omnibus (GEO) under accession [GSETBD](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSETBD) (placeholder: not yet public). The IBD data are available through ArrayExpress under accession [E-MTAB-16986](https://www.ebi.ac.uk/biostudies/arrayexpress/studies/E-MTAB-16986). Download the count matrices and move them to `cccrise_paper/data/raw` in your copy of the repository.
+The ALAD data will be deposited in the Gene Expression Omnibus (GEO) under accession [GSETBD](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSETBD) (placeholder: not yet public). The IBD data are available through ArrayExpress under accession [E-MTAB-16986](https://www.ebi.ac.uk/biostudies/arrayexpress/studies/E-MTAB-16986). Download the count matrices and move them to `cccrise_paper/data/raw/` in your copy of the repository, named `BAL-scRNAseq.raw.h5ad` (ALAD) and `full_IBD_cohort.ivcsc.h5ad` (IBD).
 
 Then, run every command from `paper/`:
 

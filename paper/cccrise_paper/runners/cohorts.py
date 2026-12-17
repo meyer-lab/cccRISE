@@ -17,8 +17,10 @@ from scipy.sparse import csr_array
 
 from .gene_filters import mito_ribo_mask
 
-IBD_DATA_DIR = Path("/opt/IVCSC")
-IBD_FULL_COHORT_IVCSC = IBD_DATA_DIR / "full_IBD_cohort.ivcsc.h5ad"
+#: The cohorts' raw counts, git-ignored (see the README for the downloads)
+RAW_DATA_DIR = Path(__file__).parent.parent / "data" / "raw"
+ALAD_RAW_PATH = RAW_DATA_DIR / "BAL-scRNAseq.raw.h5ad"
+IBD_RAW_PATH = RAW_DATA_DIR / "full_IBD_cohort.ivcsc.h5ad"
 
 # Depth-normalize to the median, scale by gene sum, then log10(1 + 1000x)
 IBD_NORMALIZATION = vsparse.RECIPES["parafac2"]
@@ -118,7 +120,7 @@ def _load_normalized(
 
 
 def import_alad(
-    filename: str | Path = "/opt/IVCSC/BAL-scRNAseq.raw.h5ad",
+    filename: str | Path = ALAD_RAW_PATH,
     gene_threshold: float = 0.001,
     normalize: bool = True,
 ):
@@ -246,7 +248,7 @@ def use_gene_symbols(
 
 
 def import_ibdverse(
-    filename: str | Path = IBD_FULL_COHORT_IVCSC,
+    filename: str | Path = IBD_RAW_PATH,
     gene_threshold: float = 0.001,
     normalize: bool = True,
     condition_name: str = "sanger_sample_id",

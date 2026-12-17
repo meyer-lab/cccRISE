@@ -215,12 +215,12 @@ def test_summarize_anova_stability_metrics():
 def test_run_saved_factors_anova_and_multiple_associations():
     """`run_saved_factors_anova`, `run_multiple_factors_anova`, and the Figure 3
     association plots work."""
-    import os
+    from cccrise_paper.runners.cohorts import ALAD_RAW_PATH, import_alad
 
     # `resolve_factors_and_metadata` falls back to loading the real ALAD
     # source file for `ALADstatus` annotations not stored in the saved
     # factors dataset; that file is private and absent on CI runners.
-    if not os.path.exists("/opt/IVCSC/BAL-scRNAseq.raw.h5ad"):
+    if not ALAD_RAW_PATH.exists():
         pytest.skip("requires local ALAD source data")
 
     import matplotlib.pyplot as plt
@@ -228,7 +228,6 @@ def test_run_saved_factors_anova_and_multiple_associations():
 
     from cccrise_paper.figures import common
     from cccrise_paper.figures.figure3 import _common as figure3_data
-    from cccrise_paper.runners.cohorts import import_alad
 
     alad_adata = import_alad(gene_threshold=0.001, normalize=True)
     ds = load_factors_netcdf("cccrise_paper/data/factors/bal_alad_factors.nc")
