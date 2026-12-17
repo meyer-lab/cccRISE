@@ -23,17 +23,17 @@ from cccrise.app.ui_helpers import (
 )
 
 
-def register_rank_tab(input, rise_rank, cpd_rank) -> None:
+def register_rank_tab(dataset, rise_rank, cpd_rank) -> None:
     """Register Rank Selection tab outputs on the active Shiny session."""
 
     @render.ui
     def rank_selection_body():
-        sweeps = load_rank_selection(input.dataset())
+        sweeps = load_rank_selection(dataset().spec.key)
         if sweeps.rise is None and sweeps.cpd is None:
             return ui.markdown(
-                "This dataset has no rank-selection sweeps. Run "
-                "`cccrise-riserank` and `cccrise-cpdrank`, then set the "
-                "dataset's `rise_rank_file` and `cpd_rank_file` to their output."
+                "This dataset has no rank-selection sweeps. Save them with "
+                "`cccrise.rank_selection.save_rank_sweep`, then set the "
+                "dataset's `rise_rank_file` and `cpd_rank_file` to the files."
             )
         middle = (
             "CPD fit R²X and k-fold imputation R²X."
@@ -76,7 +76,7 @@ def register_rank_tab(input, rise_rank, cpd_rank) -> None:
     @render.plot
     @styled_figure()
     def rank_selection_plot():
-        sweeps = load_rank_selection(input.dataset())
+        sweeps = load_rank_selection(dataset().spec.key)
         width_px, height_px = RANK_SELECTION_PX
         fig, axes = plt.subplots(
             2, 2, figsize=(width_px / 100, height_px / 100), layout="tight"

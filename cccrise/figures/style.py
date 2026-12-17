@@ -7,10 +7,6 @@ figures are 87 mm (one column) or 180 mm (two columns) wide and at most
 size; panels are labeled with bold upper-case letters at the top left. Figures
 are therefore drawn at final print size, so every size below is the printed
 size.
-
-Colors reference the Shiny explorer's scheme (`app/style.py`: sender orange,
-receiver blue, tab10 cell types) but are defined independently here, so
-figure and app styling can change separately.
 """
 
 import matplotlib.pyplot as plt

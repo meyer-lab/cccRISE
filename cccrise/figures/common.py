@@ -55,7 +55,6 @@ from ..anova import (
     prepare_group_labels,
 )
 from ..factors import (
-    DATA_DIR,
     load_factors_to_anndata,
     track_loaded_factors,
 )
@@ -78,7 +77,6 @@ ALAD_FACTORS_PATH = DATASETS["alad"].factors_path()
 
 __all__ = [
     "ALAD_FACTORS_PATH",
-    "DATA_DIR",
     "clean_memory",
     "genFigure",
     "get_alad_data",
@@ -1473,7 +1471,7 @@ def group_loadings(
     ).dropna(subset=["Status"])
 
 
-#: Outcome levels as figures and the app display them; the source data keep
+#: Outcome levels as figures display them; the source data keep
 #: the original labels.
 LEVEL_LABELS = {
     "No CLAD/Stable": "Stable",

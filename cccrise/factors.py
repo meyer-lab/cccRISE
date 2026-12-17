@@ -20,7 +20,6 @@ from parafac2.utils import polar_factor
 from .ccc_rise import add_cell_embeddings
 from .import_data import add_cond_idxs
 
-DATA_DIR = Path(__file__).parent / "data"
 #: Factors-file attribute fingerprinting the fit's cells (see `save_ccc_rise_fit`).
 CELL_IDS_ATTR = "cell_ids_sha256"
 #: Optional sink set by `track_loaded_factors` while a figure build records

@@ -14,8 +14,9 @@ from matplotlib.text import Text
 from shiny import ui
 
 from cccrise.app import style
-from cccrise.app.data import DATASETS, LoadedDataset
+from cccrise.app.data import LoadedDataset
 from cccrise.app.plots import fit_heatmap_row, pacmap_axes, plot_celltype_points
+from cccrise.app.registry import DATASETS
 
 DATASET_CHOICES = {key: spec.label for key, spec in DATASETS.items()}
 

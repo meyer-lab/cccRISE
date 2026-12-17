@@ -56,6 +56,17 @@ Rank Selection & Model Comparison
 
 .. autofunction:: cccrise.rank_selection.per_component_fms
 
+Resampling
+~~~~~~~~~~
+
+These functions set up the refits that test a CCC-RISE model's stability. See the :doc:`tutorial` for an example.
+
+.. autofunction:: cccrise.resampling.jackknife_units
+
+.. autofunction:: cccrise.resampling.leave_out_patient
+
+.. autofunction:: cccrise.resampling.replicate_seed
+
 Association Testing
 ~~~~~~~~~~~~~~~~~~~
 

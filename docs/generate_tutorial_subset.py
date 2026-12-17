@@ -19,8 +19,8 @@ from scipy.sparse import csr_array
 from cccrise.import_data import (
     cap_cells_per_condition,
     import_ligand_receptor_pairs,
+    prepare_dataset,
 )
-from cccrise.runners.cohorts import import_alad
 
 DATA_DIR = Path(__file__).parent / "data"
 #: Full ALAD cohort as downloaded from GEO (GSE000000 is a placeholder)
@@ -68,7 +68,9 @@ def variable_genes(counts: anndata.AnnData) -> np.ndarray:
 
 
 def main() -> None:
-    full = import_alad(FULL_DATA_PATH, normalize=False)
+    full = prepare_dataset(
+        anndata.read_h5ad(FULL_DATA_PATH), CONDITION_COLUMN, gene_threshold=0.001
+    )
     samples = pick_samples(full.obs)
     in_samples = full.obs[CONDITION_COLUMN].isin(samples).to_numpy()
     cells = cap_cells_per_condition(

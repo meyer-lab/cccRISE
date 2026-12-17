@@ -1,8 +1,8 @@
 """
 EMBO Press's Reagents and Tools table, its Software section: CCC-RISE's
 repository at the commit generating the table, Python and the packages the
-method itself rests on (`CORE_PACKAGES`, not those only plotting, serving the
-app or reading/writing files), each with its PyPI page and the version
+method itself rests on (`CORE_PACKAGES`, not those only plotting or
+reading/writing files), each with its PyPI page and the version
 `uv.lock` pins, and the comparator methods
 (`COMPARATORS`) with their papers and repositories. Written to
 `output/source_data/software_versions.csv`, and as an HTML table (with *et

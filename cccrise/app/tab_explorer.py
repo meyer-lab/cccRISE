@@ -9,7 +9,7 @@ from shiny import reactive, render, ui
 
 from cccrise.anova import run_saved_factors_anova
 from cccrise.app import style
-from cccrise.app.data import DATASETS, LoadedDataset, read_depth_corrected
+from cccrise.app.data import LoadedDataset, read_depth_corrected
 from cccrise.app.plots import (
     SATURATION_PERCENTILE,
     celltype_grid_shape,
@@ -25,6 +25,7 @@ from cccrise.app.plots import (
     plot_weight_boxplot,
     plot_weight_histogram_grid,
 )
+from cccrise.app.registry import DATASETS
 from cccrise.app.ui_helpers import (
     ASSOC_STAT_CHOICES,
     COMPARISON_COMPONENT_INPUTS,
@@ -200,8 +201,8 @@ def register_explorer_tab(input, dataset, rise_rank, cpd_rank) -> None:
         celltypes = sorted(ds.adata.obs[ds.spec.celltype_col].unique().tolist())
         component_choices = [str(i) for i in range(1, cpd_rank() + 1)]
         no_pacmap = ui.markdown(
-            "_PaCMAP coordinates are unavailable. Fit with `cccrise-run` "
-            "without `--no-embedding`, then run `cccrise-explorer-build`._"
+            "_PaCMAP coordinates are unavailable. Fit with "
+            "`do_embedding=True`, then run `cccrise-explorer-build`._"
         )
         width, per_eigenstate, height = EIGENSTATE_HEATMAP_PX
         cap = ds.spec.max_cells_per_condition

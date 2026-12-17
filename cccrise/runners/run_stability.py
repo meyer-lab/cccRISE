@@ -46,6 +46,7 @@ from ..ccc_rise import (
     RISE_COMPRESSION_OPTIONS,
 )
 from ..import_data import import_ligand_receptor_pairs
+from ..resampling import jackknife_units, replicate_seed
 from ..validation.stability import (
     DEFAULT_AXES,
     JACKKNIFE_AXIS,
@@ -54,9 +55,7 @@ from ..validation.stability import (
     STAGE_RISE,
     axis_skip_modes,
     fit_stability_pipeline,
-    jackknife_units,
     metric_interval,
-    replicate_seed,
     stability_replicates,
     summarize_anova_stability,
     summarize_component_stability,

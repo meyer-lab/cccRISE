@@ -262,7 +262,7 @@ There are many ways to evaluate a fit's robustness, which are described in the p
 
     import pandas as pd
     from cccrise.rank_selection import per_component_fms
-    from cccrise.validation.stability import (
+    from cccrise.resampling import (
         jackknife_units,
         leave_out_patient,
         replicate_seed,

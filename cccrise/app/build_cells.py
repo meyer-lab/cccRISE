@@ -9,24 +9,25 @@ without the single-cell data. Re-run it after you refit a dataset:
 """
 
 import argparse
+import hashlib
+import subprocess
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from importlib.metadata import version
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
+import yaml
 
-from cccrise.app.data import (
-    DATASETS,
-    PACMAP_COLUMNS,
-    PROJECTION_PREFIX,
-    DatasetSpec,
-    load_config,
-)
+from cccrise.app.data import PACMAP_COLUMNS, PROJECTION_PREFIX, load_raw
+from cccrise.app.registry import DATASETS, DatasetSpec, load_config, sidecar_path
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
 from cccrise.import_data import cap_cells_per_condition
-from cccrise.runners.provenance import build_metadata, sha256_file, write_metadata
 from cccrise.utils import condition_read_depths
 
+REPO_ROOT = Path(__file__).parents[2]
 #: Seed of `cap_cells_per_condition`'s draw of the cells kept
 SEED = 0
 
@@ -39,7 +40,7 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     """
     adata = load_factors_to_anndata(
         spec.factors_path,
-        adata=spec.load_raw(),
+        adata=load_raw(spec),
         condition_column=spec.condition_col,
     )
     obs = cast(pd.DataFrame, adata.obs)
@@ -77,8 +78,7 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
             "pacmap_note": (
                 f"{spec.factors_file} stores no PaCMAP (its fit ran without "
                 "one), so the PaCMAP columns come from a refit of the same "
-                "cells with it, `cccrise-run --dataset "
-                f"{spec.key}` at the fit's ranks and seed. Every RISE and CPD "
+                "cells with it, at the fit's ranks and seed. Every RISE and CPD "
                 "factor component of the refit matches the fit's to the "
                 "cosine below, so the PaCMAP lays out these cells' "
                 "projections. The refit itself (sha256 above) is not kept: "
@@ -93,25 +93,25 @@ def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     if pacmap is not None:
         cells[PACMAP_COLUMNS] = np.asarray(pacmap, dtype=np.float16)[keep]
 
-    metadata = build_metadata(
-        {
-            "dataset": spec.key,
-            "factors_file": spec.factors_file,
-            "factors_sha256": sha256_file(spec.factors_path),
-            **pacmap_fields,
-            "max_cells_per_condition": spec.max_cells_per_condition,
-            "seed": SEED,
-            "command": "cccrise-explorer-build"
-            + (f" --dataset {spec.key} --pacmap-from <refit>" if pacmap_from else ""),
-        }
-    )
-    spec.cells_path.parent.mkdir(parents=True, exist_ok=True)
-    for path, table in (
-        (spec.conditions_path, conditions.reset_index()),
-        (spec.cells_path, cells),
+    provenance = {
+        "dataset": spec.key,
+        "factors_file": spec.factors_file,
+        "factors_sha256": sha256_file(spec.factors_path),
+        **pacmap_fields,
+        "max_cells_per_condition": spec.max_cells_per_condition,
+        "seed": SEED,
+        "command": "cccrise-explorer-build"
+        + (f" --dataset {spec.key} --pacmap-from <refit>" if pacmap_from else ""),
+    }
+    app_data_dir = cast(Path, spec.app_data.local_dir)  # always set
+    app_data_dir.mkdir(parents=True, exist_ok=True)
+    for filename, table in (
+        (spec.conditions_file, conditions.reset_index()),
+        (spec.cells_file, cells),
     ):
+        path = app_data_dir / filename
         table.to_parquet(path, index=False, compression="zstd")
-        write_metadata(path, metadata)
+        write_provenance(path, provenance)
         print(f"Wrote {path} ({len(table)} rows)", flush=True)
 
 
@@ -146,6 +146,41 @@ def _refit_pacmap(spec: DatasetSpec, path: Path) -> tuple[np.ndarray, float]:
     if cosine < MIN_REFIT_COSINE:
         raise ValueError(f"{path}'s factors differ from {spec.factors_file}'s.")
     return refit["cell_pacmap"].values, cosine
+
+
+def write_provenance(path: Path, fields: Mapping[str, Any]) -> None:
+    """Write `fields`, the code version, and the time beside the table at `path`."""
+    record = {
+        **fields,
+        "cccrise_version": version("cccrise"),
+        "git_sha": git_sha(),
+        "generated": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    sidecar_path(path).write_text(
+        yaml.safe_dump(record, sort_keys=False, allow_unicode=True, width=88)
+    )
+
+
+def git_sha() -> str | None:
+    """The commit of a clone, marked ``-dirty`` if its tracked files changed.
+
+    None for an installed package.
+    """
+    if not (REPO_ROOT / ".git").exists():
+        return None
+    return subprocess.run(
+        ["git", "describe", "--always", "--abbrev=40", "--exclude=*", "--dirty"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def sha256_file(path: Path) -> str:
+    """Checksum of the file at `path`."""
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def main() -> None:

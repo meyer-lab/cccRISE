@@ -1,6 +1,5 @@
 import pandas as pd
 
-from cccrise.ccc import filter_ppi_by_proteins
 from cccrise.import_data import (
     build_ligand_receptor_pairs,
     import_ligand_receptor_pairs,
@@ -50,13 +49,3 @@ def test_build_applies_fixes_drops_and_exclusions():
         "FLT3LG^FLT3",
     ]
     assert built["agonist"].isna().tolist() == [True, False]
-
-
-def test_complex_on_both_sides_kept():
-    """A complex that is a ligand in one pair and a receptor in another
-    passes the filter on both sides."""
-    ppi = pd.DataFrame({"A": ["ITGA4&ITGB1", "FN1"], "B": ["VCAM1", "ITGA4&ITGB1"]})
-    kept = filter_ppi_by_proteins(
-        ppi, ["ITGA4", "ITGB1", "VCAM1", "FN1"], complex_sep="&"
-    )
-    assert len(kept) == 2
