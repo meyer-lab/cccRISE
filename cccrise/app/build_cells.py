@@ -4,7 +4,6 @@ The RISE projections of each condition need every cell the fit used, so this
 command loads all of them once. The app then reads only the tables and runs
 without the single-cell data. Re-run it after you refit a dataset:
 
-    cccrise-explorer-build [--dataset alad ibd]
     cccrise-explorer-build --config DATASETS.yaml [--dataset KEY ...]
 """
 
@@ -22,7 +21,7 @@ import pandas as pd
 import yaml
 
 from cccrise.app.data import PACMAP_COLUMNS, PROJECTION_PREFIX, load_raw
-from cccrise.app.registry import DATASETS, DatasetSpec, load_config, sidecar_path
+from cccrise.app.registry import DatasetSpec, load_config, sidecar_path
 from cccrise.factors import load_factors_netcdf, load_factors_to_anndata
 from cccrise.import_data import cap_cells_per_condition
 from cccrise.utils import condition_read_depths
@@ -188,8 +187,8 @@ def main() -> None:
     parser.add_argument(
         "--config",
         type=Path,
-        default=None,
-        help="Datasets config YAML to build instead of the paper's datasets.",
+        required=True,
+        help="Datasets config YAML to build.",
     )
     parser.add_argument(
         "--dataset", nargs="+", default=None, help="Dataset keys (default: all)."
@@ -202,7 +201,7 @@ def main() -> None:
         "cells. Needs a single --dataset.",
     )
     args = parser.parse_args()
-    datasets = DATASETS if args.config is None else load_config(args.config)
+    datasets = load_config(args.config)
     keys = args.dataset or list(datasets)
     if args.pacmap_from is not None and len(keys) != 1:
         parser.error("--pacmap-from takes a single --dataset.")

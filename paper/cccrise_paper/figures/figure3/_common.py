@@ -10,7 +10,7 @@ import anndata
 import numpy as np
 import pandas as pd
 from adjustText import adjust_text
-from cccrise.anova import resolve_factors_and_metadata, run_multiple_factors_anova
+from cccrise.anova import _resolve_factors_and_metadata, run_multiple_factors_anova
 from cccrise.factors import load_factors_netcdf
 from matplotlib import pyplot as plt
 
@@ -119,7 +119,7 @@ ASSOCIATIONS: list[dict[str, Any]] = [
 @cache
 def factors_adata() -> anndata.AnnData:
     """The canonical fit attached to the ALAD source data's annotations."""
-    adata, _, _ = resolve_factors_and_metadata(
+    adata, _, _ = _resolve_factors_and_metadata(
         SPEC.factors_path(), adata=SPEC.load(), condition_column=SPEC.condition_column
     )
     return adata

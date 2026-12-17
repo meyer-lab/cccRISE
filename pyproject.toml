@@ -63,7 +63,6 @@ module-root = ""
 [dependency-groups]
 dev = [
     "cccrise[explorer,tutorial]",
-    "vsparse>=0.6.0",  # reads the raw ALAD and IBD data (cccrise-explorer-build)
     "tensorly-viz>=0.1.7",
     "pytest>=8.0",
     "pytest-cov>=6.0",

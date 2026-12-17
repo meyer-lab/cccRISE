@@ -24,18 +24,22 @@ From a clone of the repository, run the same command through ``uv``. To restart 
 The paper's results
 -------------------
 
-The app downloads the paper's results from GitHub the first time it is launched. It caches downloads in ``~/.cache/cccrise/``, or in ``$XDG_CACHE_HOME/cccrise/`` depending on user settings. Later app sessions read the cache. The results have two parts:
+The app downloads the paper's results from GitHub the first time you select a dataset. It caches downloads in ``~/.cache/cccrise/``, or in ``$XDG_CACHE_HOME/cccrise/`` depending on user settings. Later app sessions read the cache. The downloaded results have two parts, both hosted in the paper repository:
 
 - The paper's factors and rank-selection sweeps.
-- The app's per-cell tables, which hold the condition, cell type, RISE projections, and PaCMAP coordinates of each cell.
+- The app's per-cell tables (``app_data/``), which hold the condition, cell type, RISE projections, and PaCMAP coordinates of each cell.
 
 To delete all downloaded results, run::
 
     cccrise-prune-cache
 
-The app downloads the results again the next time it is launched. Pruning does not touch ``app_data/`` in a clone or the tables of custom datasets.
+The app downloads the results again the next time you select a dataset. Pruning does not touch the tables of custom datasets.
 
-To rebuild the per-cell tables in ``app_data/`` from the paper's single-cell data, run ``uv run cccrise-explorer-build`` from a clone. Add ``--dataset alad`` or ``--dataset ibd`` to rebuild only one of the datasets.
+To read the paper's results from a local clone of the paper repository instead of downloading them, set ``CCCRISE_RESULTS_DIR`` and ``CCCRISE_APP_DATA_DIR``::
+
+    CCCRISE_RESULTS_DIR=/path/to/cccRISE-paper/cccrise_paper/data \
+    CCCRISE_APP_DATA_DIR=/path/to/cccRISE-paper/app_data \
+    cccrise-explorer
 
 Exploring your own results
 --------------------------
@@ -52,9 +56,9 @@ A datasets config file describes your fit. Download the example config, :downloa
        fit = run_ccc_rise_workflow(adata, ..., condition_column="sample", do_embedding=True)
        save_ccc_rise_fit("results/my_cohort_factors.nc", adata, fit, "sample")
 
-   The ``.h5ad`` must hold exactly the cells, genes, and pre-processing that the fit used. ``do_embedding=True`` stores the PaCMAP embedding drawn by the Component Explorer tab. The rank selection sweeps must be named in the config (``rise_rank_file``, ``cpd_rank_file``, and ``cpd_imputation_file``) to show them on the Rank Selection tab.
+   The ``.h5ad`` must hold exactly the cells, genes, and pre-processing that the fit used. ``do_embedding=True`` stores the PaCMAP embedding drawn by the Component Explorer tab. The rank selection sweeps must be named in the config (``rise_rank_file`` and ``cpd_rank_file``) to show them on the Rank Selection tab.
 
-2. Build the per-cell tables that the app reads. Do this once per fit. The app does not need the ``.h5ad`` afterward::
+2. Build the per-cell tables read by the app. Do this once per fit. The app does not need the ``.h5ad`` afterward::
 
        cccrise-explorer-build --config explorer_datasets.yaml
 

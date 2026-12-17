@@ -53,9 +53,9 @@ import numpy as np
 import pandas as pd
 import scanpy as sc
 from cccrise.anova import (
+    _resolve_factors_and_metadata,
     get_sample_to_group,
     prepare_group_labels,
-    resolve_factors_and_metadata,
     run_multiple_factors_anova,
 )
 from cccrise.factors import load_factors_netcdf
@@ -323,7 +323,7 @@ def run_alad_programs(spec: DatasetSpec, random_state: int, command: str) -> Non
     lr = factors["lr_pair"].values.astype(str)
     print("1. Loading the cohort, projecting it, rebuilding its tensor...", flush=True)
     raw = spec.load()
-    adata, _, _ = resolve_factors_and_metadata(
+    adata, _, _ = _resolve_factors_and_metadata(
         spec.factors_path(), adata=raw, condition_column=spec.condition_column
     )
     tensor = cccrise_tensor(spec.factors_path(), raw, spec.condition_column)

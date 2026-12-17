@@ -70,10 +70,10 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/stable/", None),
     "scipy": ("https://docs.scipy.org/doc/scipy/", None),
     "pandas": ("https://pandas.pydata.org/docs/", None),
-    "anndata": ("https://anndata.readthedocs.io/en/stable/", None),
+    "anndata": ("https://anndata.scverse.org/en/stable/", None),
     "sklearn": ("https://scikit-learn.org/stable/", None),
-    "tensorly": ("http://tensorly.org/stable/", None),
-    "scanpy": ("https://scanpy.readthedocs.io/en/stable/", None),
+    "tensorly": ("https://tensorly.org/stable/", None),
+    "scanpy": ("https://scanpy.scverse.org/en/stable/", None),
 }
 
 # Options for HTML output

@@ -33,7 +33,7 @@ import argparse
 
 import numpy as np
 import pandas as pd
-from cccrise.anova import resolve_factors_and_metadata
+from cccrise.anova import _resolve_factors_and_metadata
 from cccrise.ccc_rise import CPD_DTYPE, CPD_FIT_OPTIONS, run_ccc_rise_workflow
 from cccrise.import_data import import_ligand_receptor_pairs
 
@@ -99,7 +99,7 @@ def run_reduced_rise(
     print(f"=== Reduced RISE: {spec.label}, RISE {rise_rank} / CPD {cpd_rank} ===")
     reported = read_metadata(spec.factors_path())["rank_selection"]
     adata = spec.load()
-    reference, _, _ = resolve_factors_and_metadata(
+    reference, _, _ = _resolve_factors_and_metadata(
         spec.factors_path(), adata=adata, condition_column=spec.condition_column
     )
     fit = run_ccc_rise_workflow(

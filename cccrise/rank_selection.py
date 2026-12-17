@@ -392,9 +392,10 @@ def cpd_imputation_sweep(
 ) -> pd.DataFrame:
     """Test how well CPD predicts held-out tensor entries at every rank.
 
-    The tensor entries are split into `n_folds` random folds. A CPD model fit on n – 1
-    folds is used to predict the held-out fold. The imputation R²X computes the
-    difference between the combined imputed folds and the original tensor.
+    The tensor entries are split into `n_folds` random folds. Each CPD model is
+    fit on `n_folds` – 1 folds and used to predict the held-out fold. The
+    imputation R²X is the fraction of variance explained between the combined
+    imputed folds and the original tensor.
 
     Parameters
     ----------

@@ -9,6 +9,7 @@ This repository holds the analyses, figures, and manuscript of the CCC-RISE pape
 | `cccrise_paper/validation/`  | Stability, significance, and NicheNet analyses                       |
 | `cccrise_paper/figures/`     | Scripts for generating figure visuals                                |
 | `cccrise_paper/data/`        | Committed results, with their documentation                          |
+| `app_data/`                  | Pre-built per-cell tables for the CCC-RISE Explorer                  |
 | `manuscript/`                | Quarto source of the manuscript, appendix, and response to reviewers |
 
 ## Setup
@@ -23,10 +24,10 @@ The raw data of the acute lung allograft dysfunction (ALAD) and inflammatory bow
 
 The ALAD data will be deposited in the Gene Expression Omnibus (GEO) under accession [GSETBD](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSETBD) (placeholder: not yet public). The IBD data are available through ArrayExpress under accession [E-MTAB-16986](https://www.ebi.ac.uk/biostudies/arrayexpress/studies/E-MTAB-16986). Download the count matrices and move them to `cccrise_paper/data/raw/` in your copy of the repository, named `BAL-scRNAseq.raw.h5ad` (ALAD) and `full_IBD_cohort.ivcsc.h5ad` (IBD).
 
-Then, run every command from `paper/`:
+Then, run every command from the repository root:
 
 ```bash
-cd paper
+cd cccRISE-paper
 uv sync
 ```
 

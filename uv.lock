@@ -137,7 +137,6 @@ dev = [
     { name = "ruff" },
     { name = "tensorly-viz" },
     { name = "ty" },
-    { name = "vsparse" },
     { name = "vulture" },
     { name = "xenon" },
 ]
@@ -181,7 +180,6 @@ dev = [
     { name = "ruff", specifier = ">=0.16.1" },
     { name = "tensorly-viz", specifier = ">=0.1.7" },
     { name = "ty", specifier = ">=0.0.1" },
-    { name = "vsparse", specifier = ">=0.6.0" },
     { name = "vulture", specifier = ">=2.16" },
     { name = "xenon", specifier = ">=0.9.3" },
 ]

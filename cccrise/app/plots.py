@@ -183,17 +183,6 @@ def plot_cpd_fit_r2x(sweep: pd.DataFrame, ax: plt.Axes) -> None:
     ax.set_ylabel("Fit R²X")
 
 
-def plot_cpd_imputation_r2x(repeats: pd.DataFrame, ax: plt.Axes):
-    """Overlay k-fold imputation R2X (mean +/- SD over fold splits) on a
-    `plot_cpd_fit_r2x` axis, from `data.load_rank_selection`."""
-    by_rank = repeats.groupby("Rank")["ImputationR2X"]
-    mean, sd = by_rank.mean(), by_rank.std().fillna(0)
-    plot_mean_sd(ax, mean.index, mean, sd, style.COLORS["heldout"], "Imputation")
-    ax.set_ylabel("R²X")
-    ax.set_ylim(0, 1.05 * ax.dataLim.y1)
-    ax.legend(loc="lower right", borderaxespad=0.1)
-
-
 CPD_MODES = {"A": "Condition", "B": "Sender", "C": "Receiver", "D": "LR pair"}
 
 

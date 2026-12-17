@@ -1,4 +1,4 @@
-.PHONY: clean test ty profile_cpu manuscript figures source_data source_data_check tables
+.PHONY: clean test ty profile-cpu manuscript figures source_data source_data_check tables
 
 # One package per figure (cccrise_paper/figures/figure<N>/; a supplement is nested as
 # figure<N>/figureS_<name>/, or top-level if it supports no one figure), built

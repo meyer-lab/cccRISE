@@ -79,3 +79,14 @@ unused-ignore-comment = "ignore"
 
 [tool.pytest.ini_options]
 addopts = "-n auto"
+
+# Code that vulture reports as unused because its caller is out of sight
+[tool.vulture]
+exclude = ["*/tests/*"]
+ignore_names = [
+    # One-time setup helper that built the cached NicheNet matrix
+    "fetch_ligand_target_matrix",
+    # openpyxl cell style attributes
+    "font",
+    "alignment",
+]

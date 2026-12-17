@@ -131,7 +131,11 @@ def plot_pair_nulls(component: dict, n_top: int, ax) -> None:
     sd = null.std(axis=0)
     rows = np.arange(n_top)[::-1]
     bodies = ax.violinplot(
-        null / sd, positions=rows, vert=False, showextrema=False, widths=0.8
+        null / sd,
+        positions=rows,
+        orientation="horizontal",
+        showextrema=False,
+        widths=0.8,
     )
     for body in bodies["bodies"]:
         body.set(facecolor=style.COLORS["muted"], edgecolor="none", alpha=0.8)

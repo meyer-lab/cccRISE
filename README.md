@@ -7,7 +7,7 @@ CCC-RISE works in three steps. First, RISE (Reduction and Insight in Single-cell
 CCC-RISE provides a more nuanced and biologically meaningful analysis of intercellular communication dynamics by decomposing variation into distinct, interpretable patterns across conditions, cells, and LR pairs. This approach enables the identification of coordinated signaling programs that change across conditions, offering insights into how cellular communication networks respond to different experimental perturbations and disease states. Further, CCC-RISE does not require prior cell-type labels or clustering, which reduces bias and enables discovery of novel communication patterns. By scoring communication directly between unsupervised eigen-states, CCC-RISE maintains single-cell resolution and identifies signaling subpopulations obscured by pseudobulk or clustering-based approaches.
 
 - **Documentation:** [meyer-lab.github.io/cccRISE](https://meyer-lab.github.io/cccRISE/)
-- **Paper Repository:** [`paper/`](https://github.com/meyer-lab/cccRISE/tree/main/paper) holds the analyses, figures, and manuscript of the CCC-RISE paper.
+- **Paper Repository:** [`cccRISE-paper`](https://github.com/meyer-lab/cccRISE-paper) holds the analyses, figures, and manuscript of the CCC-RISE paper.
 
 ## Installation
 
@@ -90,4 +90,4 @@ If you use cccRISE in your work, please cite the CCC-RISE publication as follows
 
 Samuel Amidon\*, Ethan Hurt\*, Andrew Ramirez, Nathaniel Thomas, Daniel R. Calabrese, John R. Greenland, Aaron S. Meyer (\*equal contribution)
 
-_Under revision at Molecular Systems Biology_, 2026.
+In preprint on bioRxiv (2026). DOI: `10.64898/2026.04.14.718551 <https://doi.org/10.64898/2026.04.14.718551>`_
