@@ -41,8 +41,8 @@ def leave_out_patient(
     Returns
     -------
     anndata.AnnData
-        A copy without the patient's cells. Its gene means in ``var["means"]``
-        are recomputed from the remaining cells, which are used by RISE.
+        A copy without the patient's cells. Its gene means in ``var["means"]``,
+        which RISE uses for centering, are recomputed from the remaining cells.
 
     Raises
     ------

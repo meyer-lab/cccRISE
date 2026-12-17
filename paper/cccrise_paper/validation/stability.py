@@ -901,9 +901,10 @@ def _check_rosters(reference: dict[str, Any], fit: dict[str, Any], axis: str) ->
     The gene and LR-pair rosters are fixed in practice -- gene filtering happens
     in the loader before any replicate is drawn, and
     `ccc_rise.calculate_interaction_tensor` keeps every LR pair whose genes
-    remain -- so this should never fire. It raises rather than intersecting because a silent difference
-    is the dangerous case: `per_component_fms` would line up different genes or
-    different interactions row by row and return a perfectly plausible number.
+    remain -- so this should never fire. It raises rather than intersecting
+    because a silent difference is the dangerous case: `per_component_fms`
+    would line up different genes or different interactions row by row and
+    return a perfectly plausible number.
     The condition roster must match too, on every axis that compares the
     condition mode (all but `JACKKNIFE_AXIS`).
     """
