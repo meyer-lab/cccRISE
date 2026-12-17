@@ -61,10 +61,7 @@ from cccrise.factors import (
     load_factors_to_anndata,
 )
 from cccrise.rank_selection import distinct_minima
-from cccrise.utils import (
-    clean_memory,
-    correct_conditions,
-)
+from cccrise.utils import correct_conditions
 
 from ..runners.datasets import (
     ALAD_PROGRAMS_DIR,
@@ -76,7 +73,6 @@ from ..runners.provenance import read_metadata
 from . import style
 
 __all__ = [
-    "clean_memory",
     "genFigure",
     "load_factors_to_anndata",
     "load_runner_output",
