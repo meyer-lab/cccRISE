@@ -1,8 +1,8 @@
 # Upstream Scriabin (BlishLab/scriabin) at bce695b, loaded from a clone of the
 # repository rather than installed: the R files holding the functions these
 # scripts call (GenerateCCIM, InteractionPrograms, LoadLR), sourced with the
-# minimal text patches below. README.md has the setup. The clone's path is
-# SCRIABIN_SOURCE (default rcheck/upstream/scriabin); its commit is checked.
+# minimal text patches below. The clone's path is SCRIABIN_SOURCE (default
+# rcheck/upstream/scriabin); its commit is checked.
 #
 # Patches (each must match the pinned files exactly as often as stated):
 # - scriabin::mapvalues -> plyr::mapvalues: upstream's copy of plyr's

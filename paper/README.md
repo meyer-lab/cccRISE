@@ -21,7 +21,7 @@ git clone https://github.com/meyer-lab/cccRISE-paper.git
 
 The raw data of the acute lung allograft dysfunction (ALAD) and inflammatory bowel disease (IBD) cohorts are or will be publicly available. These are needed for certain runners and figures that require single-cell information.
 
-The ALAD data will be deposited in the Gene Expression Omnibus (GEO) under accession `GSETBD <https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSETBD>`_ (placeholder: not yet public). The IBD data are available through ArrayExpress under accession `E-MTAB-16986 <https://www.ebi.ac.uk/biostudies/arrayexpress/studies/E-MTAB-16986>`_. Download the count matrices and move them to `cccrise_paper/data/raw` in your copy of the repository.
+The ALAD data will be deposited in the Gene Expression Omnibus (GEO) under accession [GSETBD](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSETBD) (placeholder: not yet public). The IBD data are available through ArrayExpress under accession [E-MTAB-16986](https://www.ebi.ac.uk/biostudies/arrayexpress/studies/E-MTAB-16986). Download the count matrices and move them to `cccrise_paper/data/raw` in your copy of the repository.
 
 Then, run every command from `paper/`:
 

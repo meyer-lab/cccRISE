@@ -10,7 +10,7 @@ fits with cccRISE's (Figure 5).
 The single-cell comparators run the authors' own R code, sourced from pinned
 clones rather than installed: NICHES through ``niches_system.R``
 (``runners/run_niches.py``, scored by ``niches_programs``), and Scriabin
-through the scripts in ``scriabin/`` (its README has the R setup), whose
-per-sample programs ``scriabin_programs`` merges as upstream does
+through the scripts in ``scriabin/``, whose per-sample programs
+``scriabin_programs`` merges as upstream does
 (``runners/run_scriabin_seeds.py``).
 """
