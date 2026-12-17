@@ -18,7 +18,11 @@ from cccrise.ccc_rise import (
     run_ccc_rise_workflow,
     standardize_cc_pf2,
 )
-from cccrise.factors import load_factors_to_anndata, save_ccc_rise_fit
+from cccrise.factors import (
+    load_factors_to_anndata,
+    load_rise_reference,
+    save_ccc_rise_fit,
+)
 from cccrise.import_data import add_cond_idxs
 from cccrise.rank_selection import calculate_r2x, cpd_component_collinearity
 
@@ -377,6 +381,23 @@ def test_saved_fit_recomputes_its_own_projections(tmp_path, compress):
     np.testing.assert_allclose(
         np.asarray(recomputed["PaCMAP"]), np.asarray(original["PaCMAP"]), atol=5e-3
     )
+
+
+def test_load_rise_reference_rebuilds_the_communication_tensor(tmp_path):
+    adata, lr_pairs = _synthetic_adata(n_cells=160, n_cond=4, n_pairs=30, seed=3)
+    fit = run_ccc_rise_workflow(
+        adata.copy(), 3, lr_pairs, cpd_rank=2, random_state=0, backend="cpu", **FIT_KW
+    )
+    path = tmp_path / "fit.nc"
+    save_ccc_rise_fit(path, fit["adata"], fit, "sample")
+
+    loaded = load_rise_reference(path, adata, "sample")
+    for score in ("expression_product", "expression_mean"):
+        rebuilt, original = (
+            calculate_interaction_tensor(X, lr_pairs, communication_score=score)[0]
+            for X in (loaded, fit["adata"])
+        )
+        np.testing.assert_allclose(rebuilt, original, rtol=1e-4, atol=1e-5)
 
 
 def test_projection_recompute_rejects_other_data(tmp_path):
