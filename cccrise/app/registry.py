@@ -146,8 +146,8 @@ class DatasetSpec:
     cpd_rank_file: str | None = None
     cpd_imputation_file: str | None = None
     #: The .h5ad of the single-cell data the fit was made on, which only
-    #: `build_cells` reads. None for the paper's datasets (rebuilt from the
-    #: paper repository).
+    #: `build_cells` reads. None for the paper's datasets (their tables ship
+    #: pre-built in the paper repository's `app_data/`).
     adata_file: str | None = None
     #: Cells per condition `build_cells` keeps (None keeps them all),
     #: bounding the app's per-cell data.

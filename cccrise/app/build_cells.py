@@ -16,7 +16,6 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
 
-import anndata
 import numpy as np
 import pandas as pd
 import yaml
@@ -32,20 +31,15 @@ REPO_ROOT = Path(__file__).parents[2]
 SEED = 0
 
 
-def build(
-    spec: DatasetSpec,
-    pacmap_from: Path | None = None,
-    adata: anndata.AnnData | None = None,
-) -> None:
+def build(spec: DatasetSpec, pacmap_from: Path | None = None) -> None:
     """Write the per-cell and per-condition tables of `spec`.
 
     Take the PaCMAP from `pacmap_from` if given, a factors file of a refit of
-    the same cells. Pass `adata` directly if the single-cell data was already
-    loaded; otherwise it is read from `spec.adata_file`.
+    the same cells.
     """
     adata = load_factors_to_anndata(
         spec.factors_path,
-        adata=load_raw(spec) if adata is None else adata,
+        adata=load_raw(spec),
         condition_column=spec.condition_col,
     )
     obs = cast(pd.DataFrame, adata.obs)
