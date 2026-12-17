@@ -27,7 +27,7 @@ from .rank_selection import (
     fit_cpd_on_device,
 )
 
-#: PARAFAC2 options every CCC-RISE fit uses, including those in BiCV.
+#: PARAFAC2 options used by every CCC-RISE fit.
 RISE_FIT_OPTIONS: dict[str, Any] = {"normalize_slices": True, "fix_B_identity": True}
 #: RISE compression options for runs with `compress=True` (CPD is never
 #: compressed). parafac2's default, passed explicitly so `fit_rise` and `bicv`
@@ -375,8 +375,7 @@ def fit_rise(
         automatically.
     compress : bool, default=False
         Fit in a compressed gene and cell subspace sized from `rank`, with
-        `RISE_COMPRESSION_OPTIONS`. Pass the same options to BiCV so that
-        it compresses the same way.
+        `RISE_COMPRESSION_OPTIONS`.
 
     Returns
     -------

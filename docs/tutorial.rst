@@ -12,11 +12,7 @@ Install cccRISE from GitHub::
 
     pip install git+https://github.com/meyer-lab/cccRISE.git@main
 
-The cccRISE package is all you need to run CCC-RISE on your own data. To run this tutorial, install cccRISE with its ``tutorial`` extra instead, which adds the plotting and rank-selection packages that the tutorial code imports::
-
-    pip install "cccrise[tutorial] @ git+https://github.com/meyer-lab/cccRISE.git@main"
-
-You also need a clone of the repository (see `Running the Tutorial Code`_).
+The cccRISE package is all you need to run CCC-RISE on your own data.
 
 Pre-processing the Dataset
 --------------------------
@@ -501,7 +497,11 @@ The tutorial uses the ALAD cohort of the CCC-RISE paper. It contains scRNA-seq o
     python generate_tutorial_subset.py
     python generate_tutorial_figures.py --subset
 
-**Building the tutorial.** Install cccRISE with its ``tutorial`` extra (see `Installation`_). Run the tutorial code from ``docs/``, so that Python finds ``tutorial_plotting.py`` and ``tutorial_style.py``. ``python generate_tutorial_figures.py`` runs every code block in order.
+**Building the tutorial.** First, add the ``tutorial`` extra to your virtual environment::
+
+    uv sync --extra tutorial
+
+Run the tutorial code from ``docs/``, so that Python finds ``tutorial_plotting.py`` and ``tutorial_style.py``. ``python generate_tutorial_figures.py`` runs every code block in order.
 
 Next Steps
 ----------
