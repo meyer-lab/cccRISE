@@ -5,8 +5,7 @@ Biotechnol 42:470, Fig. 2d-e) rerun on its Fluidigm C1 pancreas islets
 `run_scriabin_reproduction` (cut to what the figure and its check read).
 
 Writes to ``data/scriabin_reproduction/``, recorded in the folder's
-``provenance.yaml``, from upstream R runs (git-ignored, under `RUNS_DIR`;
-``comparators/scriabin/README.md`` has the commands):
+``provenance.yaml``, from upstream R runs (git-ignored, under `RUNS_DIR`):
 
 - ``downsampling_panc8`` (panel A): per random 300-cell subsample and arm
   (``raw``, ``alra``), the fraction of ground-truth (GT) cell-cell pairs
@@ -91,7 +90,9 @@ def load_runs(folder: Path) -> dict[str, dict]:
     """Every R run (``.rds``) under `folder`, by path relative to it, through
     a JSON dump written beside it."""
     if not any(folder.rglob("*.rds")):
-        raise FileNotFoundError(f"no R runs under {folder}; see {SCRIPTS}/README.md")
+        raise FileNotFoundError(
+            f"no R runs under {folder}; run the scripts in {SCRIPTS} first"
+        )
     subprocess.run(["Rscript", "-e", _R_DUMP, str(folder)], check=True, cwd=REPO_ROOT)
     return {
         str(f.relative_to(folder).with_suffix("")): json.loads(f.read_text())

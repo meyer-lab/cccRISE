@@ -124,8 +124,8 @@ SEED_BAND_PERCENTILE = 5.0
 
 #: Name of the leave-one-patient-out axis: one replicate per patient, each
 #: refitting the pipeline on the cohort without that patient
-#: (`utils.leave_out_patient`). It runs one replicate per patient
-#: (`utils.jackknife_units`) regardless of `n_replicates`, and holds out the
+#: (`resampling.leave_out_patient`). It runs one replicate per patient
+#: (`resampling.jackknife_units`) regardless of `n_replicates`, and holds out the
 #: condition mode, whose roster it changes, from its FMS.
 JACKKNIFE_AXIS = "jackknife"
 
@@ -899,9 +899,9 @@ def _check_rosters(reference: dict[str, Any], fit: dict[str, Any], axis: str) ->
     """Refuse to compare two fits on a mode whose rows differ between them.
 
     The gene and LR-pair rosters are fixed in practice -- gene filtering happens
-    in the loader before any replicate is drawn, and `ccc.build_context_ccc_tensor`
-    intersects over contexts whose gene index is identical -- so this should
-    never fire. It raises rather than intersecting because a silent difference
+    in the loader before any replicate is drawn, and
+    `ccc_rise.calculate_interaction_tensor` keeps every LR pair whose genes
+    remain -- so this should never fire. It raises rather than intersecting because a silent difference
     is the dangerous case: `per_component_fms` would line up different genes or
     different interactions row by row and return a perfectly plausible number.
     The condition roster must match too, on every axis that compares the

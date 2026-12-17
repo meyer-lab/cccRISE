@@ -48,7 +48,7 @@ def pair_tokens(lr_pairs: np.ndarray) -> pd.DataFrame:
 
 def token_expression(X: Any, genes: pd.Index, tokens: list[str]) -> np.ndarray:
     """(cells x tokens) expression of `tokens`, a complex as the minimum over
-    its subunits (`ccc_rise.add_complexes_to_expression`). Every subunit must
+    its subunits (`cccrise.ccc.aggregate_subunit_expression`). Every subunit must
     be in `genes`."""
     needed = sorted({g for t in tokens for g in t.split(COMPLEX_SEP)})
     position = {g: i for i, g in enumerate(needed)}

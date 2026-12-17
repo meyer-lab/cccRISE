@@ -3,7 +3,7 @@
 # Methods "Analysis of the impact of sparsity on single-cell-resolution CCC
 # analysis"), run with the authors' own package code: upstream Scriabin at
 # bce695b (GenerateCCIM, InteractionPrograms; upstream.R), Seurat's anchor
-# integration and the lisi package. README.md has the R setup.
+# integration and the lisi package.
 #
 # Random numbers. Every random draw in the analysis, and who seeds it:
 #

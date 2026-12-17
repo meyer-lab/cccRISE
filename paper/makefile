@@ -61,7 +61,7 @@ coverage.xml: .venv
 ty: .venv
 	uv run ty check cccrise_paper
 
-# Appendix tables, as Markdown in output/tables/, included by the Appendix
+# Appendix tables, as spreadsheets in output/tables/, included by the Appendix
 tables:
 	uv run python -m cccrise_paper.figures.tables
 

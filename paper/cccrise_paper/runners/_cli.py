@@ -210,9 +210,9 @@ def dataset_metadata(spec: DatasetSpec) -> dict:
     meta: dict = {
         "dataset": spec.key,
         "dataset_label": spec.label,
-        "source_file": str(spec.source_file),
+        "source_file": relpath(spec.source_file),
         "source_sha256": sha256_file(spec.source_file),
-        "loader_args": spec.loader_args,
+        "loader_args": spec.loader_args | {"filename": relpath(spec.source_file)},
         "condition_key": spec.condition_column,
         "celltype_key": spec.celltype_column,
     }

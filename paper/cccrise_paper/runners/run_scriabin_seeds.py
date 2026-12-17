@@ -29,8 +29,8 @@ holding each sample's ``<sample>.json`` (its modules and cell count) and
 and their significance test per sample (``significance/<sample>.json``);
 the refits, ``cccrise/<dataset>/s1/seed<seed>.npz`` (``cpd_D``,
 ``lr_symbols``). The R runs are ``comparators/scriabin/programs.R`` on
-``comparators/scriabin/export_inputs.py``'s inputs (that folder's README has
-the commands). The refits are cccRISE's own workflow at each seed (PR #275's
+``comparators/scriabin/export_inputs.py``'s inputs. The refits
+are cccRISE's own workflow at each seed (PR #275's
 ``rcheck/shared/cccrise_refits.py``, with compressed RISE at the reported
 ranks; IBD's last regeneration refit CPD only, on its saved RISE fits).
 

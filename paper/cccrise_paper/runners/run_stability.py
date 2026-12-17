@@ -24,7 +24,7 @@ Axes, and what each one asks:
               ceiling the jackknife is read against.
 
 Components are matched, and the FMS computed, on the non-eigen-state modes,
-holding out the condition mode on the jackknife (`validation.axis_skip_modes`).
+holding out the condition mode on the jackknife (`validation.stability.axis_skip_modes`).
 Writes one row per (axis, replicate, stage, component); CPD rows also carry
 the matched component's ANOVA statistics:
 

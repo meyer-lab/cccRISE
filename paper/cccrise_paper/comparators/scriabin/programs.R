@@ -2,7 +2,7 @@
 # one seed (Appendix Figure S8A: `cccrise-scriabin-seeds` merges them,
 # significance.R tests the merged programs in each sample, and the runner
 # compares the significant ones between seeds). From PR #275's rcheck/faithful/ip_runs.R, its `programs`
-# mode on the full cells. README.md has the R setup.
+# mode on the full cells.
 #
 # InteractionPrograms (upstream.R) runs with every argument at its default
 # except cell_types and the LR list: the custom database of cccRISE's LR pairs

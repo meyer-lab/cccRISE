@@ -585,8 +585,9 @@ def per_component_fms(
         Factor lists from two fits of equal rank, sharing dimensions in every
         mode that is not skipped. `factors_a` supplies the reference numbering.
     skip_modes : tuple[int, ...], default=()
-        Indices of the factors to leave out of the comparison. See
-        `validation.stability.RISE_SKIP_MODES` and `CPD_SKIP_MODES`.
+        Indices of the factors to leave out of the comparison. Leave out the
+        eigen-state factors, because each fit has its own eigen-states: ``(1,)``
+        for RISE and ``(1, 2)`` for CPD.
 
     Returns
     -------

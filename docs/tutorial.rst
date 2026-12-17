@@ -12,7 +12,7 @@ Install cccRISE from GitHub::
 
     pip install git+https://github.com/meyer-lab/cccRISE.git@main
 
-The cccRISE package is all you need to run CCC-RISE on your own data. To run this tutorial, you also need a clone of the repository (see `Running the Tutorial Code`_).
+The cccRISE package is all you need to run CCC-RISE on your own data.
 
 Pre-processing the Dataset
 --------------------------
@@ -492,12 +492,22 @@ The tutorial uses the ALAD cohort of the CCC-RISE paper. It contains scRNA-seq o
     mkdir -p cccRISE/docs/data
     mv BAL-scRNAseq.raw.h5ad cccRISE/docs/data/
 
+**Building the tutorial.** The tutorial code needs plotting and rank-selection packages that cccRISE does not install by default. From your copy of the repository, install cccRISE with its ``tutorial`` extra, which adds them::
+
+    cd cccRISE
+    uv sync --extra tutorial
+
+On a machine with an NVIDIA GPU, run ``uv sync --extra tutorial --extra gpu``. Then, run the tutorial from ``docs/``, so that Python finds ``tutorial_plotting.py`` and ``tutorial_style.py``::
+
+    cd docs
+    uv run python generate_tutorial_figures.py
+
+The script runs every code block in order and saves the figures to ``docs/_static/tutorial_images/``.
+
 **Subsetting the data.** By default, the tutorial runs on the full cohort, so its fit matches the paper's. However, rank selection and the stability refits are then slow. Alternatively, the tutorial can be run using a subset of the ALAD cohort. The subset takes the first sample of each patient and keeps it if it has at least 700 cells. This leaves 25 samples (10 control, 7 ALAD-recovered, and 8 ALAD-declined). It draws 700 random cells from each sample. It keeps the 2,000 most variable genes plus every gene in CellChatDB, 2,333 genes in all. The tutorial runs much faster on the subset, but its ranks, components, and associations differ from the paper's. For a faster run, build the subset once from ``docs/`` and re-build the tutorial figures (this writes ``docs/data/alad_tutorial_subset.h5ad``, about 9 MB)::
 
-    python generate_tutorial_subset.py
-    python generate_tutorial_figures.py --subset
-
-**Building the tutorial.** Run the tutorial code from ``docs/``, so that Python finds ``tutorial_plotting.py`` and ``tutorial_style.py``. ``python generate_tutorial_figures.py`` runs every code block in order.
+    uv run python generate_tutorial_subset.py
+    uv run python generate_tutorial_figures.py --subset
 
 Next Steps
 ----------

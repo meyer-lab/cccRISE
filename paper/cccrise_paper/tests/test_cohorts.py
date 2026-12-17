@@ -20,11 +20,9 @@ from cccrise_paper.runners.cohorts import (
 
 
 def test_import_alad():
-    import os
+    from cccrise_paper.runners.cohorts import ALAD_RAW_PATH, import_alad
 
-    from cccrise_paper.runners.cohorts import import_alad
-
-    if os.path.exists("/opt/IVCSC/BAL-scRNAseq.raw.h5ad"):
+    if ALAD_RAW_PATH.exists():
         adata = import_alad(gene_threshold=0.001, normalize=True)
         assert isinstance(adata, anndata.AnnData)
         assert adata.n_obs > 0

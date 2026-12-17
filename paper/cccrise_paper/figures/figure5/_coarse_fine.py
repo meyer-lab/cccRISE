@@ -13,7 +13,7 @@ color over the panel, as in Figure 5G (`cohort_bar`). Only the columns with an o
 association at q < `common.SIG_ALPHA` are named, in bold, and drawn larger:
 PB's and STAC's columns and the reported CCC-RISE fit's components
 (`_missed.associated`), and the reduced fit's components (`reduced_associated`,
-tested as every fit is by `run_comparator_scores._associations`)."""
+tested as every fit is by `run_comparator_scores.condition_associations`)."""
 
 from dataclasses import dataclass
 from functools import cache
