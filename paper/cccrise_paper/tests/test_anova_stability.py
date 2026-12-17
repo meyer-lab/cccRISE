@@ -217,9 +217,8 @@ def test_run_saved_factors_anova_and_multiple_associations():
     association plots work."""
     from cccrise_paper.runners.cohorts import ALAD_RAW_PATH, import_alad
 
-    # `_resolve_factors_and_metadata` falls back to loading the real ALAD
-    # source file for `ALADstatus` annotations not stored in the saved
-    # factors dataset; that file is private and absent on CI runners.
+    # This test loads the real ALAD source file for `ALADstatus` annotations
+    # not stored in the saved factors dataset; that file is absent on CI.
     if not ALAD_RAW_PATH.exists():
         pytest.skip("requires local ALAD source data")
 

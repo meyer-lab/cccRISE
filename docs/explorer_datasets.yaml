@@ -69,9 +69,6 @@ my_cohort:
   # `cccrise.rank_selection.save_rank_sweep` (default: none)
   # rise_rank_file: results/rise_rank.parquet
   # cpd_rank_file: results/cpd_rank.parquet
-  # Imputation R2X of the CPD ranks, the table returned by
-  # `cccrise.rank_selection.cpd_imputation_sweep` (default: none)
-  # cpd_imputation_file: results/cpd_imputation.parquet
 
   # Directory of the per-cell tables that `cccrise-explorer-build` writes and
   # the app reads (default: app_data/ beside this file)

@@ -11,7 +11,6 @@ from cccrise.app.data import load_rank_selection
 from cccrise.app.plots import (
     plot_collinearity_median_bands,
     plot_cpd_fit_r2x,
-    plot_cpd_imputation_r2x,
     plot_minima_table,
     plot_rise_rank,
 )
@@ -35,11 +34,6 @@ def register_rank_tab(dataset, rise_rank, cpd_rank) -> None:
                 "`cccrise.rank_selection.save_rank_sweep`, then set the "
                 "dataset's `rise_rank_file` and `cpd_rank_file` to the files."
             )
-        middle = (
-            "CPD fit R²X and k-fold imputation R²X."
-            if sweeps.cpd_imputation is not None
-            else "CPD fit R²X. This dataset has no imputation sweep."
-        )
         minima = (
             "the number of seeded starts reaching each distinct solution, "
             "where two starts reach the same solution if their factor match "
@@ -53,7 +47,7 @@ def register_rank_tab(dataset, rise_rank, cpd_rank) -> None:
             (
                 "Top left: RISE R²X of the fit on all data, and "
                 "bi-cross-validation (BiCV) R²X of the training block (train) "
-                f"and the held-out block (test). Top right: {middle} Bottom "
+                "and the held-out block (test). Top right: CPD fit R²X. Bottom "
                 "left: the largest absolute cosine between two CPD components "
                 "of each factor, as the median and interquartile range over "
                 f"seeded starts. Bottom right: {minima} Dashed lines mark the "
@@ -97,11 +91,7 @@ def register_rank_tab(dataset, rise_rank, cpd_rank) -> None:
                 ax.text(0.5, 0.5, "No cached CPD sweep", ha="center")
         else:
             plot_cpd_fit_r2x(sweeps.cpd, axes[1])
-            if sweeps.cpd_imputation is not None:
-                plot_cpd_imputation_r2x(sweeps.cpd_imputation, axes[1])
-                axes[1].set_title("CPD Fit and Imputation $R^2X$")
-            else:
-                axes[1].set_title("CPD Fit $R^2X$")
+            axes[1].set_title("CPD Fit $R^2X$")
             starts = cast(pd.DataFrame, sweeps.cpd_starts)  # set whenever `cpd` is
             plot_collinearity_median_bands(axes[2], starts.query("Rank > 1"))
             n_starts = starts["Start"].nunique()

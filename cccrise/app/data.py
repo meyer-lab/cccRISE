@@ -122,8 +122,6 @@ class RankSelection:
     #: The distinct solutions the CPD sweep's starts reach, one row per
     #: (rank, solution), as `rank_selection.distinct_minima`.
     cpd_minima: pd.DataFrame | None
-    #: The CPD sweep's imputation R2X, one row per (rank, fold split).
-    cpd_imputation: pd.DataFrame | None
     #: RISE rank the CPD sweep's interaction tensor was built at.
     cpd_rise_rank: int | None
 
@@ -172,7 +170,6 @@ def load_rank_selection(key: str) -> RankSelection:
         cpd=cpd,
         cpd_starts=cpd_starts,
         cpd_minima=cpd_minima,
-        cpd_imputation=_read_sweep(spec, spec.cpd_imputation_file),
         cpd_rise_rank=cpd_rise_rank,
     )
 

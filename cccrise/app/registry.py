@@ -140,11 +140,10 @@ class DatasetSpec:
     #: Condition associations the Component Explorer tests, in the format of
     #: `ALAD_ASSOCIATIONS`.
     associations: list[dict[str, Any]] = field(default_factory=list)
-    #: The RISE, CPD, and CPD imputation rank-selection sweeps
+    #: The RISE and CPD rank-selection sweeps
     #: (`rank_selection.save_rank_sweep`); None if not run.
     rise_rank_file: str | None = None
     cpd_rank_file: str | None = None
-    cpd_imputation_file: str | None = None
     #: The .h5ad of the single-cell data the fit was made on, which only
     #: `build_cells` reads. None for the paper's datasets (their tables ship
     #: pre-built in the paper repository's `app_data/`).
@@ -332,7 +331,6 @@ PAPER_DATASETS: dict[str, DatasetSpec] = {
         factors_file="factors/bal_alad_factors.nc",
         rise_rank_file="rank_selection_results/rise_rank_alad.parquet",
         cpd_rank_file="rank_selection_results/cpd_rank_alad.parquet",
-        cpd_imputation_file="rank_selection_results/cpd_imputation_alad.parquet",
         condition_strips=style.CONDITION_STRIPS["alad"],
         cell_types=tuple(style.CELL_TYPES["alad"]),
         default_comparison="6-Month Outcome (4-Way)",
@@ -349,7 +347,6 @@ PAPER_DATASETS: dict[str, DatasetSpec] = {
         factors_file="factors/ibd_ti_factors.nc",
         rise_rank_file="rank_selection_results/rise_rank_ibd.parquet",
         cpd_rank_file="rank_selection_results/cpd_rank_ibd.parquet",
-        cpd_imputation_file=None,
         # ~100k of the fit's ~630k cells, about twice ALAD's 51k
         max_cells_per_condition=300,
         condition_strips=style.CONDITION_STRIPS["ibd"],

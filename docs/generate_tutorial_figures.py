@@ -16,7 +16,12 @@ import numpy as np
 import pandas as pd
 import tutorial_plotting as plotting
 import tutorial_style as style
-from generate_tutorial_subset import CONDITION_COLUMN, FULL_DATA_PATH, SUBSET_PATH
+from generate_tutorial_subset import (
+    CONDITION_COLUMN,
+    FULL_DATA_PATH,
+    SUBSET_PATH,
+    attach_celltypes,
+)
 from scrise.rank_selection import bicv
 from tutorial_plotting import (
     pacmap_axes,
@@ -149,6 +154,7 @@ def stability_fms(X, fit, rise_rank, cpd_rank, lr_pairs) -> pd.DataFrame:
 def load_data(subset: bool) -> anndata.AnnData:
     """Load and prepare the tutorial data."""
     X = anndata.read_h5ad(SUBSET_PATH if subset else FULL_DATA_PATH)
+    X = attach_celltypes(X)
     return prepare_dataset(X, CONDITION_COLUMN, gene_threshold=0.001, normalize=True)
 
 

@@ -25,6 +25,7 @@ from cccrise.import_data import (
 DATA_DIR = Path(__file__).parent / "data"
 #: Full ALAD cohort as downloaded from GEO (GSE000000 is a placeholder)
 FULL_DATA_PATH = DATA_DIR / "BAL-scRNAseq.raw.h5ad"
+CELLTYPES_PATH = DATA_DIR / "alad_celltypes.parquet"
 SUBSET_PATH = DATA_DIR / "alad_tutorial_subset.h5ad"
 N_CELLS = 700
 N_VARIABLE_GENES = 2000
@@ -67,9 +68,22 @@ def variable_genes(counts: anndata.AnnData) -> np.ndarray:
     return logged.var["highly_variable"].to_numpy()
 
 
+def attach_celltypes(adata: anndata.AnnData) -> anndata.AnnData:
+    """Join the ALAD cell-type annotations onto `adata.obs` if absent."""
+    if "broad_cell_type" in adata.obs and "celltype" in adata.obs:
+        return adata
+    labels = pd.read_parquet(CELLTYPES_PATH)
+    for col in labels.columns:
+        if col not in adata.obs:
+            adata.obs[col] = labels[col].reindex(adata.obs_names).to_numpy()
+    return adata
+
+
 def main() -> None:
     full = prepare_dataset(
-        anndata.read_h5ad(FULL_DATA_PATH), CONDITION_COLUMN, gene_threshold=0.001
+        attach_celltypes(anndata.read_h5ad(FULL_DATA_PATH)),
+        CONDITION_COLUMN,
+        gene_threshold=0.001,
     )
     samples = pick_samples(full.obs)
     in_samples = full.obs[CONDITION_COLUMN].isin(samples).to_numpy()
