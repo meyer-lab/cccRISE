@@ -6,15 +6,12 @@ from dataclasses import replace
 from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
 
 import anndata
 import numpy as np
 import pandas as pd
 import pytest
-import vsparse
 import yaml
-from scipy.sparse import csr_array
 
 from cccrise.app import data
 from cccrise.app.build_cells import write_provenance
@@ -26,7 +23,6 @@ from cccrise.app.registry import (
     sidecar_path,
 )
 from cccrise.app.ui_helpers import condition_strips
-from cccrise.import_data import prepare_dataset
 
 REPO_ROOT = Path(__file__).parents[2]
 EXAMPLE = REPO_ROOT / "docs" / "explorer_datasets.yaml"
@@ -41,7 +37,8 @@ def test_example_config_resolves_beside_itself():
 
 def test_load_raw_reads_a_config_datasets_own_file(tmp_path):
     """Even when the config reuses a paper dataset's key."""
-    assert set(data.COHORT_LOADERS) == set(PAPER_DATASETS)
+    with pytest.raises(ValueError, match="set adata_file"):
+        data.load_raw(PAPER_DATASETS["alad"])
     anndata.AnnData(np.ones((2, 3))).write_h5ad(tmp_path / "mine.h5ad")
     spec = replace(
         PAPER_DATASETS["alad"],
@@ -73,40 +70,6 @@ def test_write_provenance_records_the_code_version(tmp_path):
     record = yaml.safe_load(sidecar_path(path).read_text())
     assert record["dataset"] == "toy"
     assert record["cccrise_version"] == version("cccrise")
-
-
-@pytest.mark.parametrize("max_cells", [None, 20])
-def test_cohort_loader_matches_prepare_dataset(tmp_path, max_cells):
-    """The app's loader filters and normalizes as `prepare_dataset` does, and
-    caps cells after the gene filter."""
-    rng = np.random.default_rng(0)
-    counts = csr_array(rng.poisson(0.4, size=(300, 80)).astype(float))
-    obs = pd.DataFrame({"sample": [f"s{i % 6}" for i in range(300)]})
-    obs.index = obs.index.astype(str)
-    raw = anndata.AnnData(X=counts, obs=obs)
-    path = tmp_path / "counts.h5ad"
-    vsparse.VCSCAnnData.from_anndata(raw, format="csr").write_h5ad(path, format="ivcsc")
-
-    loaded = data._filter_and_normalize(
-        vsparse.load_packed(path),
-        condition_column="sample",
-        in_cohort=np.ones(300, dtype=bool),
-        excluded_genes=np.zeros(80, dtype=bool),
-        max_cells=max_cells,
-    )
-    if max_cells is not None:
-        assert (loaded.obs["sample"].value_counts() == max_cells).all()
-        raw = raw[loaded.obs_names].copy()
-    expected = prepare_dataset(raw, "sample", data.GENE_THRESHOLD, normalize=True)
-
-    assert list(loaded.obs_names) == list(expected.obs_names)
-    np.testing.assert_allclose(
-        cast(Any, loaded.X).toarray(),
-        cast(Any, expected.X).toarray(),
-        rtol=1e-5,
-        atol=1e-6,
-    )
-    np.testing.assert_allclose(loaded.var["means"], expected.var["means"], rtol=1e-5)
 
 
 def test_condition_strips_fills_automatic_colors_for_none():

@@ -7,7 +7,6 @@ import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -19,9 +18,6 @@ from cccrise.app import style
 CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "cccrise"
 #: Seconds a results download may stall before it is abandoned.
 DOWNLOAD_TIMEOUT = 60
-#: The repository tag matching the installed package, which pins the files
-#: downloaded for it.
-RELEASE_TAG = f"v{version('cccrise')}"
 
 
 @dataclass(frozen=True)
@@ -89,15 +85,7 @@ def prune_cache() -> None:
     print(f"Deleted {CACHE_DIR}")
 
 
-#: The app's own per-cell tables (`build_cells`), in the repository's
-#: `app_data/`, outside the package so they stay out of its install.
-APP_DATA = ResultsSource(
-    local_dir=Path(__file__).parents[2] / "app_data",
-    base_url="https://raw.githubusercontent.com/meyer-lab/cccRISE/"
-    f"{RELEASE_TAG}/app_data",
-    cache_dir=CACHE_DIR / RELEASE_TAG / "app_data",
-)
-#: The commit that pins the paper's results.
+#: The commit that pins the paper's results and Explorer tables.
 PAPER_RESULTS_COMMIT = "bdd957e95d8626e331d1822bc2c5907c6abe08ff"
 #: The paper's factors and rank sweeps. `CCCRISE_RESULTS_DIR` reads them from a
 #: local copy of the paper's results directory instead of downloading them.
@@ -109,6 +97,18 @@ PAPER_RESULTS = ResultsSource(
     base_url="https://raw.githubusercontent.com/meyer-lab/cccRISE/"
     f"{PAPER_RESULTS_COMMIT}/cccrise/data",
     cache_dir=CACHE_DIR / "paper" / PAPER_RESULTS_COMMIT,
+)
+#: The paper's per-cell tables (`build_cells`), in the paper repository's
+#: `app_data/`. `CCCRISE_APP_DATA_DIR` reads them from a local copy instead of
+#: downloading them.
+# TODO: point at the paper repository (`app_data`) once #335 moves the results there.
+APP_DATA = ResultsSource(
+    local_dir=Path(os.environ["CCCRISE_APP_DATA_DIR"])
+    if "CCCRISE_APP_DATA_DIR" in os.environ
+    else None,
+    base_url="https://raw.githubusercontent.com/meyer-lab/cccRISE/"
+    f"{PAPER_RESULTS_COMMIT}/app-data",
+    cache_dir=CACHE_DIR / "paper" / PAPER_RESULTS_COMMIT / "app_data",
 )
 #: Suffix of the provenance file beside each results file.
 PROVENANCE_SUFFIX = ".provenance.yaml"
@@ -146,7 +146,8 @@ class DatasetSpec:
     cpd_rank_file: str | None = None
     cpd_imputation_file: str | None = None
     #: The .h5ad of the single-cell data the fit was made on, which only
-    #: `build_cells` reads. None for the paper's datasets (`data.COHORT_LOADERS`).
+    #: `build_cells` reads. None for the paper's datasets (rebuilt from the
+    #: paper repository).
     adata_file: str | None = None
     #: Cells per condition `build_cells` keeps (None keeps them all),
     #: bounding the app's per-cell data.

@@ -24,18 +24,16 @@ From a clone of the repository, run the same command through ``uv``. To restart 
 The paper's results
 -------------------
 
-The app downloads the paper's results from GitHub the first time it is launched. It caches downloads in ``~/.cache/cccrise/``, or in ``$XDG_CACHE_HOME/cccrise/`` depending on user settings. Later app sessions read the cache. The results have two parts:
+The app downloads the paper's results from GitHub the first time you select a dataset. It caches downloads in ``~/.cache/cccrise/``, or in ``$XDG_CACHE_HOME/cccrise/`` depending on user settings. Later app sessions read the cache. The downloaded results have two parts, both hosted in the paper repository:
 
 - The paper's factors and rank-selection sweeps.
-- The app's per-cell tables, which hold the condition, cell type, RISE projections, and PaCMAP coordinates of each cell.
+- The app's per-cell tables (``app_data/``), which hold the condition, cell type, RISE projections, and PaCMAP coordinates of each cell.
 
 To delete all downloaded results, run::
 
     cccrise-prune-cache
 
-The app downloads the results again the next time it is launched. Pruning does not touch ``app_data/`` in a clone or the tables of custom datasets.
-
-To rebuild the per-cell tables in ``app_data/`` from the paper's single-cell data, run ``uv run cccrise-explorer-build`` from a clone. Add ``--dataset alad`` or ``--dataset ibd`` to rebuild only one of the datasets.
+The app downloads the results again the next time you select a dataset. Pruning does not touch the tables of custom datasets.
 
 Exploring your own results
 --------------------------

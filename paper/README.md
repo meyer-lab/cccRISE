@@ -9,6 +9,7 @@ This repository holds the analyses, figures, and manuscript of the CCC-RISE pape
 | `cccrise_paper/validation/`  | Stability, significance, and NicheNet analyses                       |
 | `cccrise_paper/figures/`     | Scripts for generating figure visuals                                |
 | `cccrise_paper/data/`        | Committed results, with their documentation                          |
+| `app_data/`                  | Pre-built per-cell tables for the CCC-RISE Explorer                  |
 | `manuscript/`                | Quarto source of the manuscript, appendix, and response to reviewers |
 
 ## Setup
@@ -90,3 +91,9 @@ Individual analyses can each be performed using a command with `uv run <command>
 | `cccrise-scriabin-reproduction` | `cccrise_paper.runners.run_scriabin_reproduction` | Summarize a rerun of the Scriabin paper's technical-noise analysis.                                |
 | `cccrise-fbuild`                | `cccrise_paper.figures.common`                    | Build a figure or one of its panels.                                                               |
 | `cccrise-sourcedata`            | `cccrise_paper.figures.source_data`               | Package the source data of the figures already built.                                              |
+
+To rebuild the Explorer's per-cell tables in `app_data/` from the raw single-cell cohorts:
+
+```bash
+uv run python -m cccrise_paper.runners.build_app_data [--dataset alad ibd]
+```
