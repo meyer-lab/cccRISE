@@ -87,7 +87,7 @@ def prune_cache() -> None:
 
 #: The commit of the paper repository that pins the paper's results and
 #: Explorer tables.
-PAPER_RESULTS_COMMIT = "0d71b583329f35314c39245c4d6f409b9ae044d7"
+PAPER_RESULTS_COMMIT = "0ae36768c15c686b91270904e3b4249be2f7d00b"
 PAPER_REPO_URL = (
     f"https://raw.githubusercontent.com/meyer-lab/cccRISE-paper/{PAPER_RESULTS_COMMIT}"
 )
