@@ -85,29 +85,29 @@ def prune_cache() -> None:
     print(f"Deleted {CACHE_DIR}")
 
 
-#: The commit that pins the paper's results and Explorer tables.
-PAPER_RESULTS_COMMIT = "bdd957e95d8626e331d1822bc2c5907c6abe08ff"
+#: The commit of the paper repository that pins the paper's results and
+#: Explorer tables.
+PAPER_RESULTS_COMMIT = "0ae36768c15c686b91270904e3b4249be2f7d00b"
+PAPER_REPO_URL = (
+    f"https://raw.githubusercontent.com/meyer-lab/cccRISE-paper/{PAPER_RESULTS_COMMIT}"
+)
 #: The paper's factors and rank sweeps. `CCCRISE_RESULTS_DIR` reads them from a
 #: local copy of the paper's results directory instead of downloading them.
-# TODO: point at the paper repository once #335 moves the results there.
 PAPER_RESULTS = ResultsSource(
     local_dir=Path(os.environ["CCCRISE_RESULTS_DIR"])
     if "CCCRISE_RESULTS_DIR" in os.environ
     else None,
-    base_url="https://raw.githubusercontent.com/meyer-lab/cccRISE/"
-    f"{PAPER_RESULTS_COMMIT}/cccrise/data",
+    base_url=f"{PAPER_REPO_URL}/cccrise_paper/data",
     cache_dir=CACHE_DIR / "paper" / PAPER_RESULTS_COMMIT,
 )
 #: The paper's per-cell tables (`build_cells`), in the paper repository's
 #: `app_data/`. `CCCRISE_APP_DATA_DIR` reads them from a local copy instead of
 #: downloading them.
-# TODO: point at the paper repository (`app_data`) once #335 moves the results there.
 APP_DATA = ResultsSource(
     local_dir=Path(os.environ["CCCRISE_APP_DATA_DIR"])
     if "CCCRISE_APP_DATA_DIR" in os.environ
     else None,
-    base_url="https://raw.githubusercontent.com/meyer-lab/cccRISE/"
-    f"{PAPER_RESULTS_COMMIT}/app-data",
+    base_url=f"{PAPER_REPO_URL}/app_data",
     cache_dir=CACHE_DIR / "paper" / PAPER_RESULTS_COMMIT / "app_data",
 )
 #: Suffix of the provenance file beside each results file.

@@ -54,12 +54,14 @@ from cccrise.resampling import (
 
 OUTPUT_DIR = Path(__file__).parent / "_static" / "tutorial_images"
 SEED = 42
-#: RISE ranks to sweep. The paper's sweep (`cccrise-riserank`) covers ranks
-#: 1-50, but fits above rank 25 take hours and lie well past the BiCV peak.
+#: RISE ranks to sweep. The paper's sweep (`cccrise-riserank` in cccRISE-paper)
+#: covers ranks 1-50, but fits above rank 25 take hours and lie well past the
+#: BiCV peak.
 RISE_RANKS = list(range(1, 26))
 BICV_REPEATS = 10
 #: Seeds of the ten starts at each CPD rank, as in the paper's sweep
-#: (`cccrise-cpdrank`). The sweep covers ranks 1 to the RISE rank.
+#: (`cccrise-cpdrank` in cccRISE-paper). The sweep covers ranks 1 to the RISE
+#: rank.
 CPD_SEEDS = list(range(SEED, SEED + 10))
 #: Largest |cosine| between two components' LR pair factors that still counts
 #: as distinct components.
